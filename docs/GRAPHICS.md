@@ -255,7 +255,9 @@ SNES order (16 tiles per row), so PNG -> tiles -> `lz_compress` (`src/res/lz.c`)
    use only 64x32 (half zeros). The map is not decoded again after a battle (`--trace-call 00:9893` shows no block from
    banks `$21-$26`), and the index is computed (no `LDA #$FD5D`-style reference), so the stage -> map mapping still
    needs a trace of a stage start.
-5. Contents of the 55 master 72-126 tilemap/data blocks and the 37 `unclassified` blocks (tilemaps/data/HDMA).
+5. `class_sprite` (`01:E357`) also points some classes at master 52, 65, 66, 69, 73 (2688 bytes, tarot card size) and
+   77, 81, 96-98, 100-102, 104 (400-8192 bytes): their format and use as battle sprites are not checked.
+6. Contents of the 55 master 72-126 tilemap/data blocks and the 37 `unclassified` blocks (tilemaps/data/HDMA).
 6. Battle sprite sheets larger than 4096 bytes: which parts go to which OBJ VRAM area; OAM sprite compositions.
 7. Audio blocks `0x70000..0x7C88F`: loaded at boot to `7F:0000` (`0C:80A1` table); assumed music sequence data.
 8. Other stored (csize 0) blocks outside the master table.
