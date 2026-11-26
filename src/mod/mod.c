@@ -6,6 +6,7 @@
 #include "res/fsutil.h"
 #include "res/gfx.h"
 #include "res/ini.h"
+#include "res/music.h"
 
 static int parse_bool(const char *v, int *out) {
     if (!strcmp(v, "true") || !strcmp(v, "yes") || !strcmp(v, "1")) { *out = 1; return 0; }
@@ -91,7 +92,7 @@ static const TableSchema *find_schema(const TableSchema *const *schemas, int n, 
     return NULL;
 }
 
-// Apply the [table], [dialogue], [graphics] and [sample] sections of one mod.
+// Apply the [table], [dialogue], [graphics], [sample] and [song] sections of one mod.
 static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *const *schemas, int nschemas,
                      uint8_t **img, size_t *size, char *err, size_t errlen) {
     char path_buf[1200], ini_path[300];
@@ -103,12 +104,13 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
     for (int i = 0; i < ini.nsections && rc == 0; i++) {
         const IniSection *s = &ini.sections[i];
         if (!strcmp(s->name, "mod") || !*s->name) continue;
-        enum { TABLE, DIALOGUE, GRAPHICS, SAMPLE } kind;
+        enum { TABLE, DIALOGUE, GRAPHICS, SAMPLE, SONG } kind;
         const char *key;   // the second required key
         if (!strcmp(s->name, "table")) kind = TABLE, key = "schema";
         else if (!strcmp(s->name, "dialogue")) kind = DIALOGUE, key = "block";
         else if (!strcmp(s->name, "graphics")) kind = GRAPHICS, key = "name";
         else if (!strcmp(s->name, "sample")) kind = SAMPLE, key = "name";
+        else if (!strcmp(s->name, "song")) kind = SONG, key = "song";
         else {
             snprintf(err, errlen, "%s:%d: unknown section [%s]", ini_path, s->line, s->name);
             rc = -1;
@@ -123,6 +125,12 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
         int block = 0;
         if (kind == DIALOGUE && (parse_int(val, &block) != 0 || block < DLG_FIRST_BLOCK || block > DLG_LAST_BLOCK)) {
             snprintf(err, errlen, "%s:%d: block must be a number in %d..%d", ini_path, s->line, DLG_FIRST_BLOCK, DLG_LAST_BLOCK);
+            rc = -1;
+            break;
+        }
+        int song = 0;
+        if (kind == SONG && (parse_int(val, &song) != 0 || song < 0 || song >= MUSIC_COUNT)) {
+            snprintf(err, errlen, "%s:%d: song must be a number in 0..%d", ini_path, s->line, MUSIC_COUNT - 1);
             rc = -1;
             break;
         }
@@ -167,6 +175,9 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
         }
         if (kind == SAMPLE) {
             rc = audio_apply_wav(*img, *size, val, text, len, loop, label, err, errlen);
+        } else if (kind == SONG) {
+            rc = strlen((char *)text) != len ? (snprintf(err, errlen, "%s: contains a NUL byte", label), -1)
+                                             : music_apply_text(img, size, song, (char *)text, label, err, errlen);
         } else if (kind == GRAPHICS) {
             rc = gfx_apply_png(img, size, gb, text, len, label, err, errlen);
         } else if (strlen((char *)text) != len) {

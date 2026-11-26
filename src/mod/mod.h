@@ -16,6 +16,9 @@
 //   file = hit.wav
 //   name = s00                    ; see audio/samples.ini
 //   loop = 32                     ; optional loop start in samples (multiple of 16)
+//   [song]                        ; repeatable: replace a song by its text (res/music.h)
+//   file = song_00.txt
+//   song = 0                      ; 0..19, see audio/songs.ini
 #pragma once
 #include <stddef.h>
 #include <stdint.h>

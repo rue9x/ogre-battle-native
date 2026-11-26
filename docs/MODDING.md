@@ -36,6 +36,10 @@ schema = classes        ; which table it changes (see "Tables")
 file = intro.tsv
 block = 117             ; 117..152
 
+[song]                  ; one section per song (see "Songs")
+file = title.txt
+song = 0                ; 0..19
+
 [sample]                ; one section per instrument sample (see "Samples")
 file = horn.wav
 name = s02              ; a section name from data/base/audio/samples.ini
@@ -267,6 +271,35 @@ dialogue. A block found from code (`source = offset 0x...`) must stay in place. 
 does not fit in the original space, the game stops with an error that names the file. Simple
 edits usually pack smaller than the original; noisy ones may not.
 
+## Songs
+
+The installer exports the 20 songs as `data/base/audio/songs/song_NN.txt`, a text listing of the
+game's sequence data (Nintendo's N-SPC format; details in [AUDIO.md](AUDIO.md)). Song 0 is the
+title music, song 4 the first stage map, song 12 the first battle. Copy a file into a mod, edit it
+and add:
+
+```ini
+[song]
+file = title.txt
+song = 0
+```
+
+The listing has one item per line, in the order they are stored:
+
+- `base 3400` (keep it), `lists L3403 ...`: the phrase lists the game can start (it picks one).
+- `L3403:` a label. Labels are names for positions; rename them or add new ones freely.
+- Phrase list: `pattern L340B` plays a pattern, `repeat NN L...` / `jump FF L...` loop, `end`.
+- `tracks L341B L3464 ... -`: a pattern, the tracks of the 8 channels (`-` = silent).
+- Track: `len 30` sets the note length in ticks (hex), `len 30 7D` also the quantize/velocity byte;
+  `note c4` (`c`, `c+`, `d`, ... `b`, octave 1..6), `tie`, `rest`, `perc N`, commands such as
+  `instrument 05`, `volume B4`, `pan 0A`, `tempo 25`, `transpose 00`, `call L359E 01` (play a
+  subroutine track N times) and `end`. Arguments are hex.
+- `db 00 00`: bytes no item uses; keep them where they are.
+
+Exported files assemble back to the original bytes. A song may grow up to 7168 bytes; if it no
+longer fits in its old place it is moved to the 2 MB area automatically. Instrument numbers refer
+to the game's instrument table, which is not decoded yet (see AUDIO.md).
+
 ## Samples
 
 The installer exports the 30 instrument samples as `data/base/audio/samples/<name>.wav` (16-bit
@@ -300,6 +333,6 @@ loop = 512      ; optional: loop start in samples, a multiple of 16
 ## Limits
 
 Tables have the sizes of the original game, so mods cannot add new classes or items yet.
-Maps, scenarios and music sequences are not editable yet (instrument samples are). Only the palettes listed under "Palettes" can be edited. Stage dialogue can be edited, but not
+Maps and scenarios are not editable yet. Songs and instrument samples are; instrument settings are not. Only the palettes listed under "Palettes" can be edited. Stage dialogue can be edited, but not
 added to beyond the size limit above. Graphics can be replaced but keep their size. Both are tracked in
 [ROADMAP.md](ROADMAP.md) (Milestone 4).

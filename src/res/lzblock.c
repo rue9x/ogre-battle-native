@@ -20,6 +20,14 @@ static int master_offset(const uint8_t *img, size_t size, int i, size_t *off) {
     return 0;
 }
 
+static int audio_offset(const uint8_t *img, size_t size, int i, size_t *off) {
+    if (i < 0 || i >= LZB_AUDIO_COUNT || LZB_AUDIO_BANKS + LZB_AUDIO_COUNT > size) return -1;
+    unsigned word = img[LZB_AUDIO_TABLE + 2 * (size_t)i] | (unsigned)img[LZB_AUDIO_TABLE + 2 * (size_t)i + 1] << 8;
+    if (word < 0x8000) return -1;
+    *off = (size_t)(img[LZB_AUDIO_BANKS + i] & 0x7F) * 0x8000 + (word - 0x8000);
+    return 0;
+}
+
 int lzblock_offset(const uint8_t *img, size_t size, LzRef ref, size_t *off, char *err, size_t errlen) {
     size_t o;
     if (ref.master >= 0) {
@@ -28,11 +36,17 @@ int lzblock_offset(const uint8_t *img, size_t size, LzRef ref, size_t *off, char
                                                                : "image too small for the block table", ref.master);
             return -1;
         }
+    } else if (ref.audio >= 0) {
+        if (audio_offset(img, size, ref.audio, &o) != 0) {
+            seterr(err, errlen, "audio upload entry %d does not exist or has a bad address", ref.audio);
+            return -1;
+        }
     } else {
         o = ref.offset;
     }
     if (o + 4 > size) {
         if (ref.master >= 0) seterr(err, errlen, "block %d: pointer outside the image", ref.master);
+        else if (ref.audio >= 0) seterr(err, errlen, "audio upload entry %d: pointer outside the image", ref.audio);
         else seterr(err, errlen, "block at 0x%zX is outside the image", o);
         return -1;
     }
@@ -48,6 +62,7 @@ uint8_t *lzblock_load(const uint8_t *img, size_t size, LzRef ref, size_t *off, s
     uint8_t *d = lz_decompress(img + o, size - o, &dl, &u, e, sizeof e);
     if (!d) {
         if (ref.master >= 0) seterr(err, errlen, "block %d: %s", ref.master, e);
+        else if (ref.audio >= 0) seterr(err, errlen, "audio upload entry %d: %s", ref.audio, e);
         else seterr(err, errlen, "block at 0x%zX: %s", o, e);
         return NULL;
     }
@@ -57,12 +72,14 @@ uint8_t *lzblock_load(const uint8_t *img, size_t size, LzRef ref, size_t *off, s
     return d;
 }
 
-// End of the highest relocated block in the expansion area (or LZB_EXPANSION_START).
+// End of the highest relocated block in the expansion area (or LZB_EXPANSION_START), over the master
+// table and the audio upload table.
 static size_t expansion_next(const uint8_t *img, size_t size) {
     size_t next = LZB_EXPANSION_START;
-    for (int b = 0; b < LZB_MASTER_COUNT; b++) {
+    for (int b = 0; b < LZB_MASTER_COUNT + LZB_AUDIO_COUNT; b++) {
         size_t off;
-        if (master_offset(img, size, b, &off) != 0 || off < LZB_EXPANSION_START || off + 4 > size) continue;
+        int bad = b < LZB_MASTER_COUNT ? master_offset(img, size, b, &off) : audio_offset(img, size, b - LZB_MASTER_COUNT, &off);
+        if (bad != 0 || off < LZB_EXPANSION_START || off + 4 > size) continue;
         size_t csize = img[off + 2] | img[off + 3] << 8, sz = img[off] | img[off + 1] << 8;
         size_t end = off + 4 + (csize ? csize : sz);
         if (end > next) next = end;
@@ -87,6 +104,13 @@ int lzblock_store(uint8_t **img, size_t *size, LzRef ref, const uint8_t *data, s
             return -1;
         }
     }
+    for (int b = 0; b < LZB_AUDIO_COUNT; b++) {
+        size_t o2;
+        if (b != ref.audio && audio_offset(*img, *size, b, &o2) == 0 && o2 == off) {
+            seterr(err, errlen, "%s: shares its data with audio upload entry %d", what, b);
+            return -1;
+        }
+    }
     size_t clen;
     uint8_t *cb = lz_compress(data, len, &clen);
     if (!cb) { seterr(err, errlen, "out of memory"); return -1; }
@@ -96,7 +120,7 @@ int lzblock_store(uint8_t **img, size_t *size, LzRef ref, const uint8_t *data, s
         return 0;
     }
     int rc = -1;
-    if (ref.master < 0) {
+    if (ref.master < 0 && ref.audio < 0) {
         seterr(err, errlen, "%s: block grew from %zu to %zu bytes and is referenced from code; it must stay in place",
                what, used, clen);
         goto done;
@@ -120,10 +144,17 @@ int lzblock_store(uint8_t **img, size_t *size, LzRef ref, const uint8_t *data, s
         *size = LZB_EXPANSION_END;
     }
     memcpy(*img + at, cb, clen);
-    size_t q = LZB_MASTER_TABLE + 3 * (size_t)ref.master;
-    (*img)[q] = (uint8_t)at;
-    (*img)[q + 1] = (uint8_t)(0x80 | (at & 0x7FFF) >> 8);
-    (*img)[q + 2] = (uint8_t)(((*img)[q + 2] & 0x80) | (at >> 15));
+    if (ref.master >= 0) {
+        size_t q = LZB_MASTER_TABLE + 3 * (size_t)ref.master;
+        (*img)[q] = (uint8_t)at;
+        (*img)[q + 1] = (uint8_t)(0x80 | (at & 0x7FFF) >> 8);
+        (*img)[q + 2] = (uint8_t)(((*img)[q + 2] & 0x80) | (at >> 15));
+    } else {
+        size_t q = LZB_AUDIO_TABLE + 2 * (size_t)ref.audio, b = LZB_AUDIO_BANKS + (size_t)ref.audio;
+        (*img)[q] = (uint8_t)at;
+        (*img)[q + 1] = (uint8_t)(0x80 | (at & 0x7FFF) >> 8);
+        (*img)[b] = (uint8_t)(((*img)[b] & 0x80) | (at >> 15));
+    }
     rc = 0;
 done:
     free(cb);

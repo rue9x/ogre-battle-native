@@ -6,6 +6,7 @@
 #include "res/fsutil.h"
 #include "res/dialogue.h"
 #include "res/audio.h"
+#include "res/music.h"
 #include "res/gfx.h"
 #include "res/image.h"
 #include "res/pack.h"
@@ -80,7 +81,8 @@ int main(int argc, char **argv) {
     }
     if (dialogue_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
         gfx_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
-        audio_write_pack(tmp, rom, rom_size, err, sizeof err) != 0) {
+        audio_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
+        music_write_pack(tmp, rom, rom_size, err, sizeof err) != 0) {
         fprintf(stderr, "error: %s\n", err);
         fs_rmtree(tmp);
         finish(1, interactive);
