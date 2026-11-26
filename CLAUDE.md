@@ -25,7 +25,7 @@ Project key `OGRE`, reached through the Atlassian MCP.
 - If review finds problems, send it back to In Progress for fixes.
 - If work cannot continue, move it from In Progress to Blocked. Every move to Blocked must come with a comment explaining why. Move it back to In Progress when unblocked.
 - Move it to Complete only after review passes and the change is merged to `main`.
-- Transition names differ from status names: `Backlog to Workload` (to Selected for Development), `Starting Work` (to In Progress), `Work Finished Need Review` (to Code Review), `Revise Work` (Code Review back to In Progress), `Reviewed-To-Complete` (to Complete). Look up Blocked transitions with `listJiraIssueTransitions`.
+- Transition names differ from status names: `Backlog to Workload` (to Selected for Development), `Starting Work` (to In Progress), `Work Finished Need Review` (to Code Review), `Revise Work` (Code Review back to In Progress), `Reviewed-To-Complete` (to Complete). `In Progress to Blocked` (to Blocked); look up the way back with `listJiraIssueTransitions`.
 - The global `Complete` transition (available from any status) is only for discarding items that will not be done.
 
 # Architecture
