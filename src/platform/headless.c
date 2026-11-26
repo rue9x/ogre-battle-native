@@ -4,7 +4,7 @@
 #include <string.h>
 #include "cpu.h"
 #include "platform.h"
-#include "png.h"
+#include "res/png.h"
 #include "savestate.h"
 #include "ui/ui.h"
 

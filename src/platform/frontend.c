@@ -5,7 +5,7 @@
 #include <SDL.h>
 #include "cpu.h"
 #include "platform.h"
-#include "png.h"
+#include "res/png.h"
 #include "paths.h"
 #include "res/fsutil.h"
 #include "savestate.h"

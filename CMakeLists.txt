@@ -48,7 +48,7 @@ find_package(SDL2 REQUIRED)
 
 # --- ogre_res: resource pack, ROM validation, INI/CRC, tables, mods. No SDL.
 add_library(ogre_res STATIC
-  src/res/crc32.c src/res/ini.c src/res/rom.c src/res/pack.c src/res/image.c src/res/fsutil.c
+  src/res/crc32.c src/res/ini.c src/res/rom.c src/res/pack.c src/res/image.c src/res/fsutil.c src/res/png.c
   src/res/table.c src/res/textcodec.c src/res/lz.c src/res/dialogue.c src/res/schemas.c src/mod/mod.c)
 target_include_directories(ogre_res PUBLIC src)
 
@@ -70,7 +70,7 @@ endif()
 # --- ogre: the game.
 add_executable(ogre
   src/platform/main.c src/platform/frontend.c src/platform/headless.c src/platform/savestate.c
-  src/platform/png.c src/platform/paths.c src/platform/osd.c)
+  src/platform/paths.c src/platform/osd.c)
 target_link_libraries(ogre PRIVATE ogre_engine ogre_res)
 if(TARGET SDL2::SDL2)
   target_link_libraries(ogre PRIVATE SDL2::SDL2)
