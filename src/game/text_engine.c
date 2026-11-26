@@ -24,19 +24,42 @@ typedef struct {
     int x, y, w, h; // clickable area on screen
 } ChoiceOption;
 
-// Screen position of the sprite showing tile $100 (the top-left of a sprite text window), from
-// the game's shadow OAM. Leaves *x, *y unchanged when no such sprite is on screen.
+// Screen position of the first on-screen sprite showing tile (9-bit number), from the game's
+// shadow OAM. Returns 0 (and leaves *x, *y unchanged) when there is none. The top-left of a
+// sprite list window shows tile $100.
 #define RAM_SHADOW_OAM 0x0100
-static void sprite_window_origin(int *x, int *y) {
+static int sprite_with_tile(int tile, int *x, int *y) {
     for (int i = 0; i < 128; i++) {
         uint32_t e = RAM_SHADOW_OAM + 4 * i;
         int sy = ram8(e + 1);
-        if (ram8(e + 2) == 0x00 && (ram8(e + 3) & 1) && sy < 224) {
+        if (ram8(e + 2) == (tile & 0xff) && (ram8(e + 3) & 1) == (tile >> 8) && sy < 224) {
             *x = ram8(e);
             *y = sy;
-            return;
+            return 1;
         }
     }
+    return 0;
+}
+static void sprite_window_origin(int *x, int *y) { sprite_with_tile(0x100, x, y); }
+
+// Top-left of a grid of 32x32 sprites that shows tiles base, base+4, ... left to right (other
+// sprites may show the same tile, e.g. a 16x16 cursor). Returns 0 when there is none.
+static int sprite_grid_origin(int base, int *x, int *y) {
+    for (int i = 0; i < 128; i++) {
+        uint32_t e = RAM_SHADOW_OAM + 4 * i;
+        int sx = ram8(e), sy = ram8(e + 1);
+        if (ram8(e + 2) != (base & 0xff) || (ram8(e + 3) & 1) != (base >> 8) || sy >= 224) continue;
+        for (int k = 0; k < 128; k++) {
+            uint32_t f = RAM_SHADOW_OAM + 4 * k;
+            if (ram8(f + 2) == ((base + 4) & 0xff) && (ram8(f + 3) & 1) == ((base + 4) >> 8) &&
+                ram8(f) == ((sx + 32) & 0xff) && ram8(f + 1) == sy) {
+                *x = sx;
+                *y = sy;
+                return 1;
+            }
+        }
+    }
+    return 0;
 }
 
 // Where a text cell is on screen. The game draws the choice marker at
@@ -61,12 +84,23 @@ static int text_cell_rect(int cell_col, int cell_row, int ncols, int *x, int *y,
         *h = 14;
         return 1;
     }
-    case 7:
-        *x = (int16_t)ram16(RAM_TEXTWIN_X) + 6 * cell_col - 2;
+    case 7: {
+        int wx = (int16_t)ram16(RAM_TEXTWIN_X), wy = (int16_t)ram16(RAM_TEXTWIN_Y);
         *w = 6 * ncols;
-        *y = (int16_t)ram16(RAM_TEXTWIN_Y) + 16 * cell_row - 1;
         *h = 16;
+        if (wx >= -256 && wx < 256 && wy >= -256 && wy < 256) {
+            *x = wx + 6 * cell_col - 2;
+            *y = wy + 16 * cell_row - 1;
+            return 1;
+        }
+        // On the world map the box position is not kept there: the box is a grid of 32x32
+        // sprites from tile $000; its text lines start 14 pixels into the box, 16 apart.
+        int sx, sy;
+        if (!sprite_grid_origin(0x000, &sx, &sy)) return 0;
+        *x = sx + 6 * cell_col - 2;
+        *y = sy + 14 + 16 * (cell_row - org_row) - 1;
         return 1;
+    }
     case 2:
         *x = 8 * cell_col - 2;
         *w = 8 * ncols;
