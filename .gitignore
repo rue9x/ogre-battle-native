@@ -1,0 +1,14 @@
+build/
+gen/
+*.sfc
+*.smc
+*.srm
+*.state
+.toolchain/
+ogre_shot_*.png
+__pycache__/
+.env
+.env.*
+*.key
+*.pem
+.claude/settings.local.json

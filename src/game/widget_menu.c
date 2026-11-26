@@ -1,0 +1,67 @@
+// Widget menus (bank 02): the icon bars and windows the map screens use for unit commands,
+// deployment and so on.
+//
+// The game keeps the menu's widgets in a table (position + kind per slot, see wram.h) and runs
+// one input routine per frame (02:ED39) that moves the focus with the d-pad and acts on the
+// focused widget with A. Here every widget becomes a clickable object:
+//   * hovering a widget focuses it through the game's own focus-change routine (02:F172:
+//     moves the hand, updates the caption, plays the sound);
+//   * clicking a widget focuses it and then runs the game's confirm routine (02:ED8A);
+//   * right click runs the game's back/cancel routine (02:ED7E).
+#include "../cpu.h"
+#include "../hooks.h"
+#include "../ui/ui.h"
+#include "wram.h"
+
+#define MENU_POLL 0xED39       // per-frame input routine (A 8-bit, X/Y 16-bit)
+#define MENU_SET_FOCUS 0xF172  // "focus moved to widget X": redraw the hand and caption
+#define MENU_CONFIRM 0xED8A    // act on the focused widget
+#define MENU_CANCEL 0xED7E     // leave the menu
+#define WIDGET_SIZE 16
+
+static int confirm_after_focus = -1; // widget to confirm once a click's focus change is drawn
+
+static void focus_widget(int i) {
+    cpu.x = i;
+    g_wram[RAM_WIDGET_FOCUS] = i & 0xff;
+    g_wram[RAM_WIDGET_FOCUS + 1] = i >> 8;
+    cpu.pc = MENU_SET_FOCUS;
+}
+
+static int widget_menu_poll(void) {
+    int first = ram16(RAM_WIDGET_FIRST), end = ram16(RAM_WIDGET_END);
+    int focus = ram16(RAM_WIDGET_FOCUS);
+    if (end > WIDGET_SLOTS) end = WIDGET_SLOTS;
+
+    if (confirm_after_focus >= 0) {
+        int i = confirm_after_focus;
+        confirm_after_focus = -1;
+        if (i == focus) { cpu.pc = MENU_CONFIRM; return 1; }
+    }
+
+    ui_begin_targets("widget menu");
+    for (int i = first; i < end; i++) {
+        if (ram8(RAM_WIDGET_Y + i) == 0xff) continue; // empty slot (the game's own test, 02:EF2C)
+        ui_add_target(ram8(RAM_WIDGET_X + i), ram8(RAM_WIDGET_Y + i) + 2, WIDGET_SIZE, WIDGET_SIZE, i);
+    }
+
+    UiClick button = UI_CLICK_NONE;
+    int clicked = ui_take_click(&button);
+    if (clicked != -2 && button == UI_CLICK_RIGHT) { cpu.pc = MENU_CANCEL; return 1; }
+    if (clicked >= 0) {
+        if (clicked == focus) { cpu.pc = MENU_CONFIRM; return 1; }
+        confirm_after_focus = clicked;
+        focus_widget(clicked);
+        return 1;
+    }
+    int hover = ui_hover_moved();
+    if (hover >= 0 && hover != focus) {
+        focus_widget(hover);
+        return 1;
+    }
+    return 0; // keyboard / pad as usual
+}
+
+void widget_menu_install(void) {
+    hook_register(HOOK_KEY(0x02, MENU_POLL, 1, 0), widget_menu_poll, "widget menu (icon bars)");
+}

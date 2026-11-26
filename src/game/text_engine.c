@@ -1,0 +1,114 @@
+// Text engine: native mouse handling for choices inside a text window.
+//
+//  (The "next page" prompt, 00:DBAF, is a simple OK prompt and lives in prompts.c.)
+//
+//  * Choice prompt (00:E8C7 .. 00:EA07): the options are a table of (row, column) text cells at
+//    $1273; $26 is the option under the cursor. Every option becomes a clickable rectangle on
+//    the text window. Hovering moves the game's cursor onto it (through the game's own
+//    cursor-move routine, so the marker and sound behave exactly as with the d-pad); clicking
+//    confirms it through the game's own confirm path; right-click cancels the same way B does.
+#include "../cpu.h"
+#include "../hooks.h"
+#include "../ui/ui.h"
+#include "wram.h"
+
+// ------------------------------------------------------------------ choice prompt
+// Hooked where the prompt checks the joypad each frame (00:E8D9, A 8-bit, X/Y 16-bit).
+#define CHOICE_POLL 0xE8D9
+#define CHOICE_CONFIRM 0xE8E4 // stores $26 into the result, plays the confirm sound, exits
+#define CHOICE_CANCEL 0xE8FF  // same, with the "cancelled" bit set
+#define CHOICE_MOVE 0xE985    // moves the cursor by ($22, $23) and redraws the marker
+
+typedef struct {
+    int row, col;
+    int x, y, w, h; // clickable area on screen
+} ChoiceOption;
+
+// Where a text cell is on screen. The game draws the choice marker at
+// cell = option cell + window origin + margin (00:EA2A); how big a cell is depends on the window:
+//  * kind 7, sprite text box: 6x16-pixel cells, offset by the box position ($0445, $0443);
+//  * kind 6, sprite list window: 8x8 cells; the window origin is in 4-pixel columns / 8-pixel
+//    rows, placed one row below the top of the screen;
+//  * kind 2, background window: 8-pixel columns, rows of 6.5 pixels (two rows per 13-pixel line).
+// Returns 0 for window kinds whose geometry is not known yet (the keyboard still works there).
+static int text_cell_rect(int cell_col, int cell_row, int ncols, int *x, int *y, int *w, int *h) {
+    int org_col = ram8(RAM_TEXT_ORG_COL), org_row = ram8(RAM_TEXT_ORG_ROW);
+    switch (ram8(RAM_TEXT_WINDOW_KIND)) {
+    case 6: {
+        int in_col = cell_col - org_col, in_row = cell_row - org_row; // cells inside the window
+        *x = 4 * org_col + 8 * in_col - 2;
+        *w = 8 * ncols + 4;
+        *y = 8 + 8 * org_row + 8 * in_row - 3;
+        *h = 14;
+        return 1;
+    }
+    case 7:
+        *x = (int16_t)ram16(RAM_TEXTWIN_X) + 6 * cell_col - 2;
+        *w = 6 * ncols;
+        *y = (int16_t)ram16(RAM_TEXTWIN_Y) + 16 * cell_row - 1;
+        *h = 16;
+        return 1;
+    case 2:
+        *x = 8 * cell_col - 2;
+        *w = 8 * ncols;
+        *y = (13 * cell_row - 7) / 2 - 3;
+        *h = 13;
+        return 1;
+    }
+    return 0;
+}
+
+static int read_choice_options(ChoiceOption *opt, int max) {
+    int n = ram8(RAM_CHOICE_COUNT);
+    if (n > max) n = max;
+    int org_col = ram8(RAM_TEXT_ORG_COL) + ram8(RAM_TEXT_MARGIN_COL);
+    int org_row = ram8(RAM_TEXT_ORG_ROW) + ram8(RAM_TEXT_MARGIN_ROW);
+    int last_col = ram8(RAM_CHOICE_MAXCOL);
+    for (int k = 0; k < n; k++) {
+        opt[k].row = ram8(RAM_CHOICE_TABLE + 2 * k);
+        opt[k].col = ram8(RAM_CHOICE_TABLE + 2 * k + 1);
+    }
+    for (int k = 0; k < n; k++) {
+        // an option runs from its marker cell to the next option on the same row (or line end)
+        int end_col = last_col + 1;
+        for (int j = 0; j < n; j++)
+            if (opt[j].row == opt[k].row && opt[j].col > opt[k].col && opt[j].col < end_col) end_col = opt[j].col;
+        if (!text_cell_rect(opt[k].col + org_col, opt[k].row + org_row, end_col - opt[k].col,
+                            &opt[k].x, &opt[k].y, &opt[k].w, &opt[k].h))
+            return 0;
+    }
+    return n;
+}
+
+static int text_choice_poll(void) {
+    ChoiceOption opt[16];
+    int n = read_choice_options(opt, 16);
+    ui_begin_targets("text choice");
+    for (int k = 0; k < n; k++) ui_add_target(opt[k].x, opt[k].y, opt[k].w, opt[k].h, k);
+
+    UiClick button = UI_CLICK_NONE;
+    int clicked = ui_take_click(&button);
+    if (button == UI_CLICK_RIGHT && clicked != -2) {
+        cpu.pc = CHOICE_CANCEL;
+        return 1;
+    }
+    if (clicked >= 0) {
+        ram8_set(RAM_CHOICE_COL, opt[clicked].col);
+        ram8_set(RAM_CHOICE_ROW, opt[clicked].row);
+        ram8_set(RAM_CHOICE_INDEX, clicked);
+        cpu.pc = CHOICE_CONFIRM;
+        return 1;
+    }
+    int hover = ui_hover_moved();
+    if (hover >= 0 && hover != ram8(RAM_CHOICE_INDEX)) {
+        ram8_set(RAM_CHOICE_DCOL, opt[hover].col - ram8(RAM_CHOICE_COL));
+        ram8_set(RAM_CHOICE_DROW, opt[hover].row - ram8(RAM_CHOICE_ROW));
+        cpu.pc = CHOICE_MOVE;
+        return 1;
+    }
+    return 0; // keyboard / pad input is handled by the original code
+}
+
+void text_engine_install(void) {
+    hook_register(HOOK_KEY(0x00, CHOICE_POLL, 1, 0), text_choice_poll, "text choice prompt");
+}

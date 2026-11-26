@@ -1,0 +1,142 @@
+// Core shared state for the Ogre Battle native runtime.
+#pragma once
+#include <stdint.h>
+#include <stddef.h>
+#include <stdbool.h>
+
+// ---------------------------------------------------------------- CPU state
+typedef struct {
+    uint16_t a, x, y, s, d, pc;
+    uint8_t db, pb;
+    uint8_t fn, fv, fm, fx, fd, fi, fz, fc, e; // unpacked flags (0/1)
+    uint8_t wai, stp;
+} Cpu;
+
+extern Cpu cpu;
+extern uint64_t g_cyc;        // master clock counter
+extern uint64_t g_next_event; // next master clock at which events must be serviced
+
+// ---------------------------------------------------------------- memory
+extern uint8_t *g_rom;
+extern uint32_t g_rom_size;
+extern uint8_t g_wram[0x20000];
+extern uint8_t g_sram[0x2000];
+extern uint8_t g_mdr; // open bus
+
+extern uint8_t *g_rptr[4096]; // 4KB pages, NULL => MMIO / unmapped
+extern uint8_t *g_wptr[4096];
+extern uint8_t g_mspeed[4096];
+
+uint8_t mmio_read(uint32_t a);
+void mmio_write(uint32_t a, uint8_t v);
+void mem_init(void);
+void mem_update_speed(void);
+
+#ifdef OGRE_WATCH
+extern uint32_t g_watch_lo, g_watch_hi;
+void watch_hit(uint32_t a);
+#endif
+static inline uint8_t rd8(uint32_t a) {
+    a &= 0xffffff;
+#ifdef OGRE_WATCH
+    if (a >= g_watch_lo && a <= g_watch_hi) watch_hit(a);
+#endif
+    uint32_t pg = a >> 12;
+    g_cyc += g_mspeed[pg];
+    uint8_t *p = g_rptr[pg];
+    if (p) return g_mdr = p[a & 0xfff];
+    return mmio_read(a);
+}
+static inline void wr8(uint32_t a, uint8_t v) {
+    a &= 0xffffff;
+    uint32_t pg = a >> 12;
+    g_cyc += g_mspeed[pg];
+    g_mdr = v;
+    uint8_t *p = g_wptr[pg];
+    if (p) { p[a & 0xfff] = v; return; }
+    mmio_write(a, v);
+}
+// instruction stream fetch (no open-bus update)
+static inline uint8_t fetch8_at(uint32_t a) {
+    a &= 0xffffff;
+    uint32_t pg = a >> 12;
+    g_cyc += g_mspeed[pg];
+    uint8_t *p = g_rptr[pg];
+    if (p) return p[a & 0xfff];
+    return mmio_read(a);
+}
+// cost of fetching n instruction bytes at a (used by recompiled code)
+#define FETCH_CYC(addr, n) (g_cyc += (uint64_t)(n) * g_mspeed[((addr) & 0xffffff) >> 12])
+
+// ---------------------------------------------------------------- PPU / timing
+#define MASTER_PER_LINE 1364
+#define LINES_PER_FRAME 262
+#define HBLANK_START 1096
+
+extern uint32_t g_frame_count;
+extern volatile int g_frame_done;
+extern uint16_t g_vcounter;
+extern uint64_t g_line_base;
+extern uint8_t g_nmi_pending, g_irq_line;
+
+void timing_reset(void);
+void process_events(void);
+
+// PPU
+void ppu_reset(void);
+uint8_t ppu_read(uint16_t reg);
+void ppu_write(uint16_t reg, uint8_t v);
+void ppu_render_line(int line); // line 1..224
+void ppu_latch_hv(void);
+void ppu_vblank_start(void);
+extern uint32_t g_framebuf[256 * 240];
+extern uint8_t g_ppu_overscan;
+
+// DMA
+void dma_write(uint16_t reg, uint8_t v);
+uint8_t dma_read(uint16_t reg);
+void dma_run(uint8_t mask);
+void hdma_init(void);
+void hdma_run(void);
+extern uint8_t g_hdmaen;
+
+// APU
+void apu_reset(void);
+uint8_t apu_read_port(int port);
+void apu_write_port(int port, uint8_t v);
+void apu_sync(void);
+int apu_take_samples(int16_t *out, int max_frames);
+
+// input
+extern uint16_t g_joy[2];
+
+// recomp dispatch
+typedef void (*BlockFn)(void);
+BlockFn recomp_lookup(uint32_t key);
+void recomp_init(void);
+void interp_block(void);
+int interp_one(void);
+
+// helpers
+static inline uint32_t cpu_key(void) {
+    return ((uint32_t)cpu.pb << 16) | cpu.pc | ((uint32_t)cpu.fm << 24) | ((uint32_t)cpu.fx << 25) |
+           ((uint32_t)cpu.e << 26);
+}
+
+// save states: symmetric serializer (save when s->save, else load)
+typedef struct { uint8_t *buf; size_t pos, cap; int save; int err; } StateIO;
+static inline void sio(StateIO *s, void *p, size_t n) {
+    if (s->save) {
+        if (s->pos + n > s->cap) { s->err = 1; return; }
+        for (size_t i = 0; i < n; i++) s->buf[s->pos + i] = ((uint8_t *)p)[i];
+    } else {
+        if (s->pos + n > s->cap) { s->err = 1; return; }
+        for (size_t i = 0; i < n; i++) ((uint8_t *)p)[i] = s->buf[s->pos + i];
+    }
+    s->pos += n;
+}
+#define SIO(s, v) sio((s), &(v), sizeof(v))
+void snes_state(StateIO *s);
+void ppu_state(StateIO *s);
+void dma_state(StateIO *s);
+void apu_state(StateIO *s);
