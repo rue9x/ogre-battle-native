@@ -35,7 +35,8 @@ Without a path it looks for `ogre.sfc` in the current directory, then next to th
 The installer writes `data/base/` (the converted game data), and creates `user/` and `mods/`
 in the install directory, then checks the result against the ROM. Run `./build/ogre` from the
 same directory as `data/` (or pass `--data DIR`). The game never reads the ROM itself.
-Editable game tables (classes, items) are in `data/base/tables/*.tsv`. When the data format
+Editable game tables (classes, items) are in `data/base/tables/*.tsv`; mods go in `mods/`
+(see [docs/MODDING.md](docs/MODDING.md) and `examples/mods/`). When the data format
 changes, the game reports an unsupported pack format: run the installer again.
 
 Options for the game: `--data DIR` (install directory; default is the executable's directory) and

@@ -1,0 +1,4 @@
+# Only the listed ids and columns change. Ids 1 and 2 are the first two classes in data/base/tables/classes.tsv.
+id	hp	hp_per_level
+1	120	8
+2	130	8

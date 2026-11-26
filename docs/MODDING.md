@@ -1,0 +1,103 @@
+# Modding
+
+Mods change the game without recompiling it. A mod is a directory in `<install>/mods/` with a
+`mod.ini` file and the data files it lists. The game applies every enabled mod, in load order,
+on top of the installed game data each time it starts.
+
+Mods must not contain copyrighted game data. Ship only the values you change, never copies of
+the installed tables.
+
+## Quick start
+
+1. Install the game (`ogre-install`). The editable tables are in `<install>/data/base/tables/`.
+2. Copy an example from `examples/mods/` into `<install>/mods/`.
+3. Start the game. It prints `mod: <name> (<dir>): applied` for each mod.
+   `--no-mods` starts without mods.
+
+If a mod has an error, the game does not start. It names the mod, file and line, for example:
+
+```
+Mod error: mod 'Tough': mods/tough/classes.tsv:2: column 'hp': 99999 is out of range 0..65535
+```
+
+## mod.ini
+
+```ini
+[mod]
+name = Hardy Fighters   ; shown in the log (default: the directory name)
+enabled = true          ; false: the mod is skipped
+priority = 0            ; load order, see below
+
+[table]                 ; one section per table file
+file = classes.tsv      ; path inside the mod directory
+schema = classes        ; which table it changes (see "Tables")
+```
+
+`enabled` accepts `true`/`false`, `yes`/`no` or `1`/`0`. Comments start with `;` or `#`.
+
+### Load order
+
+Mods load by `priority` (lower first), then by directory name. When two mods change the same
+cell, the one loaded later wins.
+
+## Table files (TSV)
+
+Tables are tab-separated text: open them in any spreadsheet program and save as TSV.
+
+- The first line is the header: `id` and then column names.
+- A mod table is partial: list only the columns and rows you change. Empty cells are left as
+  they are.
+- Lines starting with `#` are comments.
+- Numbers are decimal. Each column has a range (u8: 0..255, s8: -128..127, u16: 0..65535).
+- Text cells are ASCII. Other bytes (font symbols, control codes) are written `{XX}` in hex;
+  `{` and `}` are written `{7B}` and `{7D}`, and a space at the start or end as `{20}`.
+- Names are stored back to back in a fixed block. A longer name only fits if other names in
+  the same table get shorter by at least as much. The error message says when the block is full.
+- Some columns have fewer entries than the table has rows. Cells beyond them are empty and
+  must stay empty.
+
+## Tables
+
+The installed files `data/base/tables/<schema>.tsv` show every current value.
+
+### classes (125 rows, one per class or character)
+
+| Column | Type | Entries | Meaning |
+|---|---|---|---|
+| `name` | text | 125 | class name |
+| `hp` | u16 | 125 | base HP |
+| `hp_per_level` | u8 | 101 | HP gained per level |
+| `str`, `agi`, `int` | u8 | 125 | base strength, agility, intelligence |
+| `str_per_level`, `agi_per_level`, `int_per_level` | u8 | 101 | gain per level |
+| `cha`, `ali`, `luk` | u8 | 125 | base charisma, alignment, luck |
+| `attack_counts` | u8 | 101 | number of attacks in front and back row, packed (raw value) |
+| `attack_front`, `attack_back` | u8 | 101 | attack code used in the front and back row |
+| `compatibility` | u8 | 101 | compatibility number |
+| `res_physical`, `res_fire`, `res_cold`, `res_lightning`, `res_black`, `res_white` | u8 | 101 | resistances |
+| `movement` | u8 | 101 | movement type: 0 high sky, 1 low sky, 2 plains, 3 forest, 4 mountain, 5 snow, 6 marsh, 7 shallows, 8 water, 9 slow |
+| `weight` | u8 | 101 | weight |
+| `cost` | u16 | 101 | base cost |
+| `cost_per_level` | u16 | 101 | extra cost per level |
+| `leader` | u8 | 101 | 1 if the class can lead a unit, else 0 |
+
+### items (200 rows)
+
+| Column | Type | Entries | Meaning |
+|---|---|---|---|
+| `name` | text | 200 | item name |
+| `value` | u16 | 200 | stored value (raw; its relation to shop prices is not verified yet) |
+| `str`, `int` | s8 | 101 | strength and intelligence bonus when equipped |
+| `res_physical`, `res_fire`, `res_cold`, `res_lightning`, `res_black`, `res_white` | s8 | 101 | resistance bonuses |
+
+## Examples
+
+`examples/mods/` in the source tree:
+
+- `hardy-fighters`: raises base HP and HP growth of classes 1 and 2.
+- `bargain-potions`: lowers the stored value of items 165 and 166.
+
+## Limits
+
+Tables have the sizes of the original game, so mods cannot add new classes or items yet.
+Maps, scenarios, text, graphics and music are not editable yet. Both are tracked in
+[ROADMAP.md](ROADMAP.md) (Milestone 4).
