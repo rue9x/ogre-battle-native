@@ -55,6 +55,10 @@ static uint8_t *make_img(void) {
     p = add_block(img, p, 0x0500, junk, 8);
     p = add_block(img, p, 0x1800, dirb, 16);
     p = add_block(img, p, 0x5000, smp, 0x80);
+    uint8_t dir2[8];   // second directory piece: entries 64 (-> C) and 65 (-> B), as at ARAM $1900 in the game
+    put16(dir2 + 0, 0x5048); put16(dir2 + 2, 0x5048);
+    put16(dir2 + 4, 0x502D); put16(dir2 + 6, 0x5048);
+    p = add_block(img, p, 0x1900, dir2, 8);
     add_block(img, p, 0x0500, NULL, 0);
     set_entry(img, 0, CH0);
     p = add_block(img, CH2, 0xA000, junk, 8);
@@ -104,8 +108,9 @@ int main(int argc, char **argv) {
     int a = find(v, n, "s00"), b = find(v, n, "s02"), c = find(v, n, "s03"), s3 = find(v, n, "swap3");
     CHECK(a >= 0 && b >= 0 && c >= 0 && s3 >= 0 && find(v, n, "s01") < 0 && find(v, n, "swap6") >= 0);
     if (a >= 0) CHECK(v[a].bytes == 45 && v[a].loop == 32 && v[a].nslots == 2 && v[a].slots[1] == 1 && v[a].aram == 0x5000);
-    if (b >= 0) CHECK(v[b].bytes == 27 && v[b].loop == -1 && v[b].nslots == 1 && v[b].offset == CH0 + 4 + 8 + 4 + 16 + 4 + 45);
-    if (c >= 0) CHECK(v[c].bytes == 18 && v[c].loop == 0);
+    if (b >= 0) CHECK(v[b].bytes == 27 && v[b].loop == -1 && v[b].nslots == 2 && v[b].offset == CH0 + 4 + 8 + 4 + 16 + 4 + 45);
+    if (c >= 0) CHECK(v[c].bytes == 18 && v[c].loop == 0 && v[c].nslots == 2 && v[c].slots[1] == 64);
+    if (b >= 0) CHECK(v[b].nslots == 2 && v[b].slots[1] == 65);
     if (s3 >= 0) CHECK(v[s3].bytes == 45 && v[s3].loop == 16 && v[s3].slots[0] == 60 && v[s3].aram == 0xE900);
     free(v);
 

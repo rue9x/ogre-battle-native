@@ -163,6 +163,18 @@ A `list` cell holds ids (1..255) as decimal numbers separated by single spaces, 
 `2 4 6 8`. An empty cell is an empty list. All lists of a table share one block of the image, so
 making one list longer needs another to get shorter by at least as much.
 
+### instruments (45 rows)
+
+The sound driver's instruments (row = instrument number + 1, the number used by `instrument NN`
+in a song): `sample` (directory slot of the sample), `adsr1`, `adsr2`, `gain` (the SNES DSP
+envelope registers, decimal) and `pitch` (tuning; higher plays higher). Example, a sharper attack
+for instrument 8:
+
+```
+id	adsr1
+9	255
+```
+
 ### messages
 
 System messages (shop prompts, item and map event texts, ...), 137 rows, schema `messages`, column
@@ -298,14 +310,14 @@ The listing has one item per line, in the order they are stored:
 
 Exported files assemble back to the original bytes. A song may grow up to 7168 bytes; if it no
 longer fits in its old place it is moved to the 2 MB area automatically. Instrument numbers refer
-to the game's instrument table, which is not decoded yet (see AUDIO.md).
+to the `instruments` table.
 
 ## Samples
 
-The installer exports the 30 instrument samples as `data/base/audio/samples/<name>.wav` (16-bit
+The installer exports the 49 instrument samples as `data/base/audio/samples/<name>.wav` (16-bit
 mono, 32000 Hz) and lists them in `data/base/audio/samples.ini`: where each is stored, its size
 (`bytes`, `samples`), its loop start in samples (`loop`, or `none` for a one-shot sound) and the
-directory slots (instruments) that use it. `s00`..`s44` are always loaded; `swap0`..`swap6` are
+directory slots (instruments) that use it. `s00`..`s82` are always loaded; `swap0`..`swap6` are
 alternatives the game loads into slot 60. See [AUDIO.md](AUDIO.md).
 
 ```ini
@@ -333,6 +345,6 @@ loop = 512      ; optional: loop start in samples, a multiple of 16
 ## Limits
 
 Tables have the sizes of the original game, so mods cannot add new classes or items yet.
-Maps and scenarios are not editable yet. Songs and instrument samples are; instrument settings are not. Only the palettes listed under "Palettes" can be edited. Stage dialogue can be edited, but not
+Maps and scenarios are not editable yet. Songs, instruments and instrument samples are. Only the palettes listed under "Palettes" can be edited. Stage dialogue can be edited, but not
 added to beyond the size limit above. Graphics can be replaced but keep their size. Both are tracked in
 [ROADMAP.md](ROADMAP.md) (Milestone 4).

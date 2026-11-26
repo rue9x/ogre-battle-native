@@ -19,7 +19,7 @@ Source formats:
 
 | Id | Source | Format | Contents |
 |---|---|---|---|
-| 0 | `0C:8212` (`0x60212`) | chain | driver `0x12D9@0500`, sample directory `0x00B4@1800`, tables `0x010E@1A00`, `0x004C@1900`, `0x018C@1C00`, sequence data `0x1507@1E00`, samples `0x5000@5000` |
+| 0 | `0C:8212` (`0x60212`) | chain | driver `0x12D9@0500`, sample directory `0x00B4@1800` (entries 0-44), instrument table `0x010E@1A00`, sample directory `0x004C@1900` (entries 64-82), table `0x018C@1C00`, sequence data `0x1507@1E00`, samples `0x5000@5000` |
 | 1 | `0C:ADA4` (`0x62DA4`) | chain | the samples block of id 0 alone |
 | 2 | `0D:8000` (`0x68000`) | chain | samples `0x3A40@A000`, `0x23F0@DB00` |
 | 3 | `0D:BA44` (`0x6BA44`) | chain | the second block of id 2 alone |
@@ -32,9 +32,10 @@ The meaning of the `$1900`-`$1D8C` tables and the instrument parameter format ar
 
 ## 2. Samples - verified
 
-DSP `DIR` = `$18`: the sample directory is at ARAM `$1800`, 4 bytes per entry (start, loop start). The boot directory
-has 45 entries; several entries point to the same sample (23 distinct samples, `$5000`..`$FEF0`). Entry 60 is
-written by uploads 30-36. Dumps at the title screen and in battle show the same directory, so the boot samples stay
+DSP `DIR` = `$18`: the sample directory is at ARAM `$1800`, 4 bytes per entry (start, loop start). The boot upload
+writes it in two pieces: entries 0-44 (`$1800`) and 64-82 (`$1900`, samples `$DB00`-`$FEE5`); several entries point to
+the same sample (42 distinct samples). Entry 60 is written by uploads 30-36. Live voices use entries of both pieces
+(e.g. SRCN `$45` and `$4A` at the title). Dumps at the title screen and in battle show the same directory, so the boot samples stay
 loaded during play.
 
 Samples are SNES BRR: 9-byte blocks of 16 samples, header `shift<<4 | filter<<2 | loop<<1 | end`. A sample ends at
@@ -50,6 +51,16 @@ and the ARAM layout is fixed, so a sample cannot grow beyond its original byte s
 upload block into the next (`s24` at `$9ED2` crosses from id 0's `$5000` block into id 2's `$A000` block), so samples are
 read and written through a map of ARAM built from uploads 0 and 2. Directory loop fields of every
 entry that uses the sample are updated.
+
+## 2a. Instruments - verified
+
+ARAM `$1A00` (file `0x615AB`), 45 records of 6 bytes: sample (directory entry), ADSR1, ADSR2, GAIN, pitch (u16; higher
+plays higher, scale not verified). Record *i* uses sample *i*. In a battle and at the title every voice playing a
+directory entry below 45 has exactly that record's SRCN, ADSR and GAIN in the DSP. The song command `instrument NN`
+selects record NN (`E0`). Mods edit it as the `instruments` table.
+
+The `$1C00` table (66 records of 6 bytes, samples up to `$5C`, record 84 at `$1DF8` written by uploads 30-36) has the
+same layout; it is probably used for sound effects and is not verified.
 
 ## 3. Songs - format verified, scene mapping partly verified
 
@@ -92,5 +103,5 @@ place when it fits, otherwise moved to the expansion area with the upload table 
 ## 4. Open questions
 
 1. Which scene uses each BGM table entry (beyond title, first map, first battle).
-2. Tables at `$1900`, `$1A00`, `$1C00` (probably instrument pitch / ADSR per directory entry) and the `$1DF8` record.
+2. The `$1C00` instrument table (sound effects?) and the pitch scale of the instrument records.
 3. Where sound effects live (upload 24 at `$1E00` or part of the driver data).

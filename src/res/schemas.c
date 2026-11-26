@@ -232,10 +232,24 @@ static const TableColumn pal_unit_ramps_cols[] = {
 };
 static const TableSchema pal_unit_ramps_schema = { "pal_unit_ramps", 33, pal_unit_ramps_cols, 5 };
 
+// Sound driver instrument table: uploaded to ARAM $1A00 by the boot chain (block 0x010E@1A00, data at file
+// 0x615AB), 45 records of 6 bytes. Verified against live DSP voice registers: a voice playing instrument i has
+// SRCN = sample, ADSR1/ADSR2/GAIN from the record. pitch = the driver's tuning value for the sample (higher =
+// higher; scale not verified). Rows are instrument numbers + 1 (song command `instrument NN` uses NN).
+static const TableColumn instruments_cols[] = {
+    { .name = "sample", .kind = COL_U8, .offset = 0x615AB, .count = 45, .stride = 6 },
+    { .name = "adsr1", .kind = COL_U8, .offset = 0x615AC, .count = 45, .stride = 6 },
+    { .name = "adsr2", .kind = COL_U8, .offset = 0x615AD, .count = 45, .stride = 6 },
+    { .name = "gain", .kind = COL_U8, .offset = 0x615AE, .count = 45, .stride = 6 },
+    { .name = "pitch", .kind = COL_U16, .offset = 0x615AF, .count = 45, .stride = 6 },
+};
+static const TableSchema instruments_schema = { "instruments", 45, instruments_cols, 5 };
+
 static const TableSchema *const all[] = {
     &classes_schema, &items_schema, &shops_schema, &encounters_schema, &names_schema, &cities_schema,
     &class_change_schema, &recruit_schema, &messages_schema,
     &pal_battle_ui_schema, &pal_terrain_schema, &pal_tarot_schema, &pal_unit_ramps_schema,
+    &instruments_schema,
 };
 
 const TableSchema *const *schemas_all(int *count) {

@@ -104,16 +104,24 @@ int audio_inventory(const uint8_t *img, size_t size, AudioSample **out, int *cou
     AMap boot = { .n = 0 };
     amap_add(&boot, &c0);
     amap_add(&boot, &c2);
-    const Blk *dir = NULL;
+    // The directory (DSP DIR = $18) is uploaded in pieces: blocks inside $1800..$19FF (entries 0-44 at $1800,
+    // 64-82 at $1900). Entry n is at $1800 + 4n.
+    int total = 0;
     for (int i = 0; i < c0.n; i++)
-        if (c0.b[i].addr == 0x1800) dir = &c0.b[i];
-    if (!dir) { seterr(err, errlen, "upload chain 0 has no sample directory at ARAM 1800"); return -1; }
-    int nent = dir->len / 4;
-    AudioSample *v = calloc((size_t)nent + 7, sizeof *v);
+        if (c0.b[i].addr >= 0x1800 && c0.b[i].addr < 0x1A00) total += c0.b[i].len / 4;
+    if (!total) { seterr(err, errlen, "upload chain 0 has no sample directory at ARAM 1800"); return -1; }
+    AudioSample *v = calloc((size_t)total + 7, sizeof *v);
     if (!v) { seterr(err, errlen, "out of memory"); return -1; }
     int n = 0;
-    for (int slot = 0; slot < nent; slot++) {
-        const uint8_t *e = img + dir->off + 4 * (size_t)slot;
+    for (int slot = 0; slot < 0x80; slot++) {
+        const Blk *dir = NULL;
+        for (int i = 0; i < c0.n; i++)
+            if (c0.b[i].addr >= 0x1800 && c0.b[i].addr <= 0x1800 + 4 * slot &&
+                0x1800 + 4 * slot + 4 <= c0.b[i].addr + c0.b[i].len && (c0.b[i].addr & 3) == 0)
+                dir = &c0.b[i];
+        if (!dir) continue;
+        size_t dirent = dir->off + (size_t)(0x1800 + 4 * slot - dir->addr);
+        const uint8_t *e = img + dirent;
         int start = (int)rd16(e), loop = (int)rd16(e + 2), j;
         for (j = 0; j < n; j++)
             if (v[j].aram == start) break;
@@ -127,7 +135,7 @@ int audio_inventory(const uint8_t *img, size_t size, AudioSample **out, int *cou
             snprintf(s->name, sizeof s->name, "s%02d", slot);
             n++;
         }
-        add_slot(&v[j], slot, dir->off + 4 * (size_t)slot);
+        add_slot(&v[j], slot, dirent);
     }
     for (int k = 0; k < 7; k++) {
         char what[16];
