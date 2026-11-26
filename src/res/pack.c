@@ -45,7 +45,7 @@ int pack_write_ex(const char *dir, const uint8_t *image, size_t size, const Tabl
         const TableSchema *s = schemas[si];
         TableRange r[64];
         int nr = table_ranges(s, r, 64);
-        if (nr > 64) { snprintf(err, errlen, "table %s: too many ranges", s->name); goto done; }
+        if (nr < 0 || nr > 64) { snprintf(err, errlen, "table %s: too many ranges", s->name); goto done; }
         for (int i = 0; i < nr; i++) {
             if ((uint64_t)r[i].offset + r[i].len > size) {
                 snprintf(err, errlen, "table %s: range 0x%X does not fit the image", s->name, r[i].offset);

@@ -68,7 +68,7 @@ int image_build_ex(const char *pack_dir, const TableSchema *const *schemas, int 
         const PackTable *t = &m.tables[i];
         TableRange r[64];
         int nr = table_ranges(tsch[i], r, 64);
-        if (nr > 64) { snprintf(err, errlen, "%s: schema has too many ranges", t->file); free(tsch); goto fail; }
+        if (nr < 0 || nr > 64) { snprintf(err, errlen, "%s: schema has too many ranges", t->file); free(tsch); goto fail; }
         for (int k = 0; k < nr; k++) {
             if ((uint64_t)r[k].offset + r[k].len > m.image_size) {
                 snprintf(err, errlen, "%s: table does not fit in the image", t->file);

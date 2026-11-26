@@ -33,6 +33,11 @@ static const TableColumn classes_cols[] = {
     NUM("cost", COL_U16, 0x17DFF, 101),
     NUM("cost_per_level", COL_U16, 0x17EC9, 101),
     NUM("leader", COL_U8, 0x17F93, 101),          // 0 or 1
+    // Requirements to change into this class (77 entries).
+    NUM("req_level", COL_U8, 0x4AED4, 77),
+    NUM("req_ali_min", COL_U8, 0x4AF21, 77),
+    NUM("req_ali_max", COL_U8, 0x4AF6E, 77),
+    NUM("req_cha_min", COL_U8, 0x4AFBB, 77),
 };
 static const TableSchema classes_schema = {
     "classes", 125, classes_cols, (int)(sizeof classes_cols / sizeof classes_cols[0])
@@ -43,20 +48,41 @@ static const TableColumn items_cols[] = {
     { .name = "name", .kind = COL_TEXT, .offset = 0x3BD46, .count = 200,
       .bank_base = 0x38000, .block_start = 0x3BED6, .block_end = 0x3C478 },
     NUM("value", COL_U16, 0x3C612, 200),
-    NUM("str", COL_S8, 0x3C7A3, 101),
-    NUM("int", COL_S8, 0x3C808, 101),
-    NUM("res_physical", COL_S8, 0x3C86D, 101),
-    NUM("res_fire", COL_S8, 0x3C8D2, 101),
-    NUM("res_cold", COL_S8, 0x3C937, 101),
-    NUM("res_lightning", COL_S8, 0x3C99C, 101),
-    NUM("res_black", COL_S8, 0x3CA01, 101),
-    NUM("res_white", COL_S8, 0x3CA66, 101),
+    NUM("str", COL_S8, 0x3C7A3, 100),
+    NUM("int", COL_S8, 0x3C808, 100),
+    NUM("res_physical", COL_S8, 0x3C86D, 100),
+    NUM("res_fire", COL_S8, 0x3C8D2, 100),
+    NUM("res_cold", COL_S8, 0x3C937, 100),
+    NUM("res_lightning", COL_S8, 0x3C99C, 100),
+    NUM("res_black", COL_S8, 0x3CA01, 100),
+    NUM("res_white", COL_S8, 0x3CA66, 100),
 };
 static const TableSchema items_schema = {
     "items", 200, items_cols, (int)(sizeof items_cols / sizeof items_cols[0])
 };
 
-static const TableSchema *const all[] = { &classes_schema, &items_schema };
+#define REC(nm, off, n, st) { .name = nm, .kind = COL_U8, .offset = off, .count = n, .stride = st }
+
+// Item shops, one row per stage: 5 records of 1 byte (item id).
+static const TableColumn shops_cols[] = {
+    REC("item1", 0x3CACA, 29, 5), REC("item2", 0x3CACB, 29, 5), REC("item3", 0x3CACC, 29, 5),
+    REC("item4", 0x3CACD, 29, 5), REC("item5", 0x3CACE, 29, 5),
+};
+static const TableSchema shops_schema = {
+    "shops", 29, shops_cols, (int)(sizeof shops_cols / sizeof shops_cols[0])
+};
+
+// Neutral encounters, one row per stage: 3 records of (terrain, level, class), 9 bytes per row.
+static const TableColumn encounters_cols[] = {
+    REC("terrain1", 0x2E69F, 30, 9), REC("level1", 0x2E6A0, 30, 9), REC("class1", 0x2E6A1, 30, 9),
+    REC("terrain2", 0x2E6A2, 30, 9), REC("level2", 0x2E6A3, 30, 9), REC("class2", 0x2E6A4, 30, 9),
+    REC("terrain3", 0x2E6A5, 30, 9), REC("level3", 0x2E6A6, 30, 9), REC("class3", 0x2E6A7, 30, 9),
+};
+static const TableSchema encounters_schema = {
+    "encounters", 30, encounters_cols, (int)(sizeof encounters_cols / sizeof encounters_cols[0])
+};
+
+static const TableSchema *const all[] = { &classes_schema, &items_schema, &shops_schema, &encounters_schema };
 
 const TableSchema *const *schemas_all(int *count) {
     *count = (int)(sizeof all / sizeof all[0]);

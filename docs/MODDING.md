@@ -79,6 +79,9 @@ The installed files `data/base/tables/<schema>.tsv` show every current value.
 | `cost` | u16 | 101 | base cost |
 | `cost_per_level` | u16 | 101 | extra cost per level |
 | `leader` | u8 | 101 | 1 if the class can lead a unit, else 0 |
+| `req_level` | u8 | 77 | minimum level to change into this class |
+| `req_ali_min`, `req_ali_max` | u8 | 77 | alignment range required to change into this class |
+| `req_cha_min` | u8 | 77 | minimum charisma required to change into this class |
 
 ### items (200 rows)
 
@@ -86,8 +89,24 @@ The installed files `data/base/tables/<schema>.tsv` show every current value.
 |---|---|---|---|
 | `name` | text | 200 | item name |
 | `value` | u16 | 200 | stored value (raw; its relation to shop prices is not verified yet) |
-| `str`, `int` | s8 | 101 | strength and intelligence bonus when equipped |
-| `res_physical`, `res_fire`, `res_cold`, `res_lightning`, `res_black`, `res_white` | s8 | 101 | resistance bonuses |
+| `str`, `int` | s8 | 100 | strength and intelligence bonus when equipped |
+| `res_physical`, `res_fire`, `res_cold`, `res_lightning`, `res_black`, `res_white` | s8 | 100 | resistance bonuses |
+
+### shops (29 rows, one per stage)
+
+| Column | Type | Meaning |
+|---|---|---|
+| `item1` .. `item5` | u8 | item ids sold in the stage's shops (ids from `items`) |
+
+### encounters (30 rows, one per stage)
+
+Neutral monsters met while moving on the stage map. Three per stage.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `terrain1` .. `terrain3` | u8 | terrain where it appears: 0 light water, 1 dark water, 2 shoals, 3 plains, 4 snowfield, 5 forest, 6 snowy forest, 7 ruins, 8 marsh, 9 mountain, 10 mountain base, 11 snowy mountain, 12 volcano, 13 cliff, 14 desert, 15 road, 16 snowy road, 17 sky, 18 walls, 19 town |
+| `level1` .. `level3` | u8 | level |
+| `class1` .. `class3` | u8 | class id (from `classes`) |
 
 ## Examples
 

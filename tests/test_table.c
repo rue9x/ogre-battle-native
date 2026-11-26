@@ -114,8 +114,26 @@ int main(void) {
     TableRange r[8];
     int nr = table_ranges(&sch, r, 8);
     CHECK(nr == 4);
-    CHECK(r[0].offset == 0x100 && r[0].len == 6 && r[1].offset == 0x3000 && r[1].len == 12);
-    CHECK(r[2].offset == 0x1000 && r[2].len == 8 && r[3].offset == 0x1100 && r[3].len == 2);
+    CHECK(r[0].offset == 0x100 && r[0].len == 6 && r[1].offset == 0x1000 && r[1].len == 8);
+    CHECK(r[2].offset == 0x1100 && r[2].len == 2 && r[3].offset == 0x3000 && r[3].len == 12);
+
+    // strided columns: an array of 3-byte records (u8 a, u16 b), merged into one range
+    static const TableColumn rcols[] = {
+        { .name = "a", .kind = COL_U8, .offset = 0x2000, .count = 3, .stride = 3 },
+        { .name = "b", .kind = COL_U16, .offset = 0x2001, .count = 3, .stride = 3 },
+    };
+    static const TableSchema rs = { .name = "recs", .rows = 3, .cols = rcols, .ncols = 2 };
+    nr = table_ranges(&rs, r, 8);
+    CHECK(nr == 1 && r[0].offset == 0x2000 && r[0].len == 9);
+    const uint8_t recs[] = { 1, 0x10, 0x00, 2, 0x20, 0x01, 3, 0xFF, 0xFF };
+    memcpy(img + 0x2000, recs, sizeof recs);
+    CHECK(table_decode(&rs, img, N, &tsv, &len, err, sizeof err) == 0);
+    CHECK(tsv && !strcmp(tsv, "id\ta\tb\n1\t1\t16\n2\t2\t288\n3\t3\t65535\n"));
+    memset(img2, 0, N);
+    CHECK(table_encode(&rs, tsv, "r.tsv", img2, N, 0, err, sizeof err) == 0 && !memcmp(img2 + 0x2000, recs, 9));
+    free(tsv);
+    CHECK(table_encode(&rs, "id\tb\n2\t7\n", "r.tsv", img2, N, 1, err, sizeof err) == 0);
+    CHECK(img2[0x2003] == 2 && img2[0x2004] == 7 && img2[0x2005] == 0 && img2[0x2006] == 3);
 
     free(img);
     free(img2);

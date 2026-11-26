@@ -38,33 +38,60 @@ static void seterr(char *err, size_t errlen, const char *fmt, ...) {
 
 // ---------------------------------------------------------------- ranges
 
+static uint32_t col_stride(const TableColumn *c) { return c->stride ? c->stride : (uint32_t)col_width(c->kind); }
+
+static int cmp_range(const void *a, const void *b) {
+    const TableRange *x = a, *y = b;
+    return x->offset < y->offset ? -1 : x->offset > y->offset;
+}
+
 int table_ranges(const TableSchema *s, TableRange *out, int max) {
-    int n = 0;
+    // Collect every run of bytes, then sort and merge touching runs, so interleaved (strided)
+    // columns that together fill a block of records come out as one range.
+    size_t cap = 0;
+    for (int i = 0; i < s->ncols; i++) cap += s->cols[i].count + 2;
+    TableRange *r = malloc((cap ? cap : 1) * sizeof *r);
+    if (!r) return -1;
+    size_t nr = 0;
     for (int i = 0; i < s->ncols; i++) {
         const TableColumn *c = &s->cols[i];
-        TableRange r[2];
-        int nr = 0;
         if (col_numeric(c->kind)) {
-            r[nr].offset = c->offset;
-            r[nr++].len = (uint32_t)(c->count * col_width(c->kind));
+            uint32_t w = (uint32_t)col_width(c->kind), st = col_stride(c);
+            if (st == w) {
+                r[nr].offset = c->offset;
+                r[nr++].len = (uint32_t)c->count * w;
+            } else {
+                for (int k = 0; k < c->count; k++) { r[nr].offset = c->offset + (uint32_t)k * st; r[nr++].len = w; }
+            }
         } else if (c->kind == COL_TEXT) {
             r[nr].offset = c->offset;
             r[nr++].len = (uint32_t)(c->count * 2);
             r[nr].offset = c->block_start;
             r[nr++].len = c->block_end - c->block_start;
         }
-        for (int k = 0; k < nr; k++) {
-            if (n < max) out[n] = r[k];
-            n++;
-        }
     }
+    qsort(r, nr, sizeof *r, cmp_range);
+    int n = 0;
+    TableRange cur = {0, 0};
+    for (size_t k = 0; k < nr; k++) {
+        if (!r[k].len) continue;
+        if (cur.len && r[k].offset <= cur.offset + cur.len) {
+            uint32_t e = r[k].offset + r[k].len;
+            if (e > cur.offset + cur.len) cur.len = e - cur.offset;
+            continue;
+        }
+        if (cur.len) { if (n < max) out[n] = cur; n++; }
+        cur = r[k];
+    }
+    if (cur.len) { if (n < max) out[n] = cur; n++; }
+    free(r);
     return n;
 }
 
 static int check_fit(const TableSchema *s, size_t size, char *err, size_t errlen) {
     TableRange r[64];
     int n = table_ranges(s, r, 64);
-    if (n > 64) n = 64;
+    if (n < 0 || n > 64) { seterr(err, errlen, "table %s: too many ranges", s->name); return -1; }
     for (int i = 0; i < n; i++)
         if ((uint64_t)r[i].offset + r[i].len > size) {
             seterr(err, errlen, "table %s: range 0x%X+0x%X does not fit the image (size 0x%zX)", s->name,
@@ -208,7 +235,7 @@ int table_decode(const TableSchema *s, const uint8_t *img, size_t size, char **o
                 sb_puts(&b, e);
                 free(e);
             } else {
-                const uint8_t *p = img + c->offset + (size_t)(id - 1) * col_width(c->kind);
+                const uint8_t *p = img + c->offset + (size_t)(id - 1) * col_stride(c);
                 int v;
                 switch (c->kind) {
                 case COL_U8: v = p[0]; break;
@@ -380,7 +407,7 @@ int table_encode(const TableSchema *s, const char *text, const char *fname, uint
                            v, lo, hi);
                     goto done;
                 }
-                uint8_t *p = img + c->offset + (size_t)(id - 1) * w;
+                uint8_t *p = img + c->offset + (size_t)(id - 1) * col_stride(c);
                 p[0] = (uint8_t)(v & 0xFF);
                 if (w == 2) p[1] = (uint8_t)((v >> 8) & 0xFF);
             }

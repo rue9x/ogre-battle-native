@@ -2,7 +2,7 @@
 // the installer decodes them to TSV (image -> text) and the game encodes TSV back (text -> image).
 //
 // All offsets are headerless image (ROM file) offsets. Entry id k of a numeric column is at
-// offset + (k - 1) * width, little-endian. A column may have fewer entries than the schema has
+// offset + (k - 1) * stride (stride 0 = the value width), little-endian. A column may have fewer entries than the schema has
 // rows; cells for the higher ids are empty and stay empty.
 #pragma once
 #include <stddef.h>
@@ -19,6 +19,8 @@ typedef struct TableColumn {
     ColKind kind;
     uint32_t offset;       // numeric: entry for id 1. text: the pointer table (16-bit, one per id)
     int count;             // number of entries
+    uint32_t stride;       // numeric only: bytes from one entry to the next (0 = packed). Several
+                           // columns with the same stride describe an array of records.
     // text columns only. A pointer p refers to image offset bank_base + (p - 0x8000). The strings
     // occupy [block_start, block_end), packed in id order, each followed by a NUL.
     uint32_t bank_base, block_start, block_end;
@@ -35,8 +37,9 @@ typedef struct {
 
 typedef struct { uint32_t offset, len; } TableRange;
 
-// Image bytes that the schema owns (and that the installer cuts out of the raw regions). Writes
-// up to max ranges to out and returns the number needed (use max 2 * ncols to be safe).
+// Image bytes that the schema owns (and that the installer cuts out of the raw regions), sorted
+// by offset with touching runs merged. Writes up to max ranges to out and returns the number
+// needed (or -1 when out of memory).
 int table_ranges(const TableSchema *s, TableRange *out, int max);
 
 // Decode the table from img into TSV text. *out is malloc'd and NUL-terminated (free it).
