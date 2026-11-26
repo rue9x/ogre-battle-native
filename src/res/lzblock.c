@@ -1,0 +1,131 @@
+#include "res/lzblock.h"
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "res/lz.h"
+
+static void seterr(char *err, size_t errlen, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
+static void seterr(char *err, size_t errlen, const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(err, errlen, fmt, ap);
+    va_end(ap);
+}
+
+static int master_offset(const uint8_t *img, size_t size, int i, size_t *off) {
+    size_t q = LZB_MASTER_TABLE + 3 * (size_t)i;
+    if (i < 0 || i >= LZB_MASTER_COUNT || q + 3 > size) return -1;
+    *off = (size_t)(img[q + 2] & 0x7F) * 0x8000 + (img[q] | (img[q + 1] << 8 & 0x7F00));
+    return 0;
+}
+
+int lzblock_offset(const uint8_t *img, size_t size, LzRef ref, size_t *off, char *err, size_t errlen) {
+    size_t o;
+    if (ref.master >= 0) {
+        if (master_offset(img, size, ref.master, &o) != 0) {
+            seterr(err, errlen, ref.master >= LZB_MASTER_COUNT ? "master entry %d does not exist"
+                                                               : "image too small for the block table", ref.master);
+            return -1;
+        }
+    } else {
+        o = ref.offset;
+    }
+    if (o + 4 > size) {
+        if (ref.master >= 0) seterr(err, errlen, "block %d: pointer outside the image", ref.master);
+        else seterr(err, errlen, "block at 0x%zX is outside the image", o);
+        return -1;
+    }
+    *off = o;
+    return 0;
+}
+
+uint8_t *lzblock_load(const uint8_t *img, size_t size, LzRef ref, size_t *off, size_t *dlen, size_t *used,
+                      char *err, size_t errlen) {
+    size_t o, dl, u;
+    if (lzblock_offset(img, size, ref, &o, err, errlen) != 0) return NULL;
+    char e[200];
+    uint8_t *d = lz_decompress(img + o, size - o, &dl, &u, e, sizeof e);
+    if (!d) {
+        if (ref.master >= 0) seterr(err, errlen, "block %d: %s", ref.master, e);
+        else seterr(err, errlen, "block at 0x%zX: %s", o, e);
+        return NULL;
+    }
+    if (off) *off = o;
+    if (dlen) *dlen = dl;
+    if (used) *used = u;
+    return d;
+}
+
+// End of the highest relocated block in the expansion area (or LZB_EXPANSION_START).
+static size_t expansion_next(const uint8_t *img, size_t size) {
+    size_t next = LZB_EXPANSION_START;
+    for (int b = 0; b < LZB_MASTER_COUNT; b++) {
+        size_t off;
+        if (master_offset(img, size, b, &off) != 0 || off < LZB_EXPANSION_START || off + 4 > size) continue;
+        size_t csize = img[off + 2] | img[off + 3] << 8, sz = img[off] | img[off + 1] << 8;
+        size_t end = off + 4 + (csize ? csize : sz);
+        if (end > next) next = end;
+    }
+    return next;
+}
+
+int lzblock_store(uint8_t **img, size_t *size, LzRef ref, const uint8_t *data, size_t len, const char *what,
+                  char *err, size_t errlen) {
+    size_t off, dlen, used;
+    uint8_t *old = lzblock_load(*img, *size, ref, &off, &dlen, &used, err, errlen);
+    if (!old) return -1;
+    free(old);
+    if (len == 0 || len > LZ_MAX_SIZE) {
+        seterr(err, errlen, "%s: %zu bytes cannot be stored in a block", what, len);
+        return -1;
+    }
+    for (int b = 0; b < LZB_MASTER_COUNT; b++) {   // an in-place write must not change another block
+        size_t o2;
+        if (b != ref.master && master_offset(*img, *size, b, &o2) == 0 && o2 == off) {
+            seterr(err, errlen, "%s: shares its data with block %d", what, b);
+            return -1;
+        }
+    }
+    size_t clen;
+    uint8_t *cb = lz_compress(data, len, &clen);
+    if (!cb) { seterr(err, errlen, "out of memory"); return -1; }
+    if (clen <= used) {
+        memcpy(*img + off, cb, clen);          // in place
+        free(cb);
+        return 0;
+    }
+    int rc = -1;
+    if (ref.master < 0) {
+        seterr(err, errlen, "%s: block grew from %zu to %zu bytes and is referenced from code; it must stay in place",
+               what, used, clen);
+        goto done;
+    }
+    if (clen > 0x8000) { seterr(err, errlen, "%s: does not fit a bank (%zu bytes)", what, clen); goto done; }
+    size_t at = expansion_next(*img, *size);
+    if ((at & 0x7FFF) + clen > 0x8000) at = (at | 0x7FFF) + 1;
+    if (at + clen > LZB_EXPANSION_END) {
+        seterr(err, errlen, "%s: expansion area is full (%zu bytes needed)", what, clen);
+        goto done;
+    }
+    if (*size < LZB_EXPANSION_END) {
+        uint8_t *g = realloc(*img, LZB_EXPANSION_END);
+        if (!g) { seterr(err, errlen, "out of memory"); goto done; }
+        // Fill the new area with what the original 12 Mbit image showed there through LoROM
+        // mirroring (0x180000.. mirrors 0x100000..), so every address outside the relocated
+        // blocks reads the same bytes as before (see rom_offset in src/core/snes.c).
+        if (*size == 0x180000) memcpy(g + 0x180000, g + 0x100000, LZB_EXPANSION_END - 0x180000);
+        else memset(g + *size, 0xFF, LZB_EXPANSION_END - *size);
+        *img = g;
+        *size = LZB_EXPANSION_END;
+    }
+    memcpy(*img + at, cb, clen);
+    size_t q = LZB_MASTER_TABLE + 3 * (size_t)ref.master;
+    (*img)[q] = (uint8_t)at;
+    (*img)[q + 1] = (uint8_t)(0x80 | (at & 0x7FFF) >> 8);
+    (*img)[q + 2] = (uint8_t)(((*img)[q + 2] & 0x80) | (at >> 15));
+    rc = 0;
+done:
+    free(cb);
+    return rc;
+}

@@ -45,8 +45,8 @@ Done screens are listed in the README "Mouse" table.
 | Item | Status |
 |---|---|
 | Text encoding and dialogue / stage scripts | system messages (`messages.tsv`) and stage dialogue (`dialogue/NNN.tsv`, `[dialogue]` mod section, LZ recompression, relocation to a 2 MB image) done; story scripts / event tables todo |
-| Graphics decompression (stage maps, sprites, portraits) to PNG | todo |
-| Graphics recompression for mod replacements | todo |
+| Graphics decompression (stage maps, sprites, portraits) to PNG | 172 tile sheets exported at install (`data/base/graphics/`, indexed PNG + `graphics.ini`) done; palettes beyond tarot cards, tilemaps, stage maps todo |
+| Graphics recompression for mod replacements | `[graphics]` mod section (PNG to tiles, LZ recompression, in place or relocated) done; palette replacement todo |
 | Music / samples | todo |
 | Table relocation so mods can add classes and items | todo |
 | Event scripts and campaigns | todo |

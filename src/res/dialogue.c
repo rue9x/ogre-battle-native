@@ -5,10 +5,12 @@
 #include <string.h>
 #include "res/fsutil.h"
 #include "res/lz.h"
+#include "res/lzblock.h"
 #include "res/table.h"
 #include "res/textcodec.h"
 
-#define PTR_TABLE 0x7D54u
+// Table index n of the dialogue table is master entry 172 + n (res/lzblock.h).
+#define DLG_MASTER_BASE 172
 
 static void seterr(char *err, size_t errlen, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
 static void seterr(char *err, size_t errlen, const char *fmt, ...) {
@@ -18,26 +20,20 @@ static void seterr(char *err, size_t errlen, const char *fmt, ...) {
     va_end(ap);
 }
 
-// Image offset of the block's data (header) from its pointer; 0 on error.
-static int block_offset(const uint8_t *img, size_t size, int block, size_t *off, char *err, size_t errlen) {
+static int check_block(int block, char *err, size_t errlen) {
     if (block < DLG_FIRST_BLOCK || block > DLG_LAST_BLOCK) {
         seterr(err, errlen, "block %d is not in %d..%d", block, DLG_FIRST_BLOCK, DLG_LAST_BLOCK);
         return -1;
     }
-    size_t q = PTR_TABLE + 3 * (size_t)block;
-    if (q + 3 > size) { seterr(err, errlen, "image too small for the block table"); return -1; }
-    size_t o = (size_t)(img[q + 2] & 0x7F) * 0x8000 + (img[q] | (img[q + 1] << 8 & 0x7F00));
-    if (o + 4 > size) { seterr(err, errlen, "block %d: pointer outside the image", block); return -1; }
-    *off = o;
     return 0;
 }
 
 // Decompress the block; *used = bytes of the stored block (header included).
 static uint8_t *load_block(const uint8_t *img, size_t size, int block, size_t *off, size_t *dlen, size_t *used,
                            char *err, size_t errlen) {
-    if (block_offset(img, size, block, off, err, errlen) != 0) return NULL;
+    if (check_block(block, err, errlen) != 0) return NULL;
     char e[200];
-    uint8_t *d = lz_decompress(img + *off, size - *off, dlen, used, e, sizeof e);
+    uint8_t *d = lzblock_load(img, size, LZREF_MASTER(DLG_MASTER_BASE + block), off, dlen, used, e, sizeof e);
     if (!d) seterr(err, errlen, "block %d: %s", block, e);
     return d;
 }
@@ -181,20 +177,6 @@ static uint8_t *rebuild(const uint8_t *d, int n, const uint16_t *offs, const siz
     return o;
 }
 
-// End of the highest relocated block in the expansion area (or DLG_EXPANSION_START).
-static size_t expansion_next(const uint8_t *img, size_t size) {
-    size_t next = DLG_EXPANSION_START;
-    for (int b = DLG_FIRST_BLOCK; b <= DLG_LAST_BLOCK; b++) {
-        size_t off;
-        char e[64];
-        if (block_offset(img, size, b, &off, e, sizeof e) != 0 || off < DLG_EXPANSION_START) continue;
-        size_t csize = img[off + 2] | img[off + 3] << 8, sz = img[off] | img[off + 1] << 8;
-        size_t end = off + 4 + (csize ? csize : sz);
-        if (end > next) next = end;
-    }
-    return next;
-}
-
 int dialogue_apply(uint8_t **img, size_t *size, int block, const char *tsv, const char *fname, char *err,
                    size_t errlen) {
     size_t off, dlen, used;
@@ -204,7 +186,7 @@ int dialogue_apply(uint8_t **img, size_t *size, int block, const char *tsv, cons
     uint16_t *offs = NULL;
     size_t *lens = NULL;
     Repl *r = NULL;
-    uint8_t *nb = NULL, *cb = NULL;
+    uint8_t *nb = NULL;
     char e[300];
     if (dialogue_parse(d, dlen, &n, &offs, &lens, e, sizeof e) != 0) { seterr(err, errlen, "block %d: %s", block, e); goto done; }
     r = calloc((size_t)n, sizeof *r);
@@ -218,46 +200,12 @@ int dialogue_apply(uint8_t **img, size_t *size, int block, const char *tsv, cons
                DLG_MAX_SIZE, nlen - DLG_MAX_SIZE);
         goto done;
     }
-    size_t clen;
-    cb = lz_compress(nb, nlen, &clen);
-    if (!cb) { seterr(err, errlen, "out of memory"); goto done; }
-    for (int b = DLG_FIRST_BLOCK; b <= DLG_LAST_BLOCK; b++) {  // an in-place write must not change another block
-        size_t o2;
-        if (b != block && block_offset(*img, *size, b, &o2, e, sizeof e) == 0 && o2 == off) {
-            seterr(err, errlen, "%s: block %d shares its data with block %d", fname, block, b);
-            goto done;
-        }
-    }
-    if (clen <= used) {
-        memcpy(*img + off, cb, clen);          // in place
-    } else {
-        if (clen > 0x8000) { seterr(err, errlen, "%s: block %d does not fit a bank (%zu bytes)", fname, block, clen); goto done; }
-        size_t at = expansion_next(*img, *size);
-        if ((at & 0x7FFF) + clen > 0x8000) at = (at | 0x7FFF) + 1;
-        if (at + clen > DLG_EXPANSION_END) {
-            seterr(err, errlen, "%s: block %d: expansion area is full (%zu bytes needed)", fname, block, clen);
-            goto done;
-        }
-        if (*size < DLG_EXPANSION_END) {
-            uint8_t *g = realloc(*img, DLG_EXPANSION_END);
-            if (!g) { seterr(err, errlen, "out of memory"); goto done; }
-            // Fill the new area with what the original 12 Mbit image showed there through LoROM
-            // mirroring (0x180000.. mirrors 0x100000..), so every address outside the relocated
-            // blocks reads the same bytes as before (see rom_offset in src/core/snes.c).
-            if (*size == 0x180000) memcpy(g + 0x180000, g + 0x100000, DLG_EXPANSION_END - 0x180000);
-            else memset(g + *size, 0xFF, DLG_EXPANSION_END - *size);
-            *img = g;
-            *size = DLG_EXPANSION_END;
-        }
-        memcpy(*img + at, cb, clen);
-        size_t q = PTR_TABLE + 3 * (size_t)block;
-        (*img)[q] = (uint8_t)at;
-        (*img)[q + 1] = (uint8_t)(0x80 | (at & 0x7FFF) >> 8);
-        (*img)[q + 2] = (uint8_t)(((*img)[q + 2] & 0x80) | (at >> 15));
-    }
+    char what[700];
+    snprintf(what, sizeof what, "%s: block %d", fname, block);
+    if (lzblock_store(img, size, LZREF_MASTER(DLG_MASTER_BASE + block), nb, nlen, what, err, errlen) != 0) goto done;
     rc = 0;
 done:
-    free(d); free(offs); free(lens); free_repl(r, n); free(nb); free(cb);
+    free(d); free(offs); free(lens); free_repl(r, n); free(nb);
     return rc;
 }
 

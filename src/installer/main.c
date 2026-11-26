@@ -5,6 +5,7 @@
 #include <string.h>
 #include "res/fsutil.h"
 #include "res/dialogue.h"
+#include "res/gfx.h"
 #include "res/image.h"
 #include "res/pack.h"
 #include "res/rom.h"
@@ -76,7 +77,8 @@ int main(int argc, char **argv) {
         fs_rmtree(tmp);
         finish(1, interactive);
     }
-    if (dialogue_write_pack(tmp, rom, rom_size, err, sizeof err) != 0) {
+    if (dialogue_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
+        gfx_write_pack(tmp, rom, rom_size, err, sizeof err) != 0) {
         fprintf(stderr, "error: %s\n", err);
         fs_rmtree(tmp);
         finish(1, interactive);
