@@ -35,12 +35,14 @@ Event flags are bytes at `7E:8D08 + n` (n = 0..0x2FF); a set flag is 1.
 | `1E w r` | `if_flag N L` | branch when flag N is set (`05:C3E2`) | verified (code) |
 | `1F w r` | `if_not_flag N L` | branch when flag N is clear (`05:C3F4`) | verified (code) |
 | `20 r` | `if_stage_flag L` | branch when `$1723 + stage` is non-zero (`05:C406`) | verified (code) |
+| `42 b` | `show_picture N` | shows picture / bust N above the text box (2F = Warren; 05 shows a town picture instead in the stage-0 opening) | verified (game) |
+| `0F b` | `op_0F` | almost always right before a `say`; N = 0..0B (probably the speaker portrait for town scenes) | not verified |
 | `5A` | `end_flag` | end of script, sets bit 0 of `$2C` | verified (code) |
 | `5B-5F` | `nop XX` | no effect | verified (code) |
 | `60-FF` | `say N` | show string N = op - `$5F` of the stage's dialogue block | verified (game) |
 | others | `op_XX` | not decoded | |
 
-The stage-0 opening (`$88E4`): `if_not_flag 214`, `if_flag 215`, `set_flag 215`, `op_42 2F`, `say 1`, `say 2`, `op_27`,
+The stage-0 opening (`$88E4`): `if_not_flag 214`, `if_flag 215`, `set_flag 215`, `show_picture 2F`, `say 1`, `say 2`, `op_27`,
 `op_0D 40`, `say 3`, `op_27`, `op_42 2F`, `say 4`, `end`.
 
 ## Entry tables (bank `$07`, 30 stages, index `$15FC`)

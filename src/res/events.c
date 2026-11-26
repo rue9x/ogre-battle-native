@@ -41,7 +41,7 @@ static const char *const SPEC[0x5B] = {
 
 static const struct { const char *name; int op; } NAMED[] = {
     { "end", 0x00 }, { "end_flag", 0x5A }, { "jump", 0x01 }, { "if_flag", 0x1E }, { "if_not_flag", 0x1F },
-    { "if_stage_flag", 0x20 },
+    { "if_stage_flag", 0x20 }, { "show_picture", 0x42 },
 };
 
 static int rd16(const uint8_t *p) { return p[0] | p[1] << 8; }

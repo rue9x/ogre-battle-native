@@ -299,7 +299,8 @@ file = events.txt
 
 - `region A` / `region B`: the scripts, in storage order. `S88E4:` is a label. Items: `say N`
   (show string N of the stage's dialogue file, `dialogue/NNN.tsv`), `set_flag N`, `if_flag N L`,
-  `if_not_flag N L`, `if_stage_flag L`, `jump L`, `add_goth N`, `end`, and `op_XX` with hex
+  `if_not_flag N L`, `if_stage_flag L`, `show_picture N` (bust or picture above the text), `jump L`,
+  `add_goth N`, `end`, and `op_XX` with hex
   arguments for opcodes that are not decoded yet.
 - `tables`: which script runs when. `stage_start 0 S88E4` is the opening of stage 0; `town 3 2 L`
   is the script of town 2 of stage 3. Every entry must stay; point it at any label.
