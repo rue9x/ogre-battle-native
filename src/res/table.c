@@ -277,7 +277,7 @@ int table_decode(const TableSchema *s, const uint8_t *img, size_t size, char **o
                     }
                 } else if (c->kind == COL_MSG) {
                     char *m = msg_cell(img + st, l);
-                    if (!m) goto done;
+                    if (!m) { seterr(err, errlen, "out of memory"); goto done; }
                     sb_puts(&b, m);
                     free(m);
                 } else {
@@ -309,7 +309,7 @@ int table_decode(const TableSchema *s, const uint8_t *img, size_t size, char **o
         uint8_t *copy = malloc(size);
         if (!copy) { seterr(err, errlen, "out of memory"); goto done; }
         memcpy(copy, img, size);
-        char e2[200];
+        char e2[200] = "";
         int bad = table_encode(s, b.p, s->name, copy, size, 0, e2, sizeof e2) != 0;
         if (bad) seterr(err, errlen, "%s.%s: decoded text does not re-encode (%s)", s->name, c->name, e2);
         else if (memcmp(copy + c->offset, img + c->offset, (size_t)c->count * 2) ||
@@ -462,6 +462,7 @@ int table_encode(const TableSchema *s, const char *text, const char *fname, uint
                     tc[ci][id].set = 1;
                     tc[ci][id].line = lineno;
                     tc[ci][id].data = calloc(1, 1);
+                    if (!tc[ci][id].data) { seterr(err, errlen, "out of memory"); goto done; }
                 }
                 continue;
             }
