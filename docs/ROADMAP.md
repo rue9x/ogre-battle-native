@@ -35,7 +35,7 @@ Done screens are listed in the README "Mouse" table.
 | Title, save slots, name entry, text windows, prompts | done |
 | World map, widget menus, battle command bar, stage menus, options | done |
 | Shops (list built at `05:9C40` from the `shops` table into the text-engine choice table at `$12B3`, run as a script command from `05:9BC0`; check whether the `00:E8C7` choice hook already covers it, then hook buy/sell) | todo |
-| Formation / unit organize screens | todo |
+| Formation / unit organize screens (formation done; remove/erase/change class/change leader not checked) | partial |
 | Status pages (VIEW STATUS: unit panel pick, character pick) | done |
 | Inventory / item use | todo |
 

@@ -104,7 +104,7 @@ into controller presses:
 | Battle command bar (Tarot card / attack plan / retreat) | `03:CB02` | `src/game/battle_menu.c` |
 | Stage map menus (edit units / options / save, save submenu, save slots) | `04:AD5A`, `04:B169`, `04:B30B` | `src/game/icon_rows.c` |
 | Edit Units: pick a unit panel (after VIEW STATUS and other unit commands) | `02:AF09` | `src/game/unit_picker.c` |
-| Edit Units: unit command bar, character pick in a panel (status page follows the pointer) | `02:ED39` | `src/game/widget_menu.c` |
+| Edit Units: unit command bar, character pick in a panel (status page follows the pointer), formation grid | `02:ED39` | `src/game/widget_menu.c` |
 
 How it works: the recompiled game is a set of blocks keyed by ROM address, and
 `src/core/hooks.c` lets a hand-written C function replace the block at one address. Each module

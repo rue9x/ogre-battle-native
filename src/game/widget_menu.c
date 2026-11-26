@@ -42,7 +42,17 @@ static int widget_menu_poll(void) {
     ui_begin_targets("widget menu");
     for (int i = first; i < end; i++) {
         if (ram8(RAM_WIDGET_Y + i) == 0xff) continue; // empty slot (the game's own test, 02:EF2C)
-        ui_add_target(ram8(RAM_WIDGET_X + i), ram8(RAM_WIDGET_Y + i) + 2, WIDGET_SIZE, WIDGET_SIZE, i);
+        int x = ram8(RAM_WIDGET_X + i), y = ram8(RAM_WIDGET_Y + i);
+        // Widgets are icon-sized, but some grids (the formation grid) space them closer than
+        // that: shrink the target to the gap to the next widget so targets never overlap.
+        int w = WIDGET_SIZE, h = WIDGET_SIZE;
+        for (int k = first; k < end; k++) {
+            if (k == i || ram8(RAM_WIDGET_Y + k) == 0xff) continue;
+            int dx = ram8(RAM_WIDGET_X + k) - x, dy = ram8(RAM_WIDGET_Y + k) - y;
+            if (dx == 0 && dy > 0 && dy < h) h = dy;
+            if (dy == 0 && dx > 0 && dx < w) w = dx;
+        }
+        ui_add_target(x, y + 2, w, h, i);
     }
 
     UiClick button = UI_CLICK_NONE;
