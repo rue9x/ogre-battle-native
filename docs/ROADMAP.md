@@ -37,7 +37,7 @@ Done screens are listed in the README "Mouse" table.
 | Shops (list built at `05:9C40` from the `shops` table into the text-engine choice table at `$12B3`, run as a script command from `05:9BC0`; check whether the `00:E8C7` choice hook already covers it, then hook buy/sell) | todo |
 | Formation / unit organize screens (formation, status, remove, change class incl. class list, change leader, items) | done |
 | Status pages (VIEW STATUS: unit panel pick, character pick) | done |
-| Inventory / item use | todo |
+| Inventory / item use (X menu ITEMS bar and the item list work through the widget and text-choice hooks; using an actual item not tested: the test save has no items) | partial |
 
 ## Milestone 4: content decoding for mods
 
