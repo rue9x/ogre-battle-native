@@ -51,6 +51,9 @@ song = 0                ; 0..19
 file = horn.wav
 name = s02              ; a section name from data/base/audio/samples.ini
 
+[terrain]               ; terrain types per map tile (see "Terrain")
+file = terrain.tsv
+
 [bust_palettes]         ; portrait colours (see "Graphics")
 file = busts.tsv
 
@@ -351,6 +354,28 @@ stage = 0
 The file must have the same width and height as the exported one. Tile numbers are the game's
 graphics for that stage (see the preview to pick one). Whether movement and terrain effects
 follow edited tiles is not checked yet (docs/GRAPHICS.md 3.9).
+
+### Terrain
+
+Movement terrain follows the Mode 7 tile under a map cell. The game reads a terrain byte for each
+of the four 4x4 quarters of every 8x8 tile, from a table of 768 pool tiles. The installer exports
+it as `data/base/maps/terrain.tsv`: row = pool tile number + 1 (`id`), columns `q0`..`q3`, decimal
+0..255. Which value means which terrain is not documented yet; copy values from tiles that already
+behave the way you want. The pool tile of a map cell is its tile number looked up through the
+stage's record, so pool tiles 384..399 are the first 16 tiles of stage 0. A mod lists the cells it
+changes:
+
+```ini
+[terrain]
+file = terrain.tsv
+```
+
+```
+id	q0	q1	q2	q3
+385	7	7	7	7
+```
+
+The table is stored packed; if it grows it is moved to the 2 MB area automatically.
 
 ## Events
 

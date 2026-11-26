@@ -30,6 +30,15 @@ static int audio_offset(const uint8_t *img, size_t size, int i, size_t *off) {
 
 const size_t LZB_BUST_PAL_SITES[LZB_BUST_PAL_SITE_COUNT] = { 0x2BB82, 0x2BE1C };
 
+// Split site: word at w, bank byte at b.
+static int split_offset(const uint8_t *img, size_t size, size_t w, size_t b, size_t *off) {
+    if (w + 2 > size || b + 1 > size) return -1;
+    unsigned word = img[w] | (unsigned)img[w + 1] << 8;
+    if (word < 0x8000) return -1;
+    *off = (size_t)(img[b] & 0x7F) * 0x8000 + (word - 0x8000);
+    return 0;
+}
+
 // Every known list of code pointer sites; expansion_next must see their blocks.
 static const struct { const size_t *sites; int n; } site_registry[] = {
     { LZB_BUST_PAL_SITES, LZB_BUST_PAL_SITE_COUNT },
@@ -61,6 +70,11 @@ int lzblock_offset(const uint8_t *img, size_t size, LzRef ref, size_t *off, char
         if (master_offset(img, size, ref.master, &o) != 0) {
             seterr(err, errlen, ref.master >= LZB_MASTER_COUNT ? "master entry %d does not exist"
                                                                : "image too small for the block table", ref.master);
+            return -1;
+        }
+    } else if (ref.split_word) {
+        if (split_offset(img, size, ref.split_word, ref.split_bank, &o) != 0) {
+            seterr(err, errlen, "split code pointer at 0x%zX is outside the image or has a bad address", ref.split_word);
             return -1;
         }
     } else if (ref.sites) {
@@ -127,6 +141,12 @@ static size_t expansion_next(const uint8_t *img, size_t size) {
         size_t end = off + 4 + (csize ? csize : sz);
         if (end > next) next = end;
     }
+    size_t off;
+    if (split_offset(img, size, LZB_TERRAIN_WORD, LZB_TERRAIN_BANK, &off) == 0 && off >= LZB_EXPANSION_START && off + 4 <= size) {
+        size_t csize = img[off + 2] | img[off + 3] << 8, sz = img[off] | img[off + 1] << 8;
+        size_t end = off + 4 + (csize ? csize : sz);
+        if (end > next) next = end;
+    }
     return next;
 }
 
@@ -163,7 +183,7 @@ int lzblock_store(uint8_t **img, size_t *size, LzRef ref, const uint8_t *data, s
         return 0;
     }
     int rc = -1;
-    if (ref.master < 0 && ref.audio < 0 && !ref.sites) {
+    if (ref.master < 0 && ref.audio < 0 && !ref.sites && !ref.split_word) {
         seterr(err, errlen, "%s: block grew from %zu to %zu bytes and is referenced from code; it must stay in place",
                what, used, clen);
         goto done;
@@ -192,6 +212,10 @@ int lzblock_store(uint8_t **img, size_t *size, LzRef ref, const uint8_t *data, s
         (*img)[q] = (uint8_t)at;
         (*img)[q + 1] = (uint8_t)(0x80 | (at & 0x7FFF) >> 8);
         (*img)[q + 2] = (uint8_t)(((*img)[q + 2] & 0x80) | (at >> 15));
+    } else if (ref.split_word) {
+        (*img)[ref.split_word] = (uint8_t)at;
+        (*img)[ref.split_word + 1] = (uint8_t)(0x80 | (at & 0x7FFF) >> 8);
+        (*img)[ref.split_bank] = (uint8_t)(((*img)[ref.split_bank] & 0x80) | (at >> 15));
     } else if (ref.sites) {
         for (int i = 0; i < ref.nsites; i++) {
             size_t q = ref.sites[i];

@@ -94,7 +94,7 @@ static const TableSchema *find_schema(const TableSchema *const *schemas, int n, 
     return NULL;
 }
 
-// Apply the [table], [dialogue], [graphics], [bust_palettes], [stage_map], [sample], [song] and [events] sections of one mod.
+// Apply the [table], [dialogue], [graphics], [bust_palettes], [stage_map], [terrain], [sample], [song] and [events] sections of one mod.
 static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *const *schemas, int nschemas,
                      uint8_t **img, size_t *size, char *err, size_t errlen) {
     char path_buf[1200], ini_path[300];
@@ -106,7 +106,7 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
     for (int i = 0; i < ini.nsections && rc == 0; i++) {
         const IniSection *s = &ini.sections[i];
         if (!strcmp(s->name, "mod") || !*s->name) continue;
-        enum { TABLE, DIALOGUE, GRAPHICS, SAMPLE, SONG, EVENTS, BUSTPAL, STAGEMAP } kind;
+        enum { TABLE, DIALOGUE, GRAPHICS, SAMPLE, SONG, EVENTS, BUSTPAL, STAGEMAP, TERRAIN } kind;
         const char *key;   // the second required key
         if (!strcmp(s->name, "table")) kind = TABLE, key = "schema";
         else if (!strcmp(s->name, "dialogue")) kind = DIALOGUE, key = "block";
@@ -116,6 +116,7 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
         else if (!strcmp(s->name, "events")) kind = EVENTS, key = "file";
         else if (!strcmp(s->name, "bust_palettes")) kind = BUSTPAL, key = "file";
         else if (!strcmp(s->name, "stage_map")) kind = STAGEMAP, key = "stage";
+        else if (!strcmp(s->name, "terrain")) kind = TERRAIN, key = "file";
         else {
             snprintf(err, errlen, "%s:%d: unknown section [%s]", ini_path, s->line, s->name);
             rc = -1;
@@ -123,7 +124,7 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
         }
         const char *file = ini_get(s, "file"), *val = ini_get(s, key);
         if (!file || !val) {
-            if (kind == EVENTS || kind == BUSTPAL) snprintf(err, errlen, "%s:%d: [%s] needs 'file'", ini_path, s->line, s->name);
+            if (kind == EVENTS || kind == BUSTPAL || kind == TERRAIN) snprintf(err, errlen, "%s:%d: [%s] needs 'file'", ini_path, s->line, s->name);
             else snprintf(err, errlen, "%s:%d: [%s] needs 'file' and '%s'", ini_path, s->line, s->name, key);
             rc = -1;
             break;
@@ -196,6 +197,9 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
         } else if (kind == STAGEMAP) {
             rc = strlen((char *)text) != len ? (snprintf(err, errlen, "%s: contains a NUL byte", label), -1)
                                              : stagemap_apply(img, size, stage, (char *)text, label, err, errlen);
+        } else if (kind == TERRAIN) {
+            rc = strlen((char *)text) != len ? (snprintf(err, errlen, "%s: contains a NUL byte", label), -1)
+                                             : terrain_apply(img, size, (char *)text, label, err, errlen);
         } else if (kind == BUSTPAL) {
             rc = strlen((char *)text) != len ? (snprintf(err, errlen, "%s: contains a NUL byte", label), -1)
                                              : gfx_apply_bust_palettes(img, size, (char *)text, label, err, errlen);

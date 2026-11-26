@@ -6,6 +6,7 @@
 #include "res/fsutil.h"
 #include "res/lzblock.h"
 #include "res/png.h"
+#include "res/table.h"
 
 #define BLOCK_BYTES 4096
 #define BLOCK_DIM 64
@@ -212,5 +213,56 @@ int stagemap_apply(uint8_t **img, size_t *size, int stage, const char *text, con
     rc = 0;
 done:
     free(all); free(orig);
+    return rc;
+}
+
+// Terrain table: a plain TSV through the table codec on the decompressed block.
+#define TQ(n) { .name = "q" #n, .kind = COL_U8, .offset = (n), .count = 768, .stride = 4 }
+static const TableColumn terrain_cols[] = { TQ(0), TQ(1), TQ(2), TQ(3) };
+static const TableSchema terrain_schema = { "terrain", 768, terrain_cols, 4 };
+
+static uint8_t *terrain_load(const uint8_t *img, size_t size, char *err, size_t errlen) {
+    char e[300];
+    size_t dlen;
+    uint8_t *d = lzblock_load(img, size, LZREF_SPLIT(LZB_TERRAIN_WORD, LZB_TERRAIN_BANK), NULL, &dlen, NULL, e, sizeof e);
+    if (!d) { seterr(err, errlen, "terrain: %s", e); return NULL; }
+    if (dlen != TERRAIN_BYTES) {
+        seterr(err, errlen, "terrain: block is %zu bytes, expected %d", dlen, TERRAIN_BYTES);
+        free(d);
+        return NULL;
+    }
+    return d;
+}
+
+int terrain_write_pack(const char *pack_dir, const uint8_t *img, size_t size, char *err, size_t errlen) {
+    char dir[1300], path[1400];
+    snprintf(dir, sizeof dir, "%s/maps", pack_dir);
+    if (fs_mkdir_p(dir) != 0) { seterr(err, errlen, "cannot create %s", dir); return -1; }
+    uint8_t *d = terrain_load(img, size, err, errlen);
+    if (!d) return -1;
+    char *tsv;
+    size_t tl;
+    int rc = -1;
+    if (table_decode(&terrain_schema, d, TERRAIN_BYTES, &tsv, &tl, err, errlen) == 0) {
+        snprintf(path, sizeof path, "%s/terrain.tsv", dir);
+        FILE *f = fopen(path, "wb");
+        if (f && fwrite(tsv, 1, tl, f) == tl && fclose(f) == 0) rc = 0;
+        else seterr(err, errlen, "cannot write %s", path);
+        free(tsv);
+    }
+    free(d);
+    return rc;
+}
+
+int terrain_apply(uint8_t **img, size_t *size, const char *text, const char *label, char *err, size_t errlen) {
+    char e[400], what[700];
+    uint8_t *d = terrain_load(*img, *size, e, sizeof e);
+    if (!d) { seterr(err, errlen, "%s: %s", label, e); return -1; }
+    int rc = -1;
+    if (table_encode(&terrain_schema, text, label, d, TERRAIN_BYTES, 1, err, errlen) == 0) {
+        snprintf(what, sizeof what, "%s: terrain", label);
+        rc = lzblock_store(img, size, LZREF_SPLIT(LZB_TERRAIN_WORD, LZB_TERRAIN_BANK), d, TERRAIN_BYTES, what, err, errlen);
+    }
+    free(d);
     return rc;
 }

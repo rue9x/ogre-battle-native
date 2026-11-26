@@ -30,3 +30,12 @@ int stagemap_write_pack(const char *pack_dir, const uint8_t *img, size_t size, c
 // name label:line:column. Parts of blocks outside W x H are kept. On error the image is unchanged.
 int stagemap_apply(uint8_t **img, size_t *size, int stage, const char *text, const char *label, char *err,
                    size_t errlen);
+
+// Terrain (movement type) per pool tile: 7F:C000 + tile * 4 + quarter, built per stage from the pool table, an LZ block of
+// 768 tiles x 4 quarter bytes at file 0x10811F loaded through the split pointer LZB_TERRAIN_WORD / LZB_TERRAIN_BANK.
+#define TERRAIN_BLOCK 0x10811Fu
+#define TERRAIN_BYTES (768 * 4)
+// Installer: write <pack_dir>/maps/terrain.tsv (rows = pool tile + 1, columns q0..q3, decimal).
+int terrain_write_pack(const char *pack_dir, const uint8_t *img, size_t size, char *err, size_t errlen);
+// Mods: apply an overlay TSV (any rows/columns); the block is recompressed, in place or relocated.
+int terrain_apply(uint8_t **img, size_t *size, const char *text, const char *label, char *err, size_t errlen);

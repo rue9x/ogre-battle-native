@@ -84,6 +84,7 @@ int main(int argc, char **argv) {
     if (dialogue_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
         gfx_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
         stagemap_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
+        terrain_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
         audio_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
         music_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
         events_write_pack(tmp, rom, rom_size, err, sizeof err) != 0) {

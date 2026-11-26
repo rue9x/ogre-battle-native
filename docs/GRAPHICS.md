@@ -210,6 +210,13 @@ Mode 7 characters per stage: 30-byte index table at `00:CFF9` (file `0x4FF9`, st
 `00:D017` (file `0x5017`); VRAM tile t = tile `rec[t/8]*8 + t%8` of the 768-tile pool `0x1022D5`. Reproduces all 256
 characters of stage 0.
 
+Terrain: `00:D330` (X, Y = map position) reads the tile number from the map copy at `7F:8000` (128 bytes per row) and
+returns `7F:C000[tile*4 + quarter]` (quarter = which 4x4 part of the 8x8 tile). `7F:C000` (256 tiles x 4) is assembled
+per stage from the pool terrain table, LZ block `0x10811F` (3072 bytes = 768 pool tiles x 4), with the same half-row
+records as the characters (verified: stage 0's `7F:C000` = pool rows `rec[]` of that block). Loaded by `00:CFA3`
+(`LDX #$811F` / `LDA #$21`: word at file `0x4FA4`, bank at `0x4FA7`). Terrain values: 0-26, all used; their names (plain,
+forest, water, ...) are not mapped yet. So movement follows the tile numbers in a stage map.
+
 The first stage starts from the world-map scroll: cancel the menu with B, the cursor is on Castle of Warren, confirm.
 
 ## 4. Mode 7 map (`0x1022D5`)
