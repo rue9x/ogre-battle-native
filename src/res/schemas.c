@@ -278,12 +278,39 @@ static const TableColumn class_sprite_cols[] = {
 };
 static const TableSchema class_sprite_schema = { "class_sprite", 125, class_sprite_cols, 1 };
 
+// Map movement speed (lookup 00:D4BD): 16-bit speed at 07:D661 (file 0x3D661) + 40 * movement type + 2 * terrain,
+// where movement type is the `movement` column of the classes table (0-9) and terrain is the value at the unit's
+// position (00:D32F; 20 and up are clamped to 19). Row = movement type + 1, columns t0..t19 = terrain 0..19.
+static const TableColumn terrain_speed_cols[] = {
+    { .name = "t0", .kind = COL_U16, .offset = 0x3D661, .count = 10, .stride = 40 },
+    { .name = "t1", .kind = COL_U16, .offset = 0x3D663, .count = 10, .stride = 40 },
+    { .name = "t2", .kind = COL_U16, .offset = 0x3D665, .count = 10, .stride = 40 },
+    { .name = "t3", .kind = COL_U16, .offset = 0x3D667, .count = 10, .stride = 40 },
+    { .name = "t4", .kind = COL_U16, .offset = 0x3D669, .count = 10, .stride = 40 },
+    { .name = "t5", .kind = COL_U16, .offset = 0x3D66B, .count = 10, .stride = 40 },
+    { .name = "t6", .kind = COL_U16, .offset = 0x3D66D, .count = 10, .stride = 40 },
+    { .name = "t7", .kind = COL_U16, .offset = 0x3D66F, .count = 10, .stride = 40 },
+    { .name = "t8", .kind = COL_U16, .offset = 0x3D671, .count = 10, .stride = 40 },
+    { .name = "t9", .kind = COL_U16, .offset = 0x3D673, .count = 10, .stride = 40 },
+    { .name = "t10", .kind = COL_U16, .offset = 0x3D675, .count = 10, .stride = 40 },
+    { .name = "t11", .kind = COL_U16, .offset = 0x3D677, .count = 10, .stride = 40 },
+    { .name = "t12", .kind = COL_U16, .offset = 0x3D679, .count = 10, .stride = 40 },
+    { .name = "t13", .kind = COL_U16, .offset = 0x3D67B, .count = 10, .stride = 40 },
+    { .name = "t14", .kind = COL_U16, .offset = 0x3D67D, .count = 10, .stride = 40 },
+    { .name = "t15", .kind = COL_U16, .offset = 0x3D67F, .count = 10, .stride = 40 },
+    { .name = "t16", .kind = COL_U16, .offset = 0x3D681, .count = 10, .stride = 40 },
+    { .name = "t17", .kind = COL_U16, .offset = 0x3D683, .count = 10, .stride = 40 },
+    { .name = "t18", .kind = COL_U16, .offset = 0x3D685, .count = 10, .stride = 40 },
+    { .name = "t19", .kind = COL_U16, .offset = 0x3D687, .count = 10, .stride = 40 },
+};
+static const TableSchema terrain_speed_schema = { "terrain_speed", 10, terrain_speed_cols, 20 };
+
 static const TableSchema *const all[] = {
     &classes_schema, &items_schema, &shops_schema, &encounters_schema, &names_schema, &cities_schema,
     &class_change_schema, &recruit_schema, &messages_schema,
     &pal_battle_ui_schema, &pal_terrain_schema, &pal_tarot_schema, &pal_unit_ramps_schema,
     &class_palette_schema, &pal_unit_sets_schema,
-    &instruments_schema, &class_sprite_schema,
+    &instruments_schema, &class_sprite_schema, &terrain_speed_schema,
 };
 
 const TableSchema *const *schemas_all(int *count) {

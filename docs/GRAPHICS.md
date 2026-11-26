@@ -217,6 +217,13 @@ records as the characters (verified: stage 0's `7F:C000` = pool rows `rec[]` of 
 (`LDX #$811F` / `LDA #$21`: word at file `0x4FA4`, bank at `0x4FA7`). Terrain values: 0-26, all used; their names (plain,
 forest, water, ...) are not mapped yet. So movement follows the tile numbers in a stage map.
 
+Movement speed: `00:D4BD` takes the terrain value at a position (`00:D32F`; values 20 and up are clamped to 19) and
+the unit's movement type (`movement` column of `classes`, 0-9), and reads a u16 from `07:D661` (file `0x3D661`):
+40 bytes per movement type, 20 terrain values. Types 0-1 (large and small flyers) have nearly flat rows; ground types
+read 0 at terrain 17 (impassable). Terrain values 20-25 (`$14-$19`) are location kinds: `00:B3D6` sends them to three
+handlers (`00:BA28` for 20-21, `00:BA75` for 22-23, `00:BAC7` for 24-25; presumably towns, temples and headquarters,
+not checked). Mods edit the speeds as the `terrain_speed` table. The one-shot walk `00:D49C` (21 sub-steps of `0x5E0`) stops when `00:D4BD` returns `0x100`, the value for terrain `$FF`, so a table value of exactly 256 also blocks; 0 removed a unit in a test. The per-frame mover `00:D3B9` was not seen running from `ogre.state`, so the effect of other speed values is not measured yet.
+
 The first stage starts from the world-map scroll: cancel the menu with B, the cursor is on Castle of Warren, confirm.
 
 ## 4. Mode 7 map (`0x1022D5`)

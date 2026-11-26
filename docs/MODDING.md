@@ -187,6 +187,24 @@ id	sheet
 1	20
 ```
 
+### terrain_speed (10 rows, one per movement type)
+
+How fast units move over each terrain. Row = movement type + 1 (`id`); the movement type is the
+`movement` column of `classes`. Columns `t0`..`t19` are the terrain values 0..19 (terrain values
+20 and up count as 19), each a 16-bit speed. A speed of 0 stops the unit, and 256 is what the
+game also uses for blocked ground. Movement types: 0 COCKATRIS GRYPHON WYRM WYVERN (large flyers);
+1 ANGEL CHERUBIM DEMON DEVIL EAGLEMAN FAERIE GHOST HAWK IMP PHANTOM PIXIE RAVENMAN SERAPHIM SYLYPH
+(small flyers); 2 most humans and golems (FIGHTER, KNIGHT, WIZARD, LORD, ...); 3 AMAZON NINJA
+VALKYRIE TIGERMAN VAMPYRE PUMPKIN; 4 CERBERUS FIREGIANT HELLHOUND RED dragon ROCKGOLEM SALAMAND
+WEREWOLF; 5 ICEGIANT MUSE GOLD, SILVER and PLATINUM dragons; 6 ZOMBIE; 7 MERMAID NIXIE;
+8 KRAKEN OCTOPUS; 9 VAMPYRE. Which tiles use which terrain value is not mapped yet (see
+Terrain). Example, a slower fighter on terrain 0:
+
+```
+id	t0
+3	800
+```
+
 ### instruments (45 rows)
 
 The sound driver's instruments (row = instrument number + 1, the number used by `instrument NN`
