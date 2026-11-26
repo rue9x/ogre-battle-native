@@ -159,9 +159,83 @@ static const TableColumn messages_cols[] = {
 };
 static const TableSchema messages_schema = { "messages", 137, messages_cols, 1 };
 
+// Battle screen BG palettes: 8 palettes of 16 colours, copied to CGRAM 0 by 04:85B7.
+static const TableColumn pal_battle_ui_cols[] = {
+    { .name = "c0", .kind = COL_COLOR, .offset = 0x20C56, .count = 8, .stride = 32 },
+    { .name = "c1", .kind = COL_COLOR, .offset = 0x20C58, .count = 8, .stride = 32 },
+    { .name = "c2", .kind = COL_COLOR, .offset = 0x20C5A, .count = 8, .stride = 32 },
+    { .name = "c3", .kind = COL_COLOR, .offset = 0x20C5C, .count = 8, .stride = 32 },
+    { .name = "c4", .kind = COL_COLOR, .offset = 0x20C5E, .count = 8, .stride = 32 },
+    { .name = "c5", .kind = COL_COLOR, .offset = 0x20C60, .count = 8, .stride = 32 },
+    { .name = "c6", .kind = COL_COLOR, .offset = 0x20C62, .count = 8, .stride = 32 },
+    { .name = "c7", .kind = COL_COLOR, .offset = 0x20C64, .count = 8, .stride = 32 },
+    { .name = "c8", .kind = COL_COLOR, .offset = 0x20C66, .count = 8, .stride = 32 },
+    { .name = "c9", .kind = COL_COLOR, .offset = 0x20C68, .count = 8, .stride = 32 },
+    { .name = "c10", .kind = COL_COLOR, .offset = 0x20C6A, .count = 8, .stride = 32 },
+    { .name = "c11", .kind = COL_COLOR, .offset = 0x20C6C, .count = 8, .stride = 32 },
+    { .name = "c12", .kind = COL_COLOR, .offset = 0x20C6E, .count = 8, .stride = 32 },
+    { .name = "c13", .kind = COL_COLOR, .offset = 0x20C70, .count = 8, .stride = 32 },
+    { .name = "c14", .kind = COL_COLOR, .offset = 0x20C72, .count = 8, .stride = 32 },
+    { .name = "c15", .kind = COL_COLOR, .offset = 0x20C74, .count = 8, .stride = 32 },
+};
+static const TableSchema pal_battle_ui_schema = { "pal_battle_ui", 8, pal_battle_ui_cols, 16 };
+
+// Terrain palettes: row = stage * 3 + variant + 1 (stage = $7E:F925, variant = $7E:F927; code 04:8655).
+// Loaded into CGRAM palette 4.
+static const TableColumn pal_terrain_cols[] = {
+    { .name = "c0", .kind = COL_COLOR, .offset = 0xE659, .count = 60, .stride = 32 },
+    { .name = "c1", .kind = COL_COLOR, .offset = 0xE65B, .count = 60, .stride = 32 },
+    { .name = "c2", .kind = COL_COLOR, .offset = 0xE65D, .count = 60, .stride = 32 },
+    { .name = "c3", .kind = COL_COLOR, .offset = 0xE65F, .count = 60, .stride = 32 },
+    { .name = "c4", .kind = COL_COLOR, .offset = 0xE661, .count = 60, .stride = 32 },
+    { .name = "c5", .kind = COL_COLOR, .offset = 0xE663, .count = 60, .stride = 32 },
+    { .name = "c6", .kind = COL_COLOR, .offset = 0xE665, .count = 60, .stride = 32 },
+    { .name = "c7", .kind = COL_COLOR, .offset = 0xE667, .count = 60, .stride = 32 },
+    { .name = "c8", .kind = COL_COLOR, .offset = 0xE669, .count = 60, .stride = 32 },
+    { .name = "c9", .kind = COL_COLOR, .offset = 0xE66B, .count = 60, .stride = 32 },
+    { .name = "c10", .kind = COL_COLOR, .offset = 0xE66D, .count = 60, .stride = 32 },
+    { .name = "c11", .kind = COL_COLOR, .offset = 0xE66F, .count = 60, .stride = 32 },
+    { .name = "c12", .kind = COL_COLOR, .offset = 0xE671, .count = 60, .stride = 32 },
+    { .name = "c13", .kind = COL_COLOR, .offset = 0xE673, .count = 60, .stride = 32 },
+    { .name = "c14", .kind = COL_COLOR, .offset = 0xE675, .count = 60, .stride = 32 },
+    { .name = "c15", .kind = COL_COLOR, .offset = 0xE677, .count = 60, .stride = 32 },
+};
+static const TableSchema pal_terrain_schema = { "pal_terrain", 60, pal_terrain_cols, 16 };
+
+// Tarot card palettes (0B:AA63 + 30 * card), colours 1..15 only (colour 0 is not stored). To CGRAM $51.
+static const TableColumn pal_tarot_cols[] = {
+    { .name = "c1", .kind = COL_COLOR, .offset = 0x5AA63, .count = 22, .stride = 30 },
+    { .name = "c2", .kind = COL_COLOR, .offset = 0x5AA65, .count = 22, .stride = 30 },
+    { .name = "c3", .kind = COL_COLOR, .offset = 0x5AA67, .count = 22, .stride = 30 },
+    { .name = "c4", .kind = COL_COLOR, .offset = 0x5AA69, .count = 22, .stride = 30 },
+    { .name = "c5", .kind = COL_COLOR, .offset = 0x5AA6B, .count = 22, .stride = 30 },
+    { .name = "c6", .kind = COL_COLOR, .offset = 0x5AA6D, .count = 22, .stride = 30 },
+    { .name = "c7", .kind = COL_COLOR, .offset = 0x5AA6F, .count = 22, .stride = 30 },
+    { .name = "c8", .kind = COL_COLOR, .offset = 0x5AA71, .count = 22, .stride = 30 },
+    { .name = "c9", .kind = COL_COLOR, .offset = 0x5AA73, .count = 22, .stride = 30 },
+    { .name = "c10", .kind = COL_COLOR, .offset = 0x5AA75, .count = 22, .stride = 30 },
+    { .name = "c11", .kind = COL_COLOR, .offset = 0x5AA77, .count = 22, .stride = 30 },
+    { .name = "c12", .kind = COL_COLOR, .offset = 0x5AA79, .count = 22, .stride = 30 },
+    { .name = "c13", .kind = COL_COLOR, .offset = 0x5AA7B, .count = 22, .stride = 30 },
+    { .name = "c14", .kind = COL_COLOR, .offset = 0x5AA7D, .count = 22, .stride = 30 },
+    { .name = "c15", .kind = COL_COLOR, .offset = 0x5AA7F, .count = 22, .stride = 30 },
+};
+static const TableSchema pal_tarot_schema = { "pal_tarot", 22, pal_tarot_cols, 15 };
+
+// Unit sprite colour ramps (04:DDAD): 5 colours each. In a unit's OBJ palette, colours 2-6 and 7-11 are ramps.
+static const TableColumn pal_unit_ramps_cols[] = {
+    { .name = "c1", .kind = COL_COLOR, .offset = 0x25DAD, .count = 33, .stride = 10 },
+    { .name = "c2", .kind = COL_COLOR, .offset = 0x25DAF, .count = 33, .stride = 10 },
+    { .name = "c3", .kind = COL_COLOR, .offset = 0x25DB1, .count = 33, .stride = 10 },
+    { .name = "c4", .kind = COL_COLOR, .offset = 0x25DB3, .count = 33, .stride = 10 },
+    { .name = "c5", .kind = COL_COLOR, .offset = 0x25DB5, .count = 33, .stride = 10 },
+};
+static const TableSchema pal_unit_ramps_schema = { "pal_unit_ramps", 33, pal_unit_ramps_cols, 5 };
+
 static const TableSchema *const all[] = {
     &classes_schema, &items_schema, &shops_schema, &encounters_schema, &names_schema, &cities_schema,
     &class_change_schema, &recruit_schema, &messages_schema,
+    &pal_battle_ui_schema, &pal_terrain_schema, &pal_tarot_schema, &pal_unit_ramps_schema,
 };
 
 const TableSchema *const *schemas_all(int *count) {
