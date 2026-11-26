@@ -3,11 +3,29 @@
 1. Keep responses concise unless asked otherwise. Use caveman mode (`/caveman`).
 2. Opus is the decision maker, planner, and lead developer. Delegate coding tasks to Sonnet subagents (`model: sonnet`) where possible to reduce usage. Opus reviews their output.
 3. Never commit ROM or save files (`*.sfc`, `*.smc`, `*.srm`, `*.state`). Never commit API keys, secrets, or personal information.
-4. Follow the goal the user set. Ask questions only when necessary.
+4. Follow the goal the user set (`GOAL.md`). Ask questions only when necessary.
+5. Never add `Co-Authored-By` or other attribution lines to commits or PRs.
 
 # Repository
 
 GitHub: http://github.com/rue9x/ogre/ (set up; default branch `main`).
+
+# Jira workflow
+
+Project key `OGRE`, reached through the Atlassian MCP.
+
+- A Haiku subagent (`model: haiku`) writes Jira items.
+- Title: `OGRE: Area: Subarea: Description of work`. Every item includes acceptance criteria.
+- Statuses: Backlog -> Selected for Development -> In Progress -> Code Review -> Complete.
+- New items go to Backlog.
+- Move an item to Selected for Development when it is picked for upcoming work.
+- Move it to In Progress when work starts.
+- Move it to Code Review when it is ready for review.
+- If review finds problems, send it back to In Progress for fixes.
+- If work cannot continue, move it from In Progress to Blocked. Every move to Blocked must come with a comment explaining why. Move it back to In Progress when unblocked.
+- Move it to Complete only after review passes and the change is merged to `main`.
+- Transition names differ from status names: `Backlog to Workload` (to Selected for Development), `Starting Work` (to In Progress), `Work Finished Need Review` (to Code Review), `Revise Work` (Code Review back to In Progress), `Reviewed-To-Complete` (to Complete). Look up Blocked transitions with `listJiraIssueTransitions`.
+- The global `Complete` transition (available from any status) is only for discarding items that will not be done.
 
 # Architecture
 
