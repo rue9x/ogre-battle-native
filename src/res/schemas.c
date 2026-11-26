@@ -1,6 +1,7 @@
 // Table schemas. Offsets are headerless image (ROM file) offsets. Source for both tables: the
 // SFC Development Wiki Ogre Battle page, checked against the ROM.
 #include "res/table.h"
+#include <stdio.h>
 #include <string.h>
 
 #define NUM(nm, k, off, n) { .name = nm, .kind = k, .offset = off, .count = n }
@@ -89,16 +90,61 @@ static const TableColumn names_cols[] = {
 };
 static const TableSchema names_schema = { "names", 1694, names_cols, 1 };
 
+// Cities: one 9-byte record per city, listed stage by stage; each stage's list ends with the
+// bytes FE FF (those stay in the raw image). CITY_COUNTS is the number of cities per stage.
+static const uint8_t CITY_COUNTS[30] = {
+    4, 7, 8, 9, 7, 7, 10, 10, 13, 11, 12, 9, 13, 16, 15, 10, 10, 17, 10, 14, 11, 11, 17, 18, 17, 8, 11, 11, 11, 5,
+};
+#define CITY_TABLE 0x2E8C2
+#define CITY_ROWS 332
+static uint32_t city_offs[CITY_ROWS];
+
+static void cities_init(void) {
+    if (city_offs[0]) return;
+    uint32_t o = CITY_TABLE;
+    int id = 0;
+    for (int st = 0; st < 30; st++) {
+        for (int k = 0; k < CITY_COUNTS[st]; k++) { city_offs[id++] = o; o += 9; }
+        o += 2;   // FE FF
+    }
+}
+
+static void city_stage(const uint8_t *img, size_t size, int id, char *out, size_t outlen) {
+    (void)img; (void)size;
+    int n = 0;
+    for (int st = 0; st < 30; st++) {
+        n += CITY_COUNTS[st];
+        if (id <= n) { snprintf(out, outlen, "%d", st + 1); return; }
+    }
+}
+
+#define CITY(nm, k, field) { .name = nm, .kind = k, .offset = field, .count = CITY_ROWS, .offsets = city_offs }
+static const TableColumn cities_cols[] = {
+    { .name = "stage", .kind = COL_INFO, .info = city_stage },
+    CITY("name_ref", COL_U16, 0),     // pointer into the city name list (kept raw)
+    CITY("population", COL_U16, 2),
+    CITY("morale", COL_U8, 4),
+    CITY("compatibility", COL_U8, 5),
+    CITY("shop", COL_U8, 6),          // shop number, 255 = none
+    CITY("town_type", COL_U8, 7),
+    CITY("base", COL_U8, 8),
+};
+static const TableSchema cities_schema = {
+    "cities", CITY_ROWS, cities_cols, (int)(sizeof cities_cols / sizeof cities_cols[0])
+};
+
 static const TableSchema *const all[] = {
-    &classes_schema, &items_schema, &shops_schema, &encounters_schema, &names_schema,
+    &classes_schema, &items_schema, &shops_schema, &encounters_schema, &names_schema, &cities_schema,
 };
 
 const TableSchema *const *schemas_all(int *count) {
+    cities_init();
     *count = (int)(sizeof all / sizeof all[0]);
     return all;
 }
 
 const TableSchema *schema_find(const char *name) {
+    cities_init();
     for (size_t i = 0; i < sizeof all / sizeof all[0]; i++)
         if (!strcmp(all[i]->name, name)) return all[i];
     return NULL;

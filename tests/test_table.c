@@ -135,6 +135,22 @@ int main(void) {
     CHECK(table_encode(&rs, "id\tb\n2\t7\n", "r.tsv", img2, N, 1, err, sizeof err) == 0);
     CHECK(img2[0x2003] == 2 && img2[0x2004] == 7 && img2[0x2005] == 0 && img2[0x2006] == 3);
 
+    // per-row record offsets: records of (u8 a, u8 b) at uneven positions
+    static const uint32_t offs[] = { 0x2100, 0x2104, 0x2102 };
+    static const TableColumn ocols[] = {
+        { .name = "a", .kind = COL_U8, .offset = 0, .count = 3, .offsets = offs },
+        { .name = "b", .kind = COL_U8, .offset = 1, .count = 3, .offsets = offs },
+    };
+    static const TableSchema os = { .name = "list", .rows = 3, .cols = ocols, .ncols = 2 };
+    const uint8_t lst[] = { 1, 2, 5, 6, 3, 4 };
+    memcpy(img + 0x2100, lst, sizeof lst);
+    CHECK(table_decode(&os, img, N, &tsv, &len, err, sizeof err) == 0);
+    CHECK(tsv && !strcmp(tsv, "id\ta\tb\n1\t1\t2\n2\t3\t4\n3\t5\t6\n"));
+    free(tsv);
+    nr = table_ranges(&os, r, 8);
+    CHECK(nr == 1 && r[0].offset == 0x2100 && r[0].len == 6);
+    CHECK(table_encode(&os, "id\tb\n3\t9\n", "l.tsv", img, N, 1, err, sizeof err) == 0 && img[0x2103] == 9);
+
     free(img);
     free(img2);
     return g_failures != 0;

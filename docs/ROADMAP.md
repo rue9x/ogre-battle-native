@@ -21,7 +21,8 @@ Status key: **done**, **partial**, **todo**.
 | Class table (stats, growth, resistances, movement, cost, attacks) as TSV | done |
 | Item table (names, value, bonuses) as TSV | done |
 | Shops, promotion requirements, neutral encounters | done |
-| City data, promotion targets, recruit data | todo |
+| City data | done |
+| Promotion targets, recruit data | todo |
 | Mod loader (`mods/*/mod.ini`, load order, table overlays) | done |
 | Example mods and MODDING.md | done |
 | Tests: pack round-trip, table encode/decode, mod overlay | done |

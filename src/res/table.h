@@ -21,6 +21,9 @@ typedef struct TableColumn {
     int count;             // number of entries
     uint32_t stride;       // numeric only: bytes from one entry to the next (0 = packed). Several
                            // columns with the same stride describe an array of records.
+    const uint32_t *offsets; // numeric only, optional: start of the record for each id (count
+                             // entries); the entry is at offsets[id - 1] + offset. For record
+                             // lists that are not evenly spaced.
     // text columns only. A pointer p refers to image offset bank_base + (p - 0x8000). The strings
     // occupy [block_start, block_end), packed in id order, each followed by a NUL.
     uint32_t bank_base, block_start, block_end;

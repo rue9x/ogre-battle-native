@@ -40,6 +40,12 @@ static void seterr(char *err, size_t errlen, const char *fmt, ...) {
 
 static uint32_t col_stride(const TableColumn *c) { return c->stride ? c->stride : (uint32_t)col_width(c->kind); }
 
+// Image offset of entry id (1-based) of a numeric column.
+static uint32_t col_addr(const TableColumn *c, int id) {
+    if (c->offsets) return c->offsets[id - 1] + c->offset;
+    return c->offset + (uint32_t)(id - 1) * col_stride(c);
+}
+
 static int cmp_range(const void *a, const void *b) {
     const TableRange *x = a, *y = b;
     return x->offset < y->offset ? -1 : x->offset > y->offset;
@@ -57,11 +63,11 @@ int table_ranges(const TableSchema *s, TableRange *out, int max) {
         const TableColumn *c = &s->cols[i];
         if (col_numeric(c->kind)) {
             uint32_t w = (uint32_t)col_width(c->kind), st = col_stride(c);
-            if (st == w) {
+            if (st == w && !c->offsets) {
                 r[nr].offset = c->offset;
                 r[nr++].len = (uint32_t)c->count * w;
             } else {
-                for (int k = 0; k < c->count; k++) { r[nr].offset = c->offset + (uint32_t)k * st; r[nr++].len = w; }
+                for (int k = 0; k < c->count; k++) { r[nr].offset = col_addr(c, k + 1); r[nr++].len = w; }
             }
         } else if (c->kind == COL_TEXT) {
             r[nr].offset = c->offset;
@@ -235,7 +241,7 @@ int table_decode(const TableSchema *s, const uint8_t *img, size_t size, char **o
                 sb_puts(&b, e);
                 free(e);
             } else {
-                const uint8_t *p = img + c->offset + (size_t)(id - 1) * col_stride(c);
+                const uint8_t *p = img + col_addr(c, id);
                 int v;
                 switch (c->kind) {
                 case COL_U8: v = p[0]; break;
@@ -407,7 +413,7 @@ int table_encode(const TableSchema *s, const char *text, const char *fname, uint
                            v, lo, hi);
                     goto done;
                 }
-                uint8_t *p = img + c->offset + (size_t)(id - 1) * col_stride(c);
+                uint8_t *p = img + col_addr(c, id);
                 p[0] = (uint8_t)(v & 0xFF);
                 if (w == 2) p[1] = (uint8_t)((v >> 8) & 0xFF);
             }

@@ -108,6 +108,21 @@ Neutral monsters met while moving on the stage map. Three per stage.
 | `level1` .. `level3` | u8 | level |
 | `class1` .. `class3` | u8 | class id (from `classes`) |
 
+### cities (332 rows, stage by stage)
+
+Cities can be changed but not added or removed (each stage's list has a fixed length).
+
+| Column | Type | Meaning |
+|---|---|---|
+| `stage` | read-only | stage the city belongs to |
+| `name_ref` | u16 | reference into the city name list (raw) |
+| `population` | u16 | population |
+| `morale` | u8 | morale |
+| `compatibility` | u8 | compatibility number |
+| `shop` | u8 | shop number, 255 = no shop (how it maps to `shops` rows is not verified yet) |
+| `town_type` | u8 | town type (raw) |
+| `base` | u8 | base flag (raw) |
+
 ### names (1694 rows)
 
 | Column | Type | Meaning |
