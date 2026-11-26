@@ -22,16 +22,25 @@
 #define LZB_AUDIO_BANKS 0x601EDu
 #define LZB_AUDIO_COUNT 37
 
-// A block: master table entry (master >= 0), audio upload entry (audio >= 0) or fixed file offset (both < 0).
+// Code pointer sites: a block referenced from code by 3-byte LoROM pointers (lo hi bank) at fixed file offsets.
+// The bust palette block (file 0x131ED7) is loaded by JSL $00DEE6 with inline arguments, at 05:BB7E and 05:BE18.
+#define LZB_BUST_PAL_SITE_COUNT 2
+extern const size_t LZB_BUST_PAL_SITES[LZB_BUST_PAL_SITE_COUNT];
+
+// A block: master table entry (master >= 0), audio upload entry (audio >= 0), code pointer sites (sites != NULL;
+// nsites pointers, all must agree) or fixed file offset (master < 0, audio < 0, no sites).
 typedef struct {
     int master;
     size_t offset;
     int audio;
+    const size_t *sites;
+    int nsites;
 } LzRef;
 
-#define LZREF_MASTER(i) ((LzRef){ (i), 0, -1 })
-#define LZREF_OFFSET(o) ((LzRef){ -1, (o), -1 })
-#define LZREF_AUDIO(i) ((LzRef){ -1, 0, (i) })
+#define LZREF_MASTER(i) ((LzRef){ (i), 0, -1, NULL, 0 })
+#define LZREF_OFFSET(o) ((LzRef){ -1, (o), -1, NULL, 0 })
+#define LZREF_AUDIO(i) ((LzRef){ -1, 0, (i), NULL, 0 })
+#define LZREF_SITES(arr, n) ((LzRef){ -1, 0, -1, (arr), (n) })
 
 // Image offset of the block header. Returns 0, or -1 with a message.
 int lzblock_offset(const uint8_t *img, size_t size, LzRef ref, size_t *off, char *err, size_t errlen);
@@ -46,7 +55,7 @@ uint8_t *lzblock_load(const uint8_t *img, size_t size, LzRef ref, size_t *off, s
 // expansion area: the next free spot after every master pointer >= 0x180000, never across a 0x8000
 // boundary, the image grown to LZB_EXPANSION_END (*img may be reallocated) and the pointer updated.
 // An audio upload entry moves the same way; the next free spot takes relocated blocks of both tables into
-// account. A block referenced from code (offset ref) that does not fit is an error. `what` names the block in
+// account. A block referenced from code pointer sites moves the same way and every site is rewritten (bank bit 7 kept); the next free spot also respects the blocks of every registered site list (the bust palettes). A block referenced from code by a plain offset ref that does not fit is an error. `what` names the block in
 // error messages. On error the image is unchanged.
 int lzblock_store(uint8_t **img, size_t *size, LzRef ref, const uint8_t *data, size_t len, const char *what,
                   char *err, size_t errlen);

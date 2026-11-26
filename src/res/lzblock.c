@@ -28,12 +28,46 @@ static int audio_offset(const uint8_t *img, size_t size, int i, size_t *off) {
     return 0;
 }
 
+const size_t LZB_BUST_PAL_SITES[LZB_BUST_PAL_SITE_COUNT] = { 0x2BB82, 0x2BE1C };
+
+// Every known list of code pointer sites; expansion_next must see their blocks.
+static const struct { const size_t *sites; int n; } site_registry[] = {
+    { LZB_BUST_PAL_SITES, LZB_BUST_PAL_SITE_COUNT },
+};
+
+static int site_ptr(const uint8_t *img, size_t size, size_t q, size_t *off) {
+    if (q + 3 > size) return -1;
+    *off = (size_t)(img[q + 2] & 0x7F) * 0x8000 + (img[q] | (img[q + 1] << 8 & 0x7F00));
+    return 0;
+}
+
+// Block offset from the sites; all must agree.
+static int sites_offset(const uint8_t *img, size_t size, const size_t *sites, int n, size_t *off) {
+    if (!sites || n <= 0) return -1;
+    size_t first = 0;
+    for (int i = 0; i < n; i++) {
+        size_t o;
+        if (site_ptr(img, size, sites[i], &o) != 0) return -1;
+        if (i == 0) first = o;
+        else if (o != first) return -2;
+    }
+    *off = first;
+    return 0;
+}
+
 int lzblock_offset(const uint8_t *img, size_t size, LzRef ref, size_t *off, char *err, size_t errlen) {
     size_t o;
     if (ref.master >= 0) {
         if (master_offset(img, size, ref.master, &o) != 0) {
             seterr(err, errlen, ref.master >= LZB_MASTER_COUNT ? "master entry %d does not exist"
                                                                : "image too small for the block table", ref.master);
+            return -1;
+        }
+    } else if (ref.sites) {
+        int r = sites_offset(img, size, ref.sites, ref.nsites, &o);
+        if (r != 0) {
+            seterr(err, errlen, r == -2 ? "code pointers to the block at 0x%zX disagree" : "code pointer at 0x%zX is outside the image",
+                   ref.nsites > 0 ? ref.sites[0] : (size_t)0);
             return -1;
         }
     } else if (ref.audio >= 0) {
@@ -47,6 +81,7 @@ int lzblock_offset(const uint8_t *img, size_t size, LzRef ref, size_t *off, char
     if (o + 4 > size) {
         if (ref.master >= 0) seterr(err, errlen, "block %d: pointer outside the image", ref.master);
         else if (ref.audio >= 0) seterr(err, errlen, "audio upload entry %d: pointer outside the image", ref.audio);
+        else if (ref.sites) seterr(err, errlen, "block at 0x%zX is outside the image", o);
         else seterr(err, errlen, "block at 0x%zX is outside the image", o);
         return -1;
     }
@@ -80,6 +115,14 @@ static size_t expansion_next(const uint8_t *img, size_t size) {
         size_t off;
         int bad = b < LZB_MASTER_COUNT ? master_offset(img, size, b, &off) : audio_offset(img, size, b - LZB_MASTER_COUNT, &off);
         if (bad != 0 || off < LZB_EXPANSION_START || off + 4 > size) continue;
+        size_t csize = img[off + 2] | img[off + 3] << 8, sz = img[off] | img[off + 1] << 8;
+        size_t end = off + 4 + (csize ? csize : sz);
+        if (end > next) next = end;
+    }
+    for (size_t r = 0; r < sizeof site_registry / sizeof *site_registry; r++) {
+        size_t off;
+        if (sites_offset(img, size, site_registry[r].sites, site_registry[r].n, &off) != 0) continue;
+        if (off < LZB_EXPANSION_START || off + 4 > size) continue;
         size_t csize = img[off + 2] | img[off + 3] << 8, sz = img[off] | img[off + 1] << 8;
         size_t end = off + 4 + (csize ? csize : sz);
         if (end > next) next = end;
@@ -120,7 +163,7 @@ int lzblock_store(uint8_t **img, size_t *size, LzRef ref, const uint8_t *data, s
         return 0;
     }
     int rc = -1;
-    if (ref.master < 0 && ref.audio < 0) {
+    if (ref.master < 0 && ref.audio < 0 && !ref.sites) {
         seterr(err, errlen, "%s: block grew from %zu to %zu bytes and is referenced from code; it must stay in place",
                what, used, clen);
         goto done;
@@ -149,6 +192,13 @@ int lzblock_store(uint8_t **img, size_t *size, LzRef ref, const uint8_t *data, s
         (*img)[q] = (uint8_t)at;
         (*img)[q + 1] = (uint8_t)(0x80 | (at & 0x7FFF) >> 8);
         (*img)[q + 2] = (uint8_t)(((*img)[q + 2] & 0x80) | (at >> 15));
+    } else if (ref.sites) {
+        for (int i = 0; i < ref.nsites; i++) {
+            size_t q = ref.sites[i];
+            (*img)[q] = (uint8_t)at;
+            (*img)[q + 1] = (uint8_t)(0x80 | (at & 0x7FFF) >> 8);
+            (*img)[q + 2] = (uint8_t)(((*img)[q + 2] & 0x80) | (at >> 15));
+        }
     } else {
         size_t q = LZB_AUDIO_TABLE + 2 * (size_t)ref.audio, b = LZB_AUDIO_BANKS + (size_t)ref.audio;
         (*img)[q] = (uint8_t)at;

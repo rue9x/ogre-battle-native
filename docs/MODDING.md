@@ -47,6 +47,9 @@ song = 0                ; 0..19
 file = horn.wav
 name = s02              ; a section name from data/base/audio/samples.ini
 
+[bust_palettes]         ; portrait colours (see "Graphics")
+file = busts.tsv
+
 [graphics]              ; one section per graphics block (see "Graphics")
 file = logo.png
 name = intro_mode7_tiles  ; a section name from data/base/graphics/graphics.ini
@@ -307,6 +310,26 @@ table (`source = master N`) moves to the 2 MB area when the packed data no longe
 dialogue. A block found from code (`source = offset 0x...`) must stay in place. If its packed data
 does not fit in the original space, the game stops with an error that names the file. Simple
 edits usually pack smaller than the original; noisy ones may not.
+
+### Portrait colours
+
+`data/base/graphics/bust_palettes.tsv` holds the 77 portrait palettes (row = portrait number + 1,
+columns `c0`..`c15`, `#RRGGBB`); portrait N uses row N + 1. `graphics/busts/bust_NN.png` shows
+each portrait in its own colours (for reference; to change the pictures edit the
+`bust_sheet_NN.png` sheets). A mod lists the cells it changes:
+
+```ini
+[bust_palettes]
+file = busts.tsv
+```
+
+```
+id	c1	c2	c3
+48	#F80000	#B00000	#700000
+```
+
+Row 48 is portrait 47 (`2F`), Warren. The palettes are stored packed; if the packed block grows it
+is moved to the 2 MB area automatically.
 
 ## Events
 

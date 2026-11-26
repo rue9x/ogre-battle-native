@@ -21,6 +21,7 @@ typedef enum {
     GFX_PAL_NONE,    // no game palette: the fixed viewing palette of that depth
     GFX_PAL_ROM,     // pal_colors colours stored at pal_offset
     GFX_PAL_CLASS,   // battle sprite sheet: OBJ palette of the lowest class that uses the sheet (see gfx_sheet_class)
+    GFX_PAL_BUST,    // bust sheet: palette of its first bust (id in pal_offset), from the bust palette block
 } GfxPalKind;
 
 typedef struct {
@@ -71,3 +72,9 @@ int gfx_write_pack(const char *pack_dir, const uint8_t *img, size_t size, char *
 // gfx_palette). label names the file in errors. On error the image is unchanged.
 int gfx_apply_png(uint8_t **img, size_t *size, const GfxBlock *g, const uint8_t *png, size_t pnglen,
                   const char *label, char *err, size_t errlen);
+
+// Bust palettes (77 x 16 colours, LZ block at file 0x131ED7, kept in place): the installer writes
+// graphics/bust_palettes.tsv (id = palette + 1, columns c0..c15 as #RRGGBB) and graphics/busts/bust_NN.png (64x64,
+// export only; imports go through the sheet). The [bust_palettes] mod section applies an overlay TSV through this.
+// On error the image is unchanged.
+int gfx_apply_bust_palettes(uint8_t **img, size_t *size, const char *text, const char *label, char *err, size_t errlen);

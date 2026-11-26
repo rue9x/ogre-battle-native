@@ -11,7 +11,7 @@
 // Offsets, sizes and kinds come from docs/GRAPHICS.md (tools/gfxdump.py --list). Master 0-49 battle
 // sprite sheets, 50-71 tarot cards (palette 0B:AA63 + 30 * card, file 0x5AA63), 127-154 battle effects,
 // 155-174 terrain tilesets per stage (palette 01:E659 + 0x60 * stage, first of 3 variants), 271-273 backdrops,
-// 274-288 bust sheets (4 busts each); the rest are blocks referenced from code. menu_panel_tiles and
+// 274-288 bust sheets (4 busts each; pal_offset = id of the first bust, see bust palettes below); the rest are blocks referenced from code. menu_panel_tiles and
 // font_2bpp use battle screen palettes 1 and 0 (04:8C56); both are drawn with other palettes elsewhere.
 // Tilemaps, stage maps, audio, text and unclassified blocks are not here.
 static const GfxBlock builtin[] = {
@@ -138,21 +138,21 @@ static const GfxBlock builtin[] = {
     { "backdrop_00", 271, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
     { "backdrop_01", 272, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
     { "backdrop_02", 273, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
-    { "bust_sheet_00", 274, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
-    { "bust_sheet_01", 275, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
-    { "bust_sheet_02", 276, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
-    { "bust_sheet_03", 277, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
-    { "bust_sheet_04", 278, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
-    { "bust_sheet_05", 279, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
-    { "bust_sheet_06", 280, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
-    { "bust_sheet_07", 281, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
-    { "bust_sheet_08", 282, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
-    { "bust_sheet_09", 283, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
-    { "bust_sheet_10", 284, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
-    { "bust_sheet_11", 285, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
-    { "bust_sheet_12", 286, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
-    { "bust_sheet_13", 287, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
-    { "bust_sheet_14", 288, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "bust_sheet_00", 274, 0x0, GFX_4BPP, 8192, GFX_PAL_BUST, 0, 0 },
+    { "bust_sheet_01", 275, 0x0, GFX_4BPP, 8192, GFX_PAL_BUST, 4, 0 },
+    { "bust_sheet_02", 276, 0x0, GFX_4BPP, 8192, GFX_PAL_BUST, 8, 0 },
+    { "bust_sheet_03", 277, 0x0, GFX_4BPP, 8192, GFX_PAL_BUST, 12, 0 },
+    { "bust_sheet_04", 278, 0x0, GFX_4BPP, 8192, GFX_PAL_BUST, 16, 0 },
+    { "bust_sheet_05", 279, 0x0, GFX_4BPP, 8192, GFX_PAL_BUST, 20, 0 },
+    { "bust_sheet_06", 280, 0x0, GFX_4BPP, 8192, GFX_PAL_BUST, 24, 0 },
+    { "bust_sheet_07", 281, 0x0, GFX_4BPP, 8192, GFX_PAL_BUST, 28, 0 },
+    { "bust_sheet_08", 282, 0x0, GFX_4BPP, 8192, GFX_PAL_BUST, 32, 0 },
+    { "bust_sheet_09", 283, 0x0, GFX_4BPP, 8192, GFX_PAL_BUST, 36, 0 },
+    { "bust_sheet_10", 284, 0x0, GFX_4BPP, 8192, GFX_PAL_BUST, 40, 0 },
+    { "bust_sheet_11", 285, 0x0, GFX_4BPP, 8192, GFX_PAL_BUST, 44, 0 },
+    { "bust_sheet_12", 286, 0x0, GFX_4BPP, 8192, GFX_PAL_BUST, 48, 0 },
+    { "bust_sheet_13", 287, 0x0, GFX_4BPP, 8192, GFX_PAL_BUST, 52, 0 },
+    { "bust_sheet_14", 288, 0x0, GFX_4BPP, 8192, GFX_PAL_BUST, 56, 0 },
     { "small_sprites", -1, 0xEDD9, GFX_4BPP, 1024, GFX_PAL_NONE, 0x0, 0 },
     { "tarot_frame_tiles", -1, 0x5A220, GFX_4BPP, 160, GFX_PAL_NONE, 0x0, 0 },
     { "font_2bpp", -1, 0x90000, GFX_2BPP, 4096, GFX_PAL_ROM, 0x20C58, 3 },
@@ -316,6 +316,10 @@ int gfx_sheet_class(const GfxBlock *g, const uint8_t *img, size_t size) {
     return 0;
 }
 
+#define BUST_PAL_BLOCK 0x131ED7u
+#define BUST_PAL_COUNT 77
+#define BUST_PAL_BYTES (BUST_PAL_COUNT * 32)
+
 // BGR555 -> 0x00RRGGBB
 static uint32_t rgb555(unsigned v) {
     unsigned r = v & 31, gg = v >> 5 & 31, b = v >> 10 & 31;
@@ -346,6 +350,33 @@ static const uint32_t view16[16] = {
     0x202020, 0xF8F8F8, 0xE04040, 0x40C040, 0x4060E0, 0xE0C020, 0x40C0C0, 0xC040C0,
     0x808080, 0xA06020, 0xF0A0A0, 0xA0F0A0, 0xA0A0F0, 0xF0E080, 0x206040, 0x602060 };
 
+// Portrait (bust) palettes: one LZ block referenced from two code pointers (not in the master table; a larger edit relocates it),
+// 77 palettes of 16 BGR555 colours; the game copies palette N to CGRAM for bust N. Exposed as the TSV table
+// graphics/bust_palettes.tsv (row id = palette number + 1, columns c0..c15). Busts 0..59 have a sheet quadrant.
+#define BP(n) { .name = "c" #n, .kind = COL_COLOR, .offset = 2 * (n), .count = BUST_PAL_COUNT, .stride = 32 }
+static const TableColumn bust_cols[] = { BP(0), BP(1), BP(2), BP(3), BP(4), BP(5), BP(6), BP(7),
+                                         BP(8), BP(9), BP(10), BP(11), BP(12), BP(13), BP(14), BP(15) };
+static const TableSchema bust_schema = { "bust_palettes", BUST_PAL_COUNT, bust_cols, 16 };
+
+// Decompressed palette block (malloc'd, BUST_PAL_BYTES) or NULL.
+static uint8_t *bust_pal_load(const uint8_t *img, size_t size, char *err, size_t errlen) {
+    char e[300];
+    size_t dlen;
+    uint8_t *d = lzblock_load(img, size, LZREF_SITES(LZB_BUST_PAL_SITES, LZB_BUST_PAL_SITE_COUNT), NULL, &dlen, NULL, e, sizeof e);
+    if (!d) { seterr(err, errlen, "bust palettes: %s", e); return NULL; }
+    if (dlen != BUST_PAL_BYTES) {
+        seterr(err, errlen, "bust palettes: block is %zu bytes, expected %d", dlen, BUST_PAL_BYTES);
+        free(d);
+        return NULL;
+    }
+    return d;
+}
+
+static void bust_pal_get(const uint8_t *d, int id, uint32_t *pal) {
+    pal[0] = 0xFF00FF;   // transparent colour
+    for (int i = 1; i < 16; i++) pal[i] = rgb555(rd16(d + 32 * id + 2 * i));
+}
+
 int gfx_palette(const GfxBlock *g, const uint8_t *img, size_t size, uint32_t *pal, int *n, char *err,
                 size_t errlen) {
     int bpp = gfx_bpp(g->fmt);
@@ -360,6 +391,11 @@ int gfx_palette(const GfxBlock *g, const uint8_t *img, size_t size, uint32_t *pa
     if (g->pal_kind == GFX_PAL_CLASS) {
         int cls = gfx_sheet_class(g, img, size);
         if (cls && bpp == 4) return class_palette(img, size, cls, pal, err, errlen);
+    } else if (g->pal_kind == GFX_PAL_BUST) {
+        uint8_t *bp = bust_pal_load(img, size, err, errlen);
+        if (!bp) return -1;
+        bust_pal_get(bp, (int)g->pal_offset, pal);
+        free(bp);
     } else if (g->pal_kind == GFX_PAL_ROM) {
         if ((size_t)g->pal_offset + 2 * (size_t)g->pal_colors > size || g->pal_colors >= *n) {
             seterr(err, errlen, "%s: palette outside the image", g->name);
@@ -394,7 +430,8 @@ static void class_name(const uint8_t *img, size_t size, int cls, char *out, size
 
 const char *gfx_palette_note(const GfxBlock *g, const uint8_t *img, size_t size, char *buf, size_t n) {
     int cls = gfx_sheet_class(g, img, size);
-    if (g->pal_kind == GFX_PAL_ROM) snprintf(buf, n, "rom 0x%X, %d colours, index 0 transparent (magenta)", g->pal_offset, g->pal_colors);
+    if (g->pal_kind == GFX_PAL_BUST) snprintf(buf, n, "bust %u (graphics/bust_palettes.tsv), index 0 transparent (magenta)", g->pal_offset);
+    else if (g->pal_kind == GFX_PAL_ROM) snprintf(buf, n, "rom 0x%X, %d colours, index 0 transparent (magenta)", g->pal_offset, g->pal_colors);
     else if (cls) {
         char nm[40];
         class_name(img, size, cls, nm, sizeof nm);
@@ -402,6 +439,62 @@ const char *gfx_palette_note(const GfxBlock *g, const uint8_t *img, size_t size,
         else snprintf(buf, n, "class %d, index 0 transparent (magenta)", cls);
     } else snprintf(buf, n, "viewing%d (not the game palette)", 1 << gfx_bpp(g->fmt));
     return buf;
+}
+
+// Per-bust PNGs (export only: 64x64, palette of that bust) cut from a 16-tile-wide sheet; bust id = first + quadrant
+// (0 top left, 1 top right, 2 bottom left, 3 bottom right). Imports go through the sheet.
+static int write_busts(const char *dir, const GfxBlock *g, const uint8_t *img, size_t size, const uint8_t *px, int w,
+                       char *err, size_t errlen) {
+    char bdir[1400], path[1500], e[300];
+    snprintf(bdir, sizeof bdir, "%s/busts", dir);
+    if (fs_mkdir_p(bdir) != 0) { seterr(err, errlen, "cannot create %s", bdir); return -1; }
+    uint8_t *bp = bust_pal_load(img, size, err, errlen);
+    if (!bp) return -1;
+    int rc = -1;
+    for (int q = 0; q < 4; q++) {
+        int id = (int)g->pal_offset + q;
+        if (id >= BUST_PAL_COUNT) break;
+        uint8_t b[64 * 64];
+        uint32_t pal[16];
+        for (int y = 0; y < 64; y++) memcpy(b + 64 * y, px + (size_t)((q >> 1) * 64 + y) * w + (q & 1) * 64, 64);
+        bust_pal_get(bp, id, pal);
+        snprintf(path, sizeof path, "%s/bust_%02d.png", bdir, id);
+        if (png_write_indexed(path, b, 64, 64, pal, 16, e, sizeof e) != 0) { seterr(err, errlen, "%s: %s", path, e); goto done; }
+    }
+    rc = 0;
+done:
+    free(bp);
+    return rc;
+}
+
+static int write_bust_table(const char *dir, const uint8_t *img, size_t size, char *err, size_t errlen) {
+    uint8_t *bp = bust_pal_load(img, size, err, errlen);
+    if (!bp) return -1;
+    char *tsv, path[1400];
+    size_t tl;
+    int rc = -1;
+    if (table_decode(&bust_schema, bp, BUST_PAL_BYTES, &tsv, &tl, err, errlen) == 0) {
+        snprintf(path, sizeof path, "%s/bust_palettes.tsv", dir);
+        FILE *f = fopen(path, "wb");
+        if (f && fwrite(tsv, 1, tl, f) == tl && fclose(f) == 0) rc = 0;
+        else seterr(err, errlen, "cannot write %s", path);
+        free(tsv);
+    }
+    free(bp);
+    return rc;
+}
+
+int gfx_apply_bust_palettes(uint8_t **img, size_t *size, const char *text, const char *label, char *err, size_t errlen) {
+    char e[400], what[700];
+    uint8_t *bp = bust_pal_load(*img, *size, e, sizeof e);
+    if (!bp) { seterr(err, errlen, "%s: %s", label, e); return -1; }
+    int rc = -1;
+    if (table_encode(&bust_schema, text, label, bp, BUST_PAL_BYTES, 1, err, errlen) == 0) {
+        snprintf(what, sizeof what, "%s: bust palettes", label);
+        rc = lzblock_store(img, size, LZREF_SITES(LZB_BUST_PAL_SITES, LZB_BUST_PAL_SITE_COUNT), bp, BUST_PAL_BYTES, what, err, errlen);
+    }
+    free(bp);
+    return rc;
 }
 
 int gfx_write_pack(const char *pack_dir, const uint8_t *img, size_t size, char *err, size_t errlen) {
@@ -413,7 +506,7 @@ int gfx_write_pack(const char *pack_dir, const uint8_t *img, size_t size, char *
     if (!ini) { seterr(err, errlen, "cannot write %s", path); return -1; }
     fprintf(ini, "; Graphics blocks exported as indexed PNGs (pixel = colour index). Mods replace one with\n"
                  "; [graphics] file = x.png / name = <section name> (docs/MODDING.md).\n");
-    int rc = -1;
+    int rc = -1, any_bust = 0;
     for (int i = 0; i < g_count; i++) {
         const GfxBlock *g = &g_table[i];
         size_t dlen;
@@ -436,14 +529,20 @@ int gfx_write_pack(const char *pack_dir, const uint8_t *img, size_t size, char *
         if (gfx_palette(g, img, size, pal, &n, err, errlen) != 0) { free(px); goto done; }
         snprintf(path, sizeof path, "%s/%s.png", dir, g->name);
         int prc = png_write_indexed(path, px, w, h, pal, n, e, sizeof e);
+        if (prc != 0) { free(px); seterr(err, errlen, "%s: %s", path, e); goto done; }
+        if (g->pal_kind == GFX_PAL_BUST) {
+            int brc = write_busts(dir, g, img, size, px, w, err, errlen);
+            any_bust = 1;
+            if (brc != 0) { free(px); goto done; }
+        }
         free(px);
-        if (prc != 0) { seterr(err, errlen, "%s: %s", path, e); goto done; }
         char note[160], src[40];
         if (g->master >= 0) snprintf(src, sizeof src, "master %d", g->master);
         else snprintf(src, sizeof src, "offset 0x%X", g->offset);
         fprintf(ini, "\n[%s]\nformat = %s\nsize = %u\nsource = %s\nsheet = %dx%d\npalette = %s\n", g->name,
                 gfx_format_name(g->fmt), g->size, src, w, h, gfx_palette_note(g, img, size, note, sizeof note));
     }
+    if (any_bust && write_bust_table(dir, img, size, err, errlen) != 0) goto done;
     rc = 0;
 done:
     if (fclose(ini) != 0 && rc == 0) { seterr(err, errlen, "cannot write graphics.ini"); rc = -1; }
