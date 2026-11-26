@@ -24,21 +24,40 @@ typedef struct {
     int x, y, w, h; // clickable area on screen
 } ChoiceOption;
 
+// Screen position of the sprite showing tile $100 (the top-left of a sprite text window), from
+// the game's shadow OAM. Leaves *x, *y unchanged when no such sprite is on screen.
+#define RAM_SHADOW_OAM 0x0100
+static void sprite_window_origin(int *x, int *y) {
+    for (int i = 0; i < 128; i++) {
+        uint32_t e = RAM_SHADOW_OAM + 4 * i;
+        int sy = ram8(e + 1);
+        if (ram8(e + 2) == 0x00 && (ram8(e + 3) & 1) && sy < 224) {
+            *x = ram8(e);
+            *y = sy;
+            return;
+        }
+    }
+}
+
 // Where a text cell is on screen. The game draws the choice marker at
 // cell = option cell + window origin + margin (00:EA2A); how big a cell is depends on the window:
 //  * kind 7, sprite text box: 6x16-pixel cells, offset by the box position ($0445, $0443);
-//  * kind 6, sprite list window: 8x8 cells; the window origin is in 4-pixel columns / 8-pixel
-//    rows, placed one row below the top of the screen;
+//  * kind 6, sprite list window: 8x8 cells, shown by sprites; the window's top-left sprite
+//    (tile $100 in the shadow OAM) gives its screen position;
 //  * kind 2, background window: 8-pixel columns, rows of 6.5 pixels (two rows per 13-pixel line).
 // Returns 0 for window kinds whose geometry is not known yet (the keyboard still works there).
 static int text_cell_rect(int cell_col, int cell_row, int ncols, int *x, int *y, int *w, int *h) {
     int org_col = ram8(RAM_TEXT_ORG_COL), org_row = ram8(RAM_TEXT_ORG_ROW);
     switch (ram8(RAM_TEXT_WINDOW_KIND)) {
     case 6: {
+        // The window is drawn into its own block of sprite tiles (from tile $100, 8x8 cells) and
+        // shown by a grid of sprites; its top-left sprite gives the window's screen position.
         int in_col = cell_col - org_col, in_row = cell_row - org_row; // cells inside the window
-        *x = 4 * org_col + 8 * in_col - 2;
+        int ox = 4 * org_col, oy = 8 + 8 * org_row;   // where list windows usually sit
+        sprite_window_origin(&ox, &oy);
+        *x = ox + 8 * in_col - 2;
         *w = 8 * ncols + 4;
-        *y = 8 + 8 * org_row + 8 * in_row - 3;
+        *y = oy + 8 * in_row - 3;
         *h = 14;
         return 1;
     }
