@@ -26,10 +26,10 @@ static int sb_add(SBuf *b, const char *s, size_t n) {
 }
 static int sb_puts(SBuf *b, const char *s) { return sb_add(b, s, strlen(s)); }
 
-static int col_width(ColKind k) { return (k == COL_U16 || k == COL_S16 || k == COL_COLOR) ? 2 : 1; }
+static int col_width(ColKind k) { return (k == COL_U16 || k == COL_S16 || k == COL_COLOR || k == COL_BITS) ? 2 : 1; }
 static int col_signed(ColKind k) { return k == COL_S8 || k == COL_S16; }
 static int col_blob(ColKind k) { return k == COL_TEXT || k == COL_LIST || k == COL_MSG; }
-static int col_numeric(ColKind k) { return k == COL_U8 || k == COL_S8 || k == COL_U16 || k == COL_S16 || k == COL_COLOR; }
+static int col_numeric(ColKind k) { return k == COL_U8 || k == COL_S8 || k == COL_U16 || k == COL_S16 || k == COL_COLOR || k == COL_BITS; }
 
 static void seterr(char *err, size_t errlen, const char *fmt, ...) {
     va_list ap;
@@ -104,6 +104,11 @@ static int check_fit(const TableSchema *s, size_t size, char *err, size_t errlen
         if ((uint64_t)r[i].offset + r[i].len > size) {
             seterr(err, errlen, "table %s: range 0x%X+0x%X does not fit the image (size 0x%zX)", s->name,
                    r[i].offset, r[i].len, size);
+            return -1;
+        }
+    for (int i = 0; i < s->ncols; i++)
+        if (s->cols[i].kind == COL_BITS && (s->cols[i].width < 1 || s->cols[i].shift < 0 || s->cols[i].shift + s->cols[i].width > 16)) {
+            seterr(err, errlen, "table %s: column %s has a bad bit field", s->name, s->cols[i].name);
             return -1;
         }
     for (int i = 0; i < s->ncols; i++)
@@ -303,6 +308,7 @@ int table_decode(const TableSchema *s, const uint8_t *img, size_t size, char **o
                     continue;
                 }
                 switch (c->kind) {
+                case COL_BITS: v = ((p[0] | (p[1] << 8)) >> c->shift) & ((1 << c->width) - 1); break;
                 case COL_U8: v = p[0]; break;
                 case COL_S8: v = (int8_t)p[0]; break;
                 case COL_U16: v = p[0] | (p[1] << 8); break;
@@ -536,7 +542,8 @@ int table_encode(const TableSchema *s, const char *text, const char *fname, uint
                 long v;
                 long lo, hi;
                 int w = col_width(c->kind);
-                if (col_signed(c->kind)) { lo = -(1L << (8 * w - 1)); hi = (1L << (8 * w - 1)) - 1; }
+                if (c->kind == COL_BITS) { lo = 0; hi = (1L << c->width) - 1; }
+                else if (col_signed(c->kind)) { lo = -(1L << (8 * w - 1)); hi = (1L << (8 * w - 1)) - 1; }
                 else { lo = 0; hi = (1L << (8 * w)) - 1; }
                 if (parse_int(cell, &v) != 0) {
                     seterr(err, errlen, "%s:%d: column '%s': '%s' is not a number", fname, lineno, c->name, cell);
@@ -548,6 +555,11 @@ int table_encode(const TableSchema *s, const char *text, const char *fname, uint
                     goto done;
                 }
                 uint8_t *p = img + col_addr(c, id);
+                if (c->kind == COL_BITS) {      // read-modify-write: the other fields of the word stay
+                    unsigned mask = ((1u << c->width) - 1) << c->shift;
+                    unsigned word = (unsigned)(p[0] | (p[1] << 8));
+                    v = (long)((word & ~mask) | (((unsigned)v << c->shift) & mask));
+                }
                 p[0] = (uint8_t)(v & 0xFF);
                 if (w == 2) p[1] = (uint8_t)((v >> 8) & 0xFF);
             }

@@ -16,14 +16,22 @@ typedef enum {
     GFX_MODE7,   // 8 bit linear (Mode 7), 64 bytes per tile, one byte per pixel
 } GfxFormat;
 
+// Where the exported palette of a block comes from.
+typedef enum {
+    GFX_PAL_NONE,    // no game palette: the fixed viewing palette of that depth
+    GFX_PAL_ROM,     // pal_colors colours stored at pal_offset
+    GFX_PAL_CLASS,   // battle sprite sheet: OBJ palette of the lowest class that uses the sheet (see gfx_sheet_class)
+} GfxPalKind;
+
 typedef struct {
     const char *name;        // stable file name stem, also the [graphics] 'name'
     int master;              // master table entry (res/lzblock.h), or -1 when referenced from code
     uint32_t offset;         // file offset of the block when master < 0
     GfxFormat fmt;
     uint32_t size;           // decompressed size in bytes
-    uint32_t pal_offset;     // file offset of a verified palette (BGR555, colours 1..pal_colors), 0 = none
-    int pal_colors;          // number of colours stored at pal_offset (colour 0 is implied)
+    GfxPalKind pal_kind;
+    uint32_t pal_offset;     // GFX_PAL_ROM: file offset of a verified palette (BGR555, colours 1..pal_colors)
+    int pal_colors;          // GFX_PAL_ROM: number of colours stored at pal_offset (colour 0 is implied)
 } GfxBlock;
 
 int gfx_bpp(GfxFormat f);               // bits per pixel (2, 4 or 8)
@@ -45,13 +53,16 @@ void gfx_tiles_to_image(const GfxBlock *g, const uint8_t *tiles, uint8_t *idx);
 int gfx_image_to_tiles(const GfxBlock *g, const uint8_t *idx, uint8_t *tiles, char *err, size_t errlen);
 
 // Palette used in the exported PNG and to map RGB mod images back to indices: 2^bpp entries
-// (0x00RRGGBB) in pal[0..255]; *n = number of entries. Colours are from the verified ROM palette in
-// the image when the block has one (colour 0 = magenta, the transparent colour), else the fixed
-// viewing palette of that depth. Returns 0, or -1 when the palette lies outside the image.
+// (0x00RRGGBB) in pal[0..255]; *n = number of entries. Colours are from the (possibly modded) image:
+// a ROM run, or the class palette of a battle sprite sheet (colour 0 = magenta, the transparent colour);
+// otherwise, and for a sheet no class uses, the fixed viewing palette of that depth. Returns 0, or -1 when the palette lies outside the image.
 int gfx_palette(const GfxBlock *g, const uint8_t *img, size_t size, uint32_t *pal, int *n, char *err,
                 size_t errlen);
-// Short palette description for graphics.ini: "rom 0xOFFSET" or "viewing<N>".
-const char *gfx_palette_note(const GfxBlock *g, char *buf, size_t n);
+// Class whose palette a GFX_PAL_CLASS sheet uses: the lowest class id (1..125) whose sheet entry (01:E357 +
+// class) is the block's master index. 0 = none (other kinds, or no class uses the sheet).
+int gfx_sheet_class(const GfxBlock *g, const uint8_t *img, size_t size);
+// Short palette description for graphics.ini: "rom 0xOFFSET", "class N (NAME)" or "viewing<N>".
+const char *gfx_palette_note(const GfxBlock *g, const uint8_t *img, size_t size, char *buf, size_t n);
 
 // Installer: write <pack_dir>/graphics/<name>.png for every block plus graphics.ini.
 int gfx_write_pack(const char *pack_dir, const uint8_t *img, size_t size, char *err, size_t errlen);

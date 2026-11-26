@@ -6,6 +6,7 @@
 #include "res/fsutil.h"
 #include "res/lzblock.h"
 #include "res/png.h"
+#include "res/table.h"
 
 // Offsets, sizes and kinds come from docs/GRAPHICS.md (tools/gfxdump.py --list). Master 0-49 battle
 // sprite sheets, 50-71 tarot cards (palette 0B:AA63 + 30 * card, file 0x5AA63), 127-154 battle effects,
@@ -14,178 +15,178 @@
 // font_2bpp use battle screen palettes 1 and 0 (04:8C56); both are drawn with other palettes elsewhere.
 // Tilemaps, stage maps, audio, text and unclassified blocks are not here.
 static const GfxBlock builtin[] = {
-    { "battle_sprite_00", 0, 0x0, GFX_4BPP, 4096, 0x0, 0 },
-    { "battle_sprite_01", 1, 0x0, GFX_4BPP, 5120, 0x0, 0 },
-    { "battle_sprite_02", 2, 0x0, GFX_4BPP, 4096, 0x0, 0 },
-    { "battle_sprite_03", 3, 0x0, GFX_4BPP, 6128, 0x0, 0 },
-    { "battle_sprite_04", 4, 0x0, GFX_4BPP, 8192, 0x0, 0 },
-    { "battle_sprite_05", 5, 0x0, GFX_4BPP, 4096, 0x0, 0 },
-    { "battle_sprite_06", 6, 0x0, GFX_4BPP, 4800, 0x0, 0 },
-    { "battle_sprite_07", 7, 0x0, GFX_4BPP, 4864, 0x0, 0 },
-    { "battle_sprite_08", 8, 0x0, GFX_4BPP, 4096, 0x0, 0 },
-    { "battle_sprite_09", 9, 0x0, GFX_4BPP, 4096, 0x0, 0 },
-    { "battle_sprite_10", 10, 0x0, GFX_4BPP, 5120, 0x0, 0 },
-    { "battle_sprite_11", 11, 0x0, GFX_4BPP, 5120, 0x0, 0 },
-    { "battle_sprite_12", 12, 0x0, GFX_4BPP, 5120, 0x0, 0 },
-    { "battle_sprite_13", 13, 0x0, GFX_4BPP, 5120, 0x0, 0 },
-    { "battle_sprite_14", 14, 0x0, GFX_4BPP, 5120, 0x0, 0 },
-    { "battle_sprite_15", 15, 0x0, GFX_4BPP, 5120, 0x0, 0 },
-    { "battle_sprite_16", 16, 0x0, GFX_4BPP, 4096, 0x0, 0 },
-    { "battle_sprite_17", 17, 0x0, GFX_4BPP, 4096, 0x0, 0 },
-    { "battle_sprite_18", 18, 0x0, GFX_4BPP, 4096, 0x0, 0 },
-    { "battle_sprite_19", 19, 0x0, GFX_4BPP, 4896, 0x0, 0 },
-    { "battle_sprite_20", 20, 0x0, GFX_4BPP, 4096, 0x0, 0 },
-    { "battle_sprite_21", 21, 0x0, GFX_4BPP, 8192, 0x0, 0 },
-    { "battle_sprite_22", 22, 0x0, GFX_4BPP, 8192, 0x0, 0 },
-    { "battle_sprite_23", 23, 0x0, GFX_4BPP, 9216, 0x0, 0 },
-    { "battle_sprite_24", 24, 0x0, GFX_4BPP, 8192, 0x0, 0 },
-    { "battle_sprite_25", 25, 0x0, GFX_4BPP, 11008, 0x0, 0 },
-    { "battle_sprite_26", 26, 0x0, GFX_4BPP, 9216, 0x0, 0 },
-    { "battle_sprite_27", 27, 0x0, GFX_4BPP, 9216, 0x0, 0 },
-    { "battle_sprite_28", 28, 0x0, GFX_4BPP, 10240, 0x0, 0 },
-    { "battle_sprite_29", 29, 0x0, GFX_4BPP, 4096, 0x0, 0 },
-    { "battle_sprite_30", 30, 0x0, GFX_4BPP, 4096, 0x0, 0 },
-    { "battle_sprite_31", 31, 0x0, GFX_4BPP, 4896, 0x0, 0 },
-    { "battle_sprite_32", 32, 0x0, GFX_4BPP, 5120, 0x0, 0 },
-    { "battle_sprite_33", 33, 0x0, GFX_4BPP, 5120, 0x0, 0 },
-    { "battle_sprite_34", 34, 0x0, GFX_4BPP, 4096, 0x0, 0 },
-    { "battle_sprite_35", 35, 0x0, GFX_4BPP, 8192, 0x0, 0 },
-    { "battle_sprite_36", 36, 0x0, GFX_4BPP, 9216, 0x0, 0 },
-    { "battle_sprite_37", 37, 0x0, GFX_4BPP, 5120, 0x0, 0 },
-    { "battle_sprite_38", 38, 0x0, GFX_4BPP, 5120, 0x0, 0 },
-    { "battle_sprite_39", 39, 0x0, GFX_4BPP, 5120, 0x0, 0 },
-    { "battle_sprite_40", 40, 0x0, GFX_4BPP, 4096, 0x0, 0 },
-    { "battle_sprite_41", 41, 0x0, GFX_4BPP, 4096, 0x0, 0 },
-    { "battle_sprite_42", 42, 0x0, GFX_4BPP, 5120, 0x0, 0 },
-    { "battle_sprite_43", 43, 0x0, GFX_4BPP, 4096, 0x0, 0 },
-    { "battle_sprite_44", 44, 0x0, GFX_4BPP, 5120, 0x0, 0 },
-    { "battle_sprite_45", 45, 0x0, GFX_4BPP, 5120, 0x0, 0 },
-    { "battle_sprite_46", 46, 0x0, GFX_4BPP, 5120, 0x0, 0 },
-    { "battle_sprite_47", 47, 0x0, GFX_4BPP, 5120, 0x0, 0 },
-    { "battle_sprite_48", 48, 0x0, GFX_4BPP, 10240, 0x0, 0 },
-    { "battle_sprite_49", 49, 0x0, GFX_4BPP, 6144, 0x0, 0 },
-    { "tarot_card_00", 50, 0x0, GFX_4BPP, 2688, 0x5AA63, 15 },
-    { "tarot_card_01", 51, 0x0, GFX_4BPP, 2688, 0x5AA81, 15 },
-    { "tarot_card_02", 52, 0x0, GFX_4BPP, 2688, 0x5AA9F, 15 },
-    { "tarot_card_03", 53, 0x0, GFX_4BPP, 2688, 0x5AABD, 15 },
-    { "tarot_card_04", 54, 0x0, GFX_4BPP, 2688, 0x5AADB, 15 },
-    { "tarot_card_05", 55, 0x0, GFX_4BPP, 2688, 0x5AAF9, 15 },
-    { "tarot_card_06", 56, 0x0, GFX_4BPP, 2688, 0x5AB17, 15 },
-    { "tarot_card_07", 57, 0x0, GFX_4BPP, 2688, 0x5AB35, 15 },
-    { "tarot_card_08", 58, 0x0, GFX_4BPP, 2688, 0x5AB53, 15 },
-    { "tarot_card_09", 59, 0x0, GFX_4BPP, 2688, 0x5AB71, 15 },
-    { "tarot_card_10", 60, 0x0, GFX_4BPP, 2688, 0x5AB8F, 15 },
-    { "tarot_card_11", 61, 0x0, GFX_4BPP, 2688, 0x5ABAD, 15 },
-    { "tarot_card_12", 62, 0x0, GFX_4BPP, 2688, 0x5ABCB, 15 },
-    { "tarot_card_13", 63, 0x0, GFX_4BPP, 2688, 0x5ABE9, 15 },
-    { "tarot_card_14", 64, 0x0, GFX_4BPP, 2688, 0x5AC07, 15 },
-    { "tarot_card_15", 65, 0x0, GFX_4BPP, 2688, 0x5AC25, 15 },
-    { "tarot_card_16", 66, 0x0, GFX_4BPP, 2688, 0x5AC43, 15 },
-    { "tarot_card_17", 67, 0x0, GFX_4BPP, 2688, 0x5AC61, 15 },
-    { "tarot_card_18", 68, 0x0, GFX_4BPP, 2688, 0x5AC7F, 15 },
-    { "tarot_card_19", 69, 0x0, GFX_4BPP, 2688, 0x5AC9D, 15 },
-    { "tarot_card_20", 70, 0x0, GFX_4BPP, 2688, 0x5ACBB, 15 },
-    { "tarot_card_21", 71, 0x0, GFX_4BPP, 2688, 0x5ACD9, 15 },
-    { "battle_effect_00", 127, 0x0, GFX_4BPP, 5120, 0x0, 0 },
-    { "battle_effect_01", 128, 0x0, GFX_4BPP, 5120, 0x0, 0 },
-    { "battle_effect_02", 129, 0x0, GFX_4BPP, 4096, 0x0, 0 },
-    { "battle_effect_03", 130, 0x0, GFX_4BPP, 5120, 0x0, 0 },
-    { "battle_effect_04", 131, 0x0, GFX_4BPP, 5136, 0x0, 0 },
-    { "battle_effect_05", 132, 0x0, GFX_4BPP, 6656, 0x0, 0 },
-    { "battle_effect_06", 133, 0x0, GFX_4BPP, 8192, 0x0, 0 },
-    { "battle_effect_07", 134, 0x0, GFX_4BPP, 3072, 0x0, 0 },
-    { "battle_effect_08", 135, 0x0, GFX_4BPP, 1536, 0x0, 0 },
-    { "battle_effect_09", 136, 0x0, GFX_4BPP, 1632, 0x0, 0 },
-    { "battle_effect_10", 137, 0x0, GFX_4BPP, 3072, 0x0, 0 },
-    { "battle_effect_11", 138, 0x0, GFX_4BPP, 6144, 0x0, 0 },
-    { "battle_effect_12", 139, 0x0, GFX_4BPP, 2048, 0x0, 0 },
-    { "battle_effect_13", 140, 0x0, GFX_4BPP, 1728, 0x0, 0 },
-    { "battle_effect_14", 141, 0x0, GFX_4BPP, 3936, 0x0, 0 },
-    { "battle_effect_15", 142, 0x0, GFX_4BPP, 4096, 0x0, 0 },
-    { "battle_effect_16", 143, 0x0, GFX_4BPP, 2048, 0x0, 0 },
-    { "battle_effect_17", 144, 0x0, GFX_4BPP, 2560, 0x0, 0 },
-    { "battle_effect_18", 145, 0x0, GFX_4BPP, 2368, 0x0, 0 },
-    { "battle_effect_19", 146, 0x0, GFX_4BPP, 2048, 0x0, 0 },
-    { "battle_effect_20", 147, 0x0, GFX_4BPP, 2304, 0x0, 0 },
-    { "battle_effect_21", 148, 0x0, GFX_4BPP, 2784, 0x0, 0 },
-    { "battle_effect_22", 149, 0x0, GFX_4BPP, 2048, 0x0, 0 },
-    { "battle_effect_23", 150, 0x0, GFX_4BPP, 1440, 0x0, 0 },
-    { "battle_effect_24", 151, 0x0, GFX_4BPP, 1024, 0x0, 0 },
-    { "battle_effect_25", 152, 0x0, GFX_4BPP, 2048, 0x0, 0 },
-    { "battle_effect_26", 153, 0x0, GFX_4BPP, 2048, 0x0, 0 },
-    { "battle_effect_27", 154, 0x0, GFX_4BPP, 1024, 0x0, 0 },
-    { "terrain_tiles_stage00", 155, 0x0, GFX_4BPP, 4096, 0xE65B, 15 },
-    { "terrain_tiles_stage01", 156, 0x0, GFX_4BPP, 4096, 0xE6BB, 15 },
-    { "terrain_tiles_stage02", 157, 0x0, GFX_4BPP, 4096, 0xE71B, 15 },
-    { "terrain_tiles_stage03", 158, 0x0, GFX_4BPP, 4096, 0xE77B, 15 },
-    { "terrain_tiles_stage04", 159, 0x0, GFX_4BPP, 4096, 0xE7DB, 15 },
-    { "terrain_tiles_stage05", 160, 0x0, GFX_4BPP, 4096, 0xE83B, 15 },
-    { "terrain_tiles_stage06", 161, 0x0, GFX_4BPP, 4096, 0xE89B, 15 },
-    { "terrain_tiles_stage07", 162, 0x0, GFX_4BPP, 4096, 0xE8FB, 15 },
-    { "terrain_tiles_stage08", 163, 0x0, GFX_4BPP, 4096, 0xE95B, 15 },
-    { "terrain_tiles_stage09", 164, 0x0, GFX_4BPP, 4096, 0xE9BB, 15 },
-    { "terrain_tiles_stage10", 165, 0x0, GFX_4BPP, 4096, 0xEA1B, 15 },
-    { "terrain_tiles_stage11", 166, 0x0, GFX_4BPP, 4096, 0xEA7B, 15 },
-    { "terrain_tiles_stage12", 167, 0x0, GFX_4BPP, 4096, 0xEADB, 15 },
-    { "terrain_tiles_stage13", 168, 0x0, GFX_4BPP, 4096, 0xEB3B, 15 },
-    { "terrain_tiles_stage14", 169, 0x0, GFX_4BPP, 4096, 0xEB9B, 15 },
-    { "terrain_tiles_stage15", 170, 0x0, GFX_4BPP, 4096, 0xEBFB, 15 },
-    { "terrain_tiles_stage16", 171, 0x0, GFX_4BPP, 4096, 0xEC5B, 15 },
-    { "terrain_tiles_stage17", 172, 0x0, GFX_4BPP, 4096, 0xECBB, 15 },
-    { "terrain_tiles_stage18", 173, 0x0, GFX_4BPP, 4096, 0xED1B, 15 },
-    { "terrain_tiles_stage19", 174, 0x0, GFX_4BPP, 4096, 0xED7B, 15 },
-    { "backdrop_00", 271, 0x0, GFX_4BPP, 8192, 0x0, 0 },
-    { "backdrop_01", 272, 0x0, GFX_4BPP, 8192, 0x0, 0 },
-    { "backdrop_02", 273, 0x0, GFX_4BPP, 8192, 0x0, 0 },
-    { "bust_sheet_00", 274, 0x0, GFX_4BPP, 8192, 0x0, 0 },
-    { "bust_sheet_01", 275, 0x0, GFX_4BPP, 8192, 0x0, 0 },
-    { "bust_sheet_02", 276, 0x0, GFX_4BPP, 8192, 0x0, 0 },
-    { "bust_sheet_03", 277, 0x0, GFX_4BPP, 8192, 0x0, 0 },
-    { "bust_sheet_04", 278, 0x0, GFX_4BPP, 8192, 0x0, 0 },
-    { "bust_sheet_05", 279, 0x0, GFX_4BPP, 8192, 0x0, 0 },
-    { "bust_sheet_06", 280, 0x0, GFX_4BPP, 8192, 0x0, 0 },
-    { "bust_sheet_07", 281, 0x0, GFX_4BPP, 8192, 0x0, 0 },
-    { "bust_sheet_08", 282, 0x0, GFX_4BPP, 8192, 0x0, 0 },
-    { "bust_sheet_09", 283, 0x0, GFX_4BPP, 8192, 0x0, 0 },
-    { "bust_sheet_10", 284, 0x0, GFX_4BPP, 8192, 0x0, 0 },
-    { "bust_sheet_11", 285, 0x0, GFX_4BPP, 8192, 0x0, 0 },
-    { "bust_sheet_12", 286, 0x0, GFX_4BPP, 8192, 0x0, 0 },
-    { "bust_sheet_13", 287, 0x0, GFX_4BPP, 8192, 0x0, 0 },
-    { "bust_sheet_14", 288, 0x0, GFX_4BPP, 8192, 0x0, 0 },
-    { "small_sprites", -1, 0xEDD9, GFX_4BPP, 1024, 0x0, 0 },
-    { "tarot_frame_tiles", -1, 0x5A220, GFX_4BPP, 160, 0x0, 0 },
-    { "font_2bpp", -1, 0x90000, GFX_2BPP, 4096, 0x20C58, 3 },
-    { "hud_digits", -1, 0xBDF18, GFX_4BPP, 2048, 0x0, 0 },
-    { "battle_ui_tiles", -1, 0xBE1DA, GFX_4BPP, 21632, 0x0, 0 },
-    { "menu_panel_tiles", -1, 0xC0BFF, GFX_4BPP, 15360, 0x20C78, 15 },
-    { "overview_map_tiles", -1, 0xC3C54, GFX_4BPP, 32768, 0x0, 0 },
-    { "alphabet_misc_tiles", -1, 0xCA5C4, GFX_4BPP, 16384, 0x0, 0 },
-    { "character_sprites", -1, 0xCBD35, GFX_4BPP, 17936, 0x0, 0 },
-    { "command_icons", -1, 0xCE3F4, GFX_4BPP, 8192, 0x0, 0 },
-    { "stained_glass_tiles", -1, 0xCFF3B, GFX_4BPP, 18432, 0x0, 0 },
-    { "terrain_common_tiles", -1, 0xD3C92, GFX_4BPP, 19968, 0x0, 0 },
-    { "foliage_tiles", -1, 0xD6EF7, GFX_4BPP, 7680, 0x0, 0 },
-    { "mode7_overworld_tiles", -1, 0x1022D5, GFX_MODE7, 49152, 0x0, 0 },
-    { "speech_burst_tiles", -1, 0x10846B, GFX_4BPP, 8192, 0x0, 0 },
-    { "location_frame_tiles", -1, 0x109045, GFX_4BPP, 2048, 0x0, 0 },
-    { "map_completed_tiles", -1, 0x1096BB, GFX_4BPP, 8192, 0x0, 0 },
-    { "digits_icons_tiles", -1, 0x10A72C, GFX_4BPP, 8192, 0x0, 0 },
-    { "item_icons", -1, 0x14C227, GFX_4BPP, 8192, 0x0, 0 },
-    { "sparkle_icons", -1, 0x14D4DF, GFX_4BPP, 8192, 0x0, 0 },
-    { "alphabet_stat_labels", -1, 0x14E66A, GFX_4BPP, 4096, 0x0, 0 },
-    { "font_sheet_a", -1, 0x14EEE7, GFX_4BPP, 8192, 0x0, 0 },
-    { "cloud_backdrop", -1, 0x14FD42, GFX_4BPP, 16384, 0x0, 0 },
-    { "font_sheet_b", -1, 0x1538AA, GFX_4BPP, 16384, 0x0, 0 },
-    { "fireworks_tiles", -1, 0x170B33, GFX_4BPP, 8192, 0x0, 0 },
-    { "game_over_text_tiles", -1, 0x172093, GFX_4BPP, 4096, 0x0, 0 },
-    { "ornate_letters", -1, 0x1726C0, GFX_4BPP, 16384, 0x0, 0 },
-    { "title_tiles", -1, 0x173745, GFX_4BPP, 24576, 0x0, 0 },
-    { "light_ray_tiles", -1, 0x175FC4, GFX_4BPP, 4096, 0x0, 0 },
-    { "lightning_tree_tiles", -1, 0x176FC5, GFX_4BPP, 8192, 0x0, 0 },
-    { "logo_alphabet_tiles", -1, 0x17840E, GFX_4BPP, 8192, 0x0, 0 },
-    { "castle_backdrop", -1, 0x1797EA, GFX_4BPP, 4096, 0x0, 0 },
-    { "town_backdrop", -1, 0x17A2A6, GFX_4BPP, 4096, 0x0, 0 },
-    { "intro_mode7_tiles", -1, 0x17BD10, GFX_MODE7, 8192, 0x0, 0 },
+    { "battle_sprite_00", 0, 0x0, GFX_4BPP, 4096, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_01", 1, 0x0, GFX_4BPP, 5120, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_02", 2, 0x0, GFX_4BPP, 4096, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_03", 3, 0x0, GFX_4BPP, 6128, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_04", 4, 0x0, GFX_4BPP, 8192, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_05", 5, 0x0, GFX_4BPP, 4096, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_06", 6, 0x0, GFX_4BPP, 4800, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_07", 7, 0x0, GFX_4BPP, 4864, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_08", 8, 0x0, GFX_4BPP, 4096, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_09", 9, 0x0, GFX_4BPP, 4096, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_10", 10, 0x0, GFX_4BPP, 5120, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_11", 11, 0x0, GFX_4BPP, 5120, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_12", 12, 0x0, GFX_4BPP, 5120, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_13", 13, 0x0, GFX_4BPP, 5120, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_14", 14, 0x0, GFX_4BPP, 5120, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_15", 15, 0x0, GFX_4BPP, 5120, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_16", 16, 0x0, GFX_4BPP, 4096, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_17", 17, 0x0, GFX_4BPP, 4096, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_18", 18, 0x0, GFX_4BPP, 4096, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_19", 19, 0x0, GFX_4BPP, 4896, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_20", 20, 0x0, GFX_4BPP, 4096, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_21", 21, 0x0, GFX_4BPP, 8192, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_22", 22, 0x0, GFX_4BPP, 8192, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_23", 23, 0x0, GFX_4BPP, 9216, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_24", 24, 0x0, GFX_4BPP, 8192, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_25", 25, 0x0, GFX_4BPP, 11008, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_26", 26, 0x0, GFX_4BPP, 9216, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_27", 27, 0x0, GFX_4BPP, 9216, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_28", 28, 0x0, GFX_4BPP, 10240, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_29", 29, 0x0, GFX_4BPP, 4096, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_30", 30, 0x0, GFX_4BPP, 4096, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_31", 31, 0x0, GFX_4BPP, 4896, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_32", 32, 0x0, GFX_4BPP, 5120, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_33", 33, 0x0, GFX_4BPP, 5120, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_34", 34, 0x0, GFX_4BPP, 4096, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_35", 35, 0x0, GFX_4BPP, 8192, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_36", 36, 0x0, GFX_4BPP, 9216, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_37", 37, 0x0, GFX_4BPP, 5120, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_38", 38, 0x0, GFX_4BPP, 5120, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_39", 39, 0x0, GFX_4BPP, 5120, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_40", 40, 0x0, GFX_4BPP, 4096, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_41", 41, 0x0, GFX_4BPP, 4096, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_42", 42, 0x0, GFX_4BPP, 5120, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_43", 43, 0x0, GFX_4BPP, 4096, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_44", 44, 0x0, GFX_4BPP, 5120, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_45", 45, 0x0, GFX_4BPP, 5120, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_46", 46, 0x0, GFX_4BPP, 5120, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_47", 47, 0x0, GFX_4BPP, 5120, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_48", 48, 0x0, GFX_4BPP, 10240, GFX_PAL_CLASS, 0x0, 0 },
+    { "battle_sprite_49", 49, 0x0, GFX_4BPP, 6144, GFX_PAL_CLASS, 0x0, 0 },
+    { "tarot_card_00", 50, 0x0, GFX_4BPP, 2688, GFX_PAL_ROM, 0x5AA63, 15 },
+    { "tarot_card_01", 51, 0x0, GFX_4BPP, 2688, GFX_PAL_ROM, 0x5AA81, 15 },
+    { "tarot_card_02", 52, 0x0, GFX_4BPP, 2688, GFX_PAL_ROM, 0x5AA9F, 15 },
+    { "tarot_card_03", 53, 0x0, GFX_4BPP, 2688, GFX_PAL_ROM, 0x5AABD, 15 },
+    { "tarot_card_04", 54, 0x0, GFX_4BPP, 2688, GFX_PAL_ROM, 0x5AADB, 15 },
+    { "tarot_card_05", 55, 0x0, GFX_4BPP, 2688, GFX_PAL_ROM, 0x5AAF9, 15 },
+    { "tarot_card_06", 56, 0x0, GFX_4BPP, 2688, GFX_PAL_ROM, 0x5AB17, 15 },
+    { "tarot_card_07", 57, 0x0, GFX_4BPP, 2688, GFX_PAL_ROM, 0x5AB35, 15 },
+    { "tarot_card_08", 58, 0x0, GFX_4BPP, 2688, GFX_PAL_ROM, 0x5AB53, 15 },
+    { "tarot_card_09", 59, 0x0, GFX_4BPP, 2688, GFX_PAL_ROM, 0x5AB71, 15 },
+    { "tarot_card_10", 60, 0x0, GFX_4BPP, 2688, GFX_PAL_ROM, 0x5AB8F, 15 },
+    { "tarot_card_11", 61, 0x0, GFX_4BPP, 2688, GFX_PAL_ROM, 0x5ABAD, 15 },
+    { "tarot_card_12", 62, 0x0, GFX_4BPP, 2688, GFX_PAL_ROM, 0x5ABCB, 15 },
+    { "tarot_card_13", 63, 0x0, GFX_4BPP, 2688, GFX_PAL_ROM, 0x5ABE9, 15 },
+    { "tarot_card_14", 64, 0x0, GFX_4BPP, 2688, GFX_PAL_ROM, 0x5AC07, 15 },
+    { "tarot_card_15", 65, 0x0, GFX_4BPP, 2688, GFX_PAL_ROM, 0x5AC25, 15 },
+    { "tarot_card_16", 66, 0x0, GFX_4BPP, 2688, GFX_PAL_ROM, 0x5AC43, 15 },
+    { "tarot_card_17", 67, 0x0, GFX_4BPP, 2688, GFX_PAL_ROM, 0x5AC61, 15 },
+    { "tarot_card_18", 68, 0x0, GFX_4BPP, 2688, GFX_PAL_ROM, 0x5AC7F, 15 },
+    { "tarot_card_19", 69, 0x0, GFX_4BPP, 2688, GFX_PAL_ROM, 0x5AC9D, 15 },
+    { "tarot_card_20", 70, 0x0, GFX_4BPP, 2688, GFX_PAL_ROM, 0x5ACBB, 15 },
+    { "tarot_card_21", 71, 0x0, GFX_4BPP, 2688, GFX_PAL_ROM, 0x5ACD9, 15 },
+    { "battle_effect_00", 127, 0x0, GFX_4BPP, 5120, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_effect_01", 128, 0x0, GFX_4BPP, 5120, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_effect_02", 129, 0x0, GFX_4BPP, 4096, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_effect_03", 130, 0x0, GFX_4BPP, 5120, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_effect_04", 131, 0x0, GFX_4BPP, 5136, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_effect_05", 132, 0x0, GFX_4BPP, 6656, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_effect_06", 133, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_effect_07", 134, 0x0, GFX_4BPP, 3072, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_effect_08", 135, 0x0, GFX_4BPP, 1536, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_effect_09", 136, 0x0, GFX_4BPP, 1632, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_effect_10", 137, 0x0, GFX_4BPP, 3072, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_effect_11", 138, 0x0, GFX_4BPP, 6144, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_effect_12", 139, 0x0, GFX_4BPP, 2048, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_effect_13", 140, 0x0, GFX_4BPP, 1728, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_effect_14", 141, 0x0, GFX_4BPP, 3936, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_effect_15", 142, 0x0, GFX_4BPP, 4096, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_effect_16", 143, 0x0, GFX_4BPP, 2048, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_effect_17", 144, 0x0, GFX_4BPP, 2560, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_effect_18", 145, 0x0, GFX_4BPP, 2368, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_effect_19", 146, 0x0, GFX_4BPP, 2048, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_effect_20", 147, 0x0, GFX_4BPP, 2304, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_effect_21", 148, 0x0, GFX_4BPP, 2784, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_effect_22", 149, 0x0, GFX_4BPP, 2048, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_effect_23", 150, 0x0, GFX_4BPP, 1440, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_effect_24", 151, 0x0, GFX_4BPP, 1024, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_effect_25", 152, 0x0, GFX_4BPP, 2048, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_effect_26", 153, 0x0, GFX_4BPP, 2048, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_effect_27", 154, 0x0, GFX_4BPP, 1024, GFX_PAL_NONE, 0x0, 0 },
+    { "terrain_tiles_stage00", 155, 0x0, GFX_4BPP, 4096, GFX_PAL_ROM, 0xE65B, 15 },
+    { "terrain_tiles_stage01", 156, 0x0, GFX_4BPP, 4096, GFX_PAL_ROM, 0xE6BB, 15 },
+    { "terrain_tiles_stage02", 157, 0x0, GFX_4BPP, 4096, GFX_PAL_ROM, 0xE71B, 15 },
+    { "terrain_tiles_stage03", 158, 0x0, GFX_4BPP, 4096, GFX_PAL_ROM, 0xE77B, 15 },
+    { "terrain_tiles_stage04", 159, 0x0, GFX_4BPP, 4096, GFX_PAL_ROM, 0xE7DB, 15 },
+    { "terrain_tiles_stage05", 160, 0x0, GFX_4BPP, 4096, GFX_PAL_ROM, 0xE83B, 15 },
+    { "terrain_tiles_stage06", 161, 0x0, GFX_4BPP, 4096, GFX_PAL_ROM, 0xE89B, 15 },
+    { "terrain_tiles_stage07", 162, 0x0, GFX_4BPP, 4096, GFX_PAL_ROM, 0xE8FB, 15 },
+    { "terrain_tiles_stage08", 163, 0x0, GFX_4BPP, 4096, GFX_PAL_ROM, 0xE95B, 15 },
+    { "terrain_tiles_stage09", 164, 0x0, GFX_4BPP, 4096, GFX_PAL_ROM, 0xE9BB, 15 },
+    { "terrain_tiles_stage10", 165, 0x0, GFX_4BPP, 4096, GFX_PAL_ROM, 0xEA1B, 15 },
+    { "terrain_tiles_stage11", 166, 0x0, GFX_4BPP, 4096, GFX_PAL_ROM, 0xEA7B, 15 },
+    { "terrain_tiles_stage12", 167, 0x0, GFX_4BPP, 4096, GFX_PAL_ROM, 0xEADB, 15 },
+    { "terrain_tiles_stage13", 168, 0x0, GFX_4BPP, 4096, GFX_PAL_ROM, 0xEB3B, 15 },
+    { "terrain_tiles_stage14", 169, 0x0, GFX_4BPP, 4096, GFX_PAL_ROM, 0xEB9B, 15 },
+    { "terrain_tiles_stage15", 170, 0x0, GFX_4BPP, 4096, GFX_PAL_ROM, 0xEBFB, 15 },
+    { "terrain_tiles_stage16", 171, 0x0, GFX_4BPP, 4096, GFX_PAL_ROM, 0xEC5B, 15 },
+    { "terrain_tiles_stage17", 172, 0x0, GFX_4BPP, 4096, GFX_PAL_ROM, 0xECBB, 15 },
+    { "terrain_tiles_stage18", 173, 0x0, GFX_4BPP, 4096, GFX_PAL_ROM, 0xED1B, 15 },
+    { "terrain_tiles_stage19", 174, 0x0, GFX_4BPP, 4096, GFX_PAL_ROM, 0xED7B, 15 },
+    { "backdrop_00", 271, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "backdrop_01", 272, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "backdrop_02", 273, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "bust_sheet_00", 274, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "bust_sheet_01", 275, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "bust_sheet_02", 276, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "bust_sheet_03", 277, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "bust_sheet_04", 278, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "bust_sheet_05", 279, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "bust_sheet_06", 280, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "bust_sheet_07", 281, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "bust_sheet_08", 282, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "bust_sheet_09", 283, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "bust_sheet_10", 284, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "bust_sheet_11", 285, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "bust_sheet_12", 286, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "bust_sheet_13", 287, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "bust_sheet_14", 288, 0x0, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "small_sprites", -1, 0xEDD9, GFX_4BPP, 1024, GFX_PAL_NONE, 0x0, 0 },
+    { "tarot_frame_tiles", -1, 0x5A220, GFX_4BPP, 160, GFX_PAL_NONE, 0x0, 0 },
+    { "font_2bpp", -1, 0x90000, GFX_2BPP, 4096, GFX_PAL_ROM, 0x20C58, 3 },
+    { "hud_digits", -1, 0xBDF18, GFX_4BPP, 2048, GFX_PAL_NONE, 0x0, 0 },
+    { "battle_ui_tiles", -1, 0xBE1DA, GFX_4BPP, 21632, GFX_PAL_NONE, 0x0, 0 },
+    { "menu_panel_tiles", -1, 0xC0BFF, GFX_4BPP, 15360, GFX_PAL_ROM, 0x20C78, 15 },
+    { "overview_map_tiles", -1, 0xC3C54, GFX_4BPP, 32768, GFX_PAL_NONE, 0x0, 0 },
+    { "alphabet_misc_tiles", -1, 0xCA5C4, GFX_4BPP, 16384, GFX_PAL_NONE, 0x0, 0 },
+    { "character_sprites", -1, 0xCBD35, GFX_4BPP, 17936, GFX_PAL_NONE, 0x0, 0 },
+    { "command_icons", -1, 0xCE3F4, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "stained_glass_tiles", -1, 0xCFF3B, GFX_4BPP, 18432, GFX_PAL_NONE, 0x0, 0 },
+    { "terrain_common_tiles", -1, 0xD3C92, GFX_4BPP, 19968, GFX_PAL_NONE, 0x0, 0 },
+    { "foliage_tiles", -1, 0xD6EF7, GFX_4BPP, 7680, GFX_PAL_NONE, 0x0, 0 },
+    { "mode7_overworld_tiles", -1, 0x1022D5, GFX_MODE7, 49152, GFX_PAL_NONE, 0x0, 0 },
+    { "speech_burst_tiles", -1, 0x10846B, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "location_frame_tiles", -1, 0x109045, GFX_4BPP, 2048, GFX_PAL_NONE, 0x0, 0 },
+    { "map_completed_tiles", -1, 0x1096BB, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "digits_icons_tiles", -1, 0x10A72C, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "item_icons", -1, 0x14C227, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "sparkle_icons", -1, 0x14D4DF, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "alphabet_stat_labels", -1, 0x14E66A, GFX_4BPP, 4096, GFX_PAL_NONE, 0x0, 0 },
+    { "font_sheet_a", -1, 0x14EEE7, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "cloud_backdrop", -1, 0x14FD42, GFX_4BPP, 16384, GFX_PAL_NONE, 0x0, 0 },
+    { "font_sheet_b", -1, 0x1538AA, GFX_4BPP, 16384, GFX_PAL_NONE, 0x0, 0 },
+    { "fireworks_tiles", -1, 0x170B33, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "game_over_text_tiles", -1, 0x172093, GFX_4BPP, 4096, GFX_PAL_NONE, 0x0, 0 },
+    { "ornate_letters", -1, 0x1726C0, GFX_4BPP, 16384, GFX_PAL_NONE, 0x0, 0 },
+    { "title_tiles", -1, 0x173745, GFX_4BPP, 24576, GFX_PAL_NONE, 0x0, 0 },
+    { "light_ray_tiles", -1, 0x175FC4, GFX_4BPP, 4096, GFX_PAL_NONE, 0x0, 0 },
+    { "lightning_tree_tiles", -1, 0x176FC5, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "logo_alphabet_tiles", -1, 0x17840E, GFX_4BPP, 8192, GFX_PAL_NONE, 0x0, 0 },
+    { "castle_backdrop", -1, 0x1797EA, GFX_4BPP, 4096, GFX_PAL_NONE, 0x0, 0 },
+    { "town_backdrop", -1, 0x17A2A6, GFX_4BPP, 4096, GFX_PAL_NONE, 0x0, 0 },
+    { "intro_mode7_tiles", -1, 0x17BD10, GFX_MODE7, 8192, GFX_PAL_NONE, 0x0, 0 },
 };
 
 static const GfxBlock *g_table = builtin;
@@ -300,6 +301,45 @@ int gfx_image_to_tiles(const GfxBlock *g, const uint8_t *idx, uint8_t *tiles, ch
     return 0;
 }
 
+// Battle sprite sheet -> class: byte table 01:E357 + class id (class 1..125) holds the master index of the sheet
+// the class uses. The palette of a sheet is that of the lowest class that uses it.
+#define CLASS_SHEET_TABLE 0xE357u
+#define CLASS_PALETTE_TABLE 0xE523u   // class_palette schema: u16 per class, 01:F680 builds the OBJ palette
+#define RAMPS 0x25DADu                // pal_unit_ramps: 5 colours each
+#define SETS 0x25EEDu                 // pal_unit_sets: 3 colours each
+#define NCLASSES 125
+
+int gfx_sheet_class(const GfxBlock *g, const uint8_t *img, size_t size) {
+    if (g->pal_kind != GFX_PAL_CLASS || g->master < 0 || g->master > 0xFF || size < CLASS_SHEET_TABLE + NCLASSES + 1) return 0;
+    for (int c = 1; c <= NCLASSES; c++)
+        if (img[CLASS_SHEET_TABLE + c] == g->master) return c;
+    return 0;
+}
+
+// BGR555 -> 0x00RRGGBB
+static uint32_t rgb555(unsigned v) {
+    unsigned r = v & 31, gg = v >> 5 & 31, b = v >> 10 & 31;
+    return (r << 3 | r >> 2) << 16 | (gg << 3 | gg >> 2) << 8 | (b << 3 | b >> 2);
+}
+
+static unsigned rd16(const uint8_t *p) { return p[0] | p[1] << 8; }
+
+// OBJ palette of a class, as built by 01:F680: colour 1 = 0x0842, 2-6 ramp a, 7-11 ramp b, 12-14 set, 15 = 0x7FFF.
+static int class_palette(const uint8_t *img, size_t size, int cls, uint32_t *pal, char *err, size_t errlen) {
+    if (size < CLASS_PALETTE_TABLE + 2 * NCLASSES || size < SETS + 6 * 32) { seterr(err, errlen, "class palette tables lie outside the image"); return -1; }
+    unsigned d = rd16(img + CLASS_PALETTE_TABLE + 2 * (cls - 1));
+    unsigned s = d & 31, b = d >> 5 & 31, a = d >> 10 & 31;
+    pal[0] = 0xFF00FF;   // transparent colour
+    pal[1] = rgb555(0x0842);
+    for (int i = 0; i < 5; i++) {
+        pal[2 + i] = rgb555(rd16(img + RAMPS + 10 * a + 2 * i));
+        pal[7 + i] = rgb555(rd16(img + RAMPS + 10 * b + 2 * i));
+    }
+    for (int i = 0; i < 3; i++) pal[12 + i] = rgb555(rd16(img + SETS + 6 * s + 2 * i));
+    pal[15] = rgb555(0x7FFF);
+    return 0;
+}
+
 // Fixed viewing palettes (no game data): 16 distinct colours for 4bpp, 4 for 2bpp, an RGB 3-3-2 cube for 8 bit.
 static const uint32_t view4[4] = { 0x202020, 0x707070, 0xB0B0B0, 0xF8F8F8 };
 static const uint32_t view16[16] = {
@@ -317,24 +357,50 @@ int gfx_palette(const GfxBlock *g, const uint8_t *img, size_t size, uint32_t *pa
             unsigned r = (unsigned)(i >> 5) * 255 / 7, gg = (unsigned)((i >> 2) & 7) * 255 / 7, b = (unsigned)(i & 3) * 255 / 3;
             pal[i] = r << 16 | gg << 8 | b;
         }
-    if (g->pal_offset) {
+    if (g->pal_kind == GFX_PAL_CLASS) {
+        int cls = gfx_sheet_class(g, img, size);
+        if (cls && bpp == 4) return class_palette(img, size, cls, pal, err, errlen);
+    } else if (g->pal_kind == GFX_PAL_ROM) {
         if ((size_t)g->pal_offset + 2 * (size_t)g->pal_colors > size || g->pal_colors >= *n) {
             seterr(err, errlen, "%s: palette outside the image", g->name);
             return -1;
         }
         pal[0] = 0xFF00FF;   // transparent colour
         for (int i = 0; i < g->pal_colors; i++) {
-            unsigned v = img[g->pal_offset + 2 * i] | img[g->pal_offset + 2 * i + 1] << 8;
-            unsigned r = v & 31, gg = v >> 5 & 31, b = v >> 10 & 31;
-            pal[i + 1] = (r << 3 | r >> 2) << 16 | (gg << 3 | gg >> 2) << 8 | (b << 3 | b >> 2);
+            pal[i + 1] = rgb555(rd16(img + g->pal_offset + 2 * i));
         }
     }
     return 0;
 }
 
-const char *gfx_palette_note(const GfxBlock *g, char *buf, size_t n) {
-    if (g->pal_offset) snprintf(buf, n, "rom 0x%X, %d colours, index 0 transparent (magenta)", g->pal_offset, g->pal_colors);
-    else snprintf(buf, n, "viewing%d (not the game palette)", 1 << gfx_bpp(g->fmt));
+// Name of a class from the classes schema (text column), or "" when it is not plain printable text.
+static void class_name(const uint8_t *img, size_t size, int cls, char *out, size_t n) {
+    out[0] = 0;
+    const TableSchema *ts = schema_find("classes");
+    if (!ts || ts->ncols < 1 || strcmp(ts->cols[0].name, "name") || cls > ts->cols[0].count) return;
+    const TableColumn *c = &ts->cols[0];
+    uint32_t pp = c->offset + (uint32_t)(cls - 1) * 2;
+    if ((size_t)pp + 2 > size) return;
+    unsigned p = rd16(img + pp);
+    if (p < 0x8000) return;
+    uint32_t st = c->bank_base + (p - 0x8000), e = st;
+    while (e < c->block_end && e < size && img[e]) e++;
+    if (e >= c->block_end || e >= size || e == st || e - st >= n) return;
+    for (uint32_t k = st; k < e; k++)
+        if (img[k] < 0x20 || img[k] > 0x7E) return;
+    memcpy(out, img + st, e - st);
+    out[e - st] = 0;
+}
+
+const char *gfx_palette_note(const GfxBlock *g, const uint8_t *img, size_t size, char *buf, size_t n) {
+    int cls = gfx_sheet_class(g, img, size);
+    if (g->pal_kind == GFX_PAL_ROM) snprintf(buf, n, "rom 0x%X, %d colours, index 0 transparent (magenta)", g->pal_offset, g->pal_colors);
+    else if (cls) {
+        char nm[40];
+        class_name(img, size, cls, nm, sizeof nm);
+        if (nm[0]) snprintf(buf, n, "class %d (%s), index 0 transparent (magenta)", cls, nm);
+        else snprintf(buf, n, "class %d, index 0 transparent (magenta)", cls);
+    } else snprintf(buf, n, "viewing%d (not the game palette)", 1 << gfx_bpp(g->fmt));
     return buf;
 }
 
@@ -372,11 +438,11 @@ int gfx_write_pack(const char *pack_dir, const uint8_t *img, size_t size, char *
         int prc = png_write_indexed(path, px, w, h, pal, n, e, sizeof e);
         free(px);
         if (prc != 0) { seterr(err, errlen, "%s: %s", path, e); goto done; }
-        char note[120], src[40];
+        char note[160], src[40];
         if (g->master >= 0) snprintf(src, sizeof src, "master %d", g->master);
         else snprintf(src, sizeof src, "offset 0x%X", g->offset);
         fprintf(ini, "\n[%s]\nformat = %s\nsize = %u\nsource = %s\nsheet = %dx%d\npalette = %s\n", g->name,
-                gfx_format_name(g->fmt), g->size, src, w, h, gfx_palette_note(g, note, sizeof note));
+                gfx_format_name(g->fmt), g->size, src, w, h, gfx_palette_note(g, img, size, note, sizeof note));
     }
     rc = 0;
 done:

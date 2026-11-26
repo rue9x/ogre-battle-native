@@ -12,14 +12,15 @@
 
 #define IMG 0x180000u
 
-enum { A4, B2, C4, M7, E8, BAD, NBLK };
+enum { A4, B2, C4, M7, E8, CLS, BAD, NBLK };
 static const GfxBlock tbl[NBLK] = {
-    { "a4", 0, 0, GFX_4BPP, 640, 0, 0 },                 // master 0, 20 tiles (sheet 128x16)
-    { "b2", -1, 0x90000, GFX_2BPP, 53, 0, 0 },           // offset block, partial last tile
-    { "c4", 1, 0, GFX_4BPP, 128, 0x2000, 3 },            // master 1, 4 tiles, ROM palette
-    { "m7", 3, 0, GFX_MODE7, 138, 0, 0 },                // 3 tiles, partial
-    { "e8", 4, 0, GFX_8BPP, 17 * 64, 0, 0 },             // 17 tiles
-    { "bad", 1, 0, GFX_4BPP, 128, 0x17FFFF, 3 },         // palette outside the image
+    { "a4", 0, 0, GFX_4BPP, 640, GFX_PAL_NONE, 0, 0 },                 // master 0, 20 tiles (sheet 128x16)
+    { "b2", -1, 0x90000, GFX_2BPP, 53, GFX_PAL_NONE, 0, 0 },           // offset block, partial last tile
+    { "c4", 1, 0, GFX_4BPP, 128, GFX_PAL_ROM, 0x2000, 3 },            // master 1, 4 tiles, ROM palette
+    { "m7", 3, 0, GFX_MODE7, 138, GFX_PAL_NONE, 0, 0 },                // 3 tiles, partial
+    { "e8", 4, 0, GFX_8BPP, 17 * 64, GFX_PAL_NONE, 0, 0 },             // 17 tiles
+    { "cls", 1, 0, GFX_4BPP, 128, GFX_PAL_CLASS, 0, 0 },  // master 1: palette of the lowest class using it
+    { "bad", 1, 0, GFX_4BPP, 128, GFX_PAL_ROM, 0x17FFFF, 3 },         // palette outside the image
 };
 
 static unsigned g_rs = 12345;
@@ -55,6 +56,14 @@ static uint8_t *new_img(int raw) {
     img[0x2000] = 0x1F; img[0x2001] = 0x00;       // red
     img[0x2002] = 0xE0; img[0x2003] = 0x03;       // green
     img[0x2004] = 0x00; img[0x2005] = 0x7C;       // blue
+    // class palettes: classes 5 and 3 use sheet 1 (3 is lower); class 3 = set 1, ramp b 2, ramp a 3
+    img[0xE357 + 3] = 1; img[0xE357 + 5] = 1; img[0xE357 + 4] = 9;
+    img[0xE523 + 2 * 2] = (uint8_t)(1 | 2 << 5); img[0xE523 + 2 * 2 + 1] = (uint8_t)((1 | 2 << 5 | 3 << 10) >> 8);
+    for (int i = 0; i < 5; i++) {
+        img[0x25DAD + 10 * 3 + 2 * i] = (uint8_t)(i + 1);          // ramp a: red 1..5
+        img[0x25DAD + 10 * 2 + 2 * i] = 0xE0; img[0x25DAD + 10 * 2 + 2 * i + 1] = 0x03;   // ramp b: green
+    }
+    for (int i = 0; i < 3; i++) { img[0x25EED + 6 * 1 + 2 * i] = 0x00; img[0x25EED + 6 * 1 + 2 * i + 1] = 0x7C; }   // set: blue
     return img;
 }
 static uint8_t *load(const uint8_t *img, size_t size, LzRef r, size_t *n) {
@@ -107,9 +116,9 @@ int main(int argc, char **argv) {
     // 1. round trips (incl. partial last tile, < 16 tiles)
     for (int i = 0; i < NBLK; i++) roundtrip(&tbl[i]);
     {   // multi-row sheet, whole tiles
-        GfxBlock g2 = { "x", -1, 0, GFX_2BPP, 16 * 40, 0, 0 };
+        GfxBlock g2 = { "x", -1, 0, GFX_2BPP, 16 * 40, GFX_PAL_NONE, 0, 0 };
         roundtrip(&g2);
-        GfxBlock g7 = { "y", -1, 0, GFX_MODE7, 64 * 33, 0, 0 };
+        GfxBlock g7 = { "y", -1, 0, GFX_MODE7, 64 * 33, GFX_PAL_NONE, 0, 0 };
         roundtrip(&g7);
     }
     {   // known 2bpp tile: pixel0 = plane0 bit7 | plane1 bit7 ... ; row 1 all 3
@@ -152,6 +161,17 @@ int main(int argc, char **argv) {
         CHECK(gfx_palette(&tbl[A4], img, IMG, pal, &n, err, sizeof err) == 0 && n == 16 && pal[0] != 0xFF00FF);
         CHECK(gfx_palette(&tbl[B2], img, IMG, pal, &n, err, sizeof err) == 0 && n == 4);
         CHECK(gfx_palette(&tbl[E8], img, IMG, pal, &n, err, sizeof err) == 0 && n == 256);
+        CHECK(gfx_sheet_class(&tbl[CLS], img, IMG) == 3 && gfx_sheet_class(&tbl[C4], img, IMG) == 0);
+        CHECK(gfx_palette(&tbl[CLS], img, IMG, pal, &n, err, sizeof err) == 0 && n == 16);
+        CHECK(pal[0] == 0xFF00FF && pal[1] == 0x101010);
+        CHECK(pal[2] == 0x080000 && pal[6] == 0x290000 && pal[7] == 0x00FF00 && pal[11] == 0x00FF00);
+        CHECK(pal[12] == 0x0000FF && pal[14] == 0x0000FF && pal[15] == 0xFFFFFF);
+        // a sheet no class uses keeps the viewing palette; a modded image changes the result
+        img[0xE357 + 3] = 7; img[0xE357 + 5] = 7;
+        CHECK(gfx_sheet_class(&tbl[CLS], img, IMG) == 0);
+        CHECK(gfx_palette(&tbl[CLS], img, IMG, pal, &n, err, sizeof err) == 0 && pal[0] != 0xFF00FF && n == 16);
+        img[0xE357 + 5] = 1;
+        CHECK(gfx_sheet_class(&tbl[CLS], img, IMG) == 5);
         CHECK(gfx_palette(&tbl[BAD], img, IMG, pal, &n, err, sizeof err) == -1 && strstr(err, "bad") && strstr(err, "outside"));
         free(img);
     }
@@ -193,7 +213,7 @@ int main(int argc, char **argv) {
             free(png); free(got); free(want); free(d);
         }
         // a block of the wrong size is rejected
-        GfxBlock wrong[1] = { { "w", 0, 0, GFX_4BPP, 100, 0, 0 } };
+        GfxBlock wrong[1] = { { "w", 0, 0, GFX_4BPP, 100, GFX_PAL_NONE, 0, 0 } };
         gfx_set_table(wrong, 1);
         CHECK(gfx_write_pack(root, img, IMG, err, sizeof err) == -1 && strstr(err, "w:") && strstr(err, "expected 100"));
         gfx_set_table(tbl, NBLK);

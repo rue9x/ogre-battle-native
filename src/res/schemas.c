@@ -222,15 +222,40 @@ static const TableColumn pal_tarot_cols[] = {
 };
 static const TableSchema pal_tarot_schema = { "pal_tarot", 22, pal_tarot_cols, 15 };
 
-// Unit sprite colour ramps (04:DDAD): 5 colours each. In a unit's OBJ palette, colours 2-6 and 7-11 are ramps.
-static const TableColumn pal_unit_ramps_cols[] = {
-    { .name = "c1", .kind = COL_COLOR, .offset = 0x25DAD, .count = 33, .stride = 10 },
-    { .name = "c2", .kind = COL_COLOR, .offset = 0x25DAF, .count = 33, .stride = 10 },
-    { .name = "c3", .kind = COL_COLOR, .offset = 0x25DB1, .count = 33, .stride = 10 },
-    { .name = "c4", .kind = COL_COLOR, .offset = 0x25DB3, .count = 33, .stride = 10 },
-    { .name = "c5", .kind = COL_COLOR, .offset = 0x25DB5, .count = 33, .stride = 10 },
+// Battle unit sprite palettes. Each class has a 16-bit descriptor at 01:E523 + 2 * (class - 1) (code 01:F680):
+// bits 0-4 = index s of a 3-colour set, bits 5-9 = ramp index b, bits 10-14 = ramp index a. Bit 15 is unused (it
+// is kept as it is when a column is edited). The unit's OBJ palette is: colour 0 transparent, colour 1 = 0x0842,
+// colours 2-6 = ramp a, 7-11 = ramp b, 12-14 = set s, colour 15 = 0x7FFF. Reproducing the six OBJ palettes of a
+// real battle with this formula matched exactly. Which sprite sheet a class uses: byte table 01:E357 + class
+// (value = master index of the battle_sprite sheet; values above 49 are not sheets). ramp_a, ramp_b and set are
+// 0-based indices: ramp n is row n + 1 of pal_unit_ramps, set n is row n + 1 of pal_unit_sets.
+static const TableColumn class_palette_cols[] = {
+    { .name = "ramp_a", .kind = COL_BITS, .offset = 0xE523, .count = 125, .stride = 2, .shift = 10, .width = 5 },
+    { .name = "ramp_b", .kind = COL_BITS, .offset = 0xE523, .count = 125, .stride = 2, .shift = 5, .width = 5 },
+    { .name = "set", .kind = COL_BITS, .offset = 0xE523, .count = 125, .stride = 2, .shift = 0, .width = 5 },
+    // Bit 15: set for classes 80 and 81; not read by the palette builder (meaning unknown). Kept so the word round-trips.
+    { .name = "bit15", .kind = COL_BITS, .offset = 0xE523, .count = 125, .stride = 2, .shift = 15, .width = 1 },
 };
-static const TableSchema pal_unit_ramps_schema = { "pal_unit_ramps", 33, pal_unit_ramps_cols, 5 };
+static const TableSchema class_palette_schema = { "class_palette", 125, class_palette_cols, 4 };
+
+// Unit sprite colour ramps (04:DDAD, 32 of them): 5 colours each, dark to light; ramp_a / ramp_b of class_palette.
+static const TableColumn pal_unit_ramps_cols[] = {
+    { .name = "c1", .kind = COL_COLOR, .offset = 0x25DAD, .count = 32, .stride = 10 },
+    { .name = "c2", .kind = COL_COLOR, .offset = 0x25DAF, .count = 32, .stride = 10 },
+    { .name = "c3", .kind = COL_COLOR, .offset = 0x25DB1, .count = 32, .stride = 10 },
+    { .name = "c4", .kind = COL_COLOR, .offset = 0x25DB3, .count = 32, .stride = 10 },
+    { .name = "c5", .kind = COL_COLOR, .offset = 0x25DB5, .count = 32, .stride = 10 },
+};
+static const TableSchema pal_unit_ramps_schema = { "pal_unit_ramps", 32, pal_unit_ramps_cols, 5 };
+
+// Unit sprite colour sets (file 0x25EED, 32 of them): 3 colours each (colours 12-14 of the OBJ palette), the
+// "set" of class_palette. Row = set index + 1.
+static const TableColumn pal_unit_sets_cols[] = {
+    { .name = "c1", .kind = COL_COLOR, .offset = 0x25EED, .count = 32, .stride = 6 },
+    { .name = "c2", .kind = COL_COLOR, .offset = 0x25EEF, .count = 32, .stride = 6 },
+    { .name = "c3", .kind = COL_COLOR, .offset = 0x25EF1, .count = 32, .stride = 6 },
+};
+static const TableSchema pal_unit_sets_schema = { "pal_unit_sets", 32, pal_unit_sets_cols, 3 };
 
 // Sound driver instrument table: uploaded to ARAM $1A00 by the boot chain (block 0x010E@1A00, data at file
 // 0x615AB), 45 records of 6 bytes. Verified against live DSP voice registers: a voice playing instrument i has
@@ -249,6 +274,7 @@ static const TableSchema *const all[] = {
     &classes_schema, &items_schema, &shops_schema, &encounters_schema, &names_schema, &cities_schema,
     &class_change_schema, &recruit_schema, &messages_schema,
     &pal_battle_ui_schema, &pal_terrain_schema, &pal_tarot_schema, &pal_unit_ramps_schema,
+    &class_palette_schema, &pal_unit_sets_schema,
     &instruments_schema,
 };
 

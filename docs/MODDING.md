@@ -208,7 +208,18 @@ how each was found: [GRAPHICS.md](GRAPHICS.md), section 3.6.
 | `pal_terrain` | 60 | c0..c15 | battle terrain: row = stage * 3 + variant + 1; the matching sheet is `terrain_tiles_stageNN` |
 | `pal_battle_ui` | 8 | c0..c15 | battle screen backgrounds, panels and text (CGRAM palettes 0..7) |
 | `pal_tarot` | 22 | c1..c15 | tarot card art, row = card + 1 |
-| `pal_unit_ramps` | 33 | c1..c5 | dark-to-light ramps that the game combines into unit sprite palettes |
+| `pal_unit_ramps` | 32 | c1..c5 | dark-to-light ramps that the game combines into unit sprite palettes |
+| `pal_unit_sets` | 32 | c1..c3 | 3-colour sets for colours 12-14 of a unit palette |
+
+A unit's battle palette comes from its class: `class_palette` (125 rows, one per class) picks
+`ramp_a` (colours 2-6), `ramp_b` (colours 7-11) and `set` (colours 12-14), each a 0-based index
+(ramp 0 = row 1 of `pal_unit_ramps`). Colour 1 is always dark grey, colour 15 white. `bit15` is
+kept as stored (meaning unknown). Example, pink fighters:
+
+```
+id	ramp_a	ramp_b
+1	5	9
+```
 
 Example: turn the first battle's terrain red.
 
@@ -259,10 +270,10 @@ format, size, where it comes from and which palette the PNG shows. See
 [GRAPHICS.md](GRAPHICS.md) for the formats and the open questions.
 
 Each PNG is 8-bit indexed. A pixel's palette index is the colour index the game uses (0 is
-transparent). The 8x8 tiles appear in the game's own order, 16 tiles per row. Most blocks do not
-store their palette with the tiles, so their PNG uses a fixed viewing palette, not the in-game
-colours (`palette = viewing16` in `graphics.ini`). The tarot cards use their real palette from the
-game; colour 0 shows as magenta.
+transparent). The 8x8 tiles appear in the game's own order, 16 tiles per row. Battle sprite sheets use the palette of a class that uses them (`palette = class 1 (FIGHTER)`);
+tarot cards, terrain tilesets and some battle screen sheets use their ROM palette; colour 0 shows
+as magenta. Other sheets have no known palette, so their PNG uses a fixed viewing palette
+(`palette = viewing16` in `graphics.ini`).
 
 To replace a sheet, edit a copy of the PNG and add a section:
 

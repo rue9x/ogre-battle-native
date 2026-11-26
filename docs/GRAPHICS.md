@@ -164,7 +164,7 @@ Per sheet (the exported PNG uses the palette marked "export"):
 | Tarot cards (master 50-71) | `0B:AA63 + 30*card`, colours 1-15, to CGRAM `$51`. 22 palettes. Export. | verified |
 | Terrain tilesets (master 155-174) | `01:E659 + 0x60*stage + 0x20*variant`, 16 colours each (colour 0 = `0x3800`), 60 palettes. `04:8655` computes it from `$7E:F925` (stage, the same variable that picks the tileset) and `$7E:F927` (variant 0-2) and copies 32 bytes to CGRAM palette 4. Export: variant 0. | verified (code, battle dump) |
 | Battle screen BG | `04:8C56`, 256 bytes = 8 palettes of 16, copied to CGRAM 0 by `04:85B7`. `menu_panel_tiles` is drawn with palette 1 (export) and 2; `font_2bpp` with 2bpp palettes 0 (export), 1 and 3; `cloud_backdrop`, `terrain_common_tiles`, `character_sprites` with several. | verified (code, battle dump) |
-| Battle unit sprites (master 0-49) | OBJ palettes 8-13, built in WRAM: colour 1 = `0x0842`, colours 2-6 and 7-11 = two 5-colour ramps from `04:DDAD` (33 ramps of 10 bytes, the last at `04:DEEF`), colours 12-14 a 3-colour set not found as a run, colour 15 = `0x7FFF`. The ramp order was confirmed in the battle dump (ramps 21+23, 21+28, 1+21, 23+0). Unit -> descriptor (`01:E723`) mapping and the source of colours 12-14 are not known, so the export keeps the viewing palette. | partly verified |
+| Battle unit sprites (master 0-49) | Per class, built by `01:F680`: descriptor = `01:E523 + 2*(class-1)` (u16): bits 10-14 = ramp for colours 2-6, bits 5-9 = ramp for colours 7-11 (ramps: `04:DDAD + 10*n`, 32 ramps), bits 0-4 = 3-colour set for colours 12-14 (`04:DEED + 6*n`, 32 sets); colour 1 = `0x0842`, colour 15 = `0x7FFF`; staged at `7F:769C`. `$CC` = class id. Reproduces all six OBJ palettes of the first battle exactly (Lord 78, Fighter 1 x3, Ice Giant/Cleric, Wizard 108). Sheet per class: `01:E357[class]` = master index (`$25` = Lord: 37 or 38 by `$7E:F620`, `03:8957`). Export: palette of the lowest class using the sheet. | verified (code, battle dump) |
 | Bust portraits (master 274-288) | OBJ palette 11 on the map screen; that row is not stored in the ROM as one run (built in WRAM). Export keeps the viewing palette. | not found |
 | Battle effects | BG2 palette 3 during a spell; changes per frame (not a fixed ROM run). | not found |
 
@@ -248,7 +248,7 @@ SNES order (16 tiles per row), so PNG -> tiles -> `lz_compress` (`src/res/lz.c`)
 
 1. Tarot card art arrangement (tilemap id -> tile) and the exact `0xD80` copy layout.
 2. Palettes for busts, backdrops, title and battle effects (built by scene code in WRAM).
-3. Unit -> palette descriptor mapping, number of descriptors at `01:E723`, final slot order of the three ramps.
+3. Which unit palette slot (OBJ palette 8-13) a unit gets, and palettes of non-battle unit sprites (map, menus).
 4. Loader of the 96 u8 maps (master 175-270). Verified: they are Mode 7 tilemaps, 64x64 tiles (one byte per tile).
    On the first stage's map screen (`$F925` = 0) VRAM's Mode 7 map (low bytes, 128x128) holds master 175 in its top-left
    64x64 quadrant (4092 of 4096 cells; the other 4 are a 2x2 town graphic patched at runtime), the rest is 0. Some maps

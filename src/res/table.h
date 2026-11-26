@@ -13,6 +13,9 @@ typedef enum {
     COL_COLOR,  // SNES colour: 16-bit little-endian BGR555 (bits 0-4 red, 5-9 green, 10-14 blue, bit 15 must be 0).
                 // TSV cell = #RRGGBB (uppercase), each 5-bit channel c shown as (c << 3) | (c >> 2); parsing
                 // takes channel >> 3, so every exported cell round-trips. Numeric: same layout as COL_U16.
+    COL_BITS,   // bit field in a 16-bit little-endian word: bits shift..shift+width-1 (columns .shift, .width).
+                // TSV cell = decimal 0..2^width-1. Several COL_BITS columns may share one word (same offset
+                // and stride); encoding changes only its own bits and keeps the rest. Layout as COL_U16.
     COL_TEXT,   // name stored as 16-bit pointer table + NUL-terminated string block
     COL_LIST,   // list of ids (bytes 1..255): same storage as COL_TEXT; TSV cell = decimals, space-separated
     COL_MSG,    // text-engine message: like COL_TEXT but ends at the END control code (arguments may hold
@@ -28,6 +31,7 @@ typedef struct TableColumn {
     int count;             // number of entries
     uint32_t stride;       // numeric only: bytes from one entry to the next (0 = packed). Several
                            // columns with the same stride describe an array of records.
+    int shift, width;      // COL_BITS only: lowest bit and number of bits (shift + width <= 16)
     const uint32_t *offsets; // numeric only, optional: start of the record for each id (count
                              // entries); the entry is at offsets[id - 1] + offset. For record
                              // lists that are not evenly spaced.

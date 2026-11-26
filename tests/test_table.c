@@ -229,6 +229,35 @@ int main(void) {
     CHECK(table_encode(&cs, "id\tc0\n3\t#0000ff\n", "p.tsv", img2, N, 1, err, sizeof err) == 0);
     CHECK(img2[0x2204] == 0x00 && img2[0x2205] == 0x7C && !memcmp(img2 + 0x2200, cv, 4) && !memcmp(img2 + 0x2206, cv + 6, 4));
 
+    // bit fields: three columns share one u16 word (5+5+5 bits, bit 15 unused), stride 2
+    {
+        static const TableColumn bcols[] = {
+            { .name = "a", .kind = COL_BITS, .offset = 0x2400, .count = 3, .stride = 2, .shift = 10, .width = 5 },
+            { .name = "b", .kind = COL_BITS, .offset = 0x2400, .count = 3, .stride = 2, .shift = 5, .width = 5 },
+            { .name = "s", .kind = COL_BITS, .offset = 0x2400, .count = 3, .stride = 2, .shift = 0, .width = 5 },
+        };
+        static const TableSchema bs = { .name = "bits", .rows = 3, .cols = bcols, .ncols = 3 };
+        // words: 0x8000 | 21<<10 | 28<<5 | 2, 0x0000, 0x7FFF
+        const uint8_t bw[] = { 0x82, 0xD7, 0x00, 0x00, 0xFF, 0x7F };
+        memcpy(img + 0x2400, bw, sizeof bw);
+        CHECK(table_ranges(&bs, r, 8) == 1 && r[0].offset == 0x2400 && r[0].len == 6);
+        CHECK(table_decode(&bs, img, N, &tsv, &len, err, sizeof err) == 0);
+        CHECK(tsv && !strcmp(tsv, "id\ta\tb\ts\n1\t21\t28\t2\n2\t0\t0\t0\n3\t31\t31\t31\n"));
+        memset(img2, 0, N);
+        CHECK(table_encode(&bs, tsv, "b.tsv", img2, N, 0, err, sizeof err) == 0);
+        CHECK(img2[0x2401] == 0x57);
+        free(tsv);
+        // overlay: only own bits change, the others and bit 15 stay
+        memcpy(img2, img, N);
+        CHECK(table_encode(&bs, "id\tb\n1\t9\n3\t0\n", "b.tsv", img2, N, 1, err, sizeof err) == 0);
+        CHECK(img2[0x2400] == (uint8_t)(((9 << 5) | 2) & 0xFF) && img2[0x2401] == (uint8_t)(0x80 | (21 << 2) | (9 >> 3)));
+        CHECK(img2[0x2404] == 0x1F && img2[0x2405] == 0x7C);
+        CHECK(table_encode(&bs, "id\ta\ts\n2\t5\t7\n", "b.tsv", img2, N, 1, err, sizeof err) == 0);
+        CHECK(img2[0x2402] == 7 && img2[0x2403] == (5 << 2));
+        CHECK(table_encode(&bs, "id\ta\n1\t32\n", "b.tsv", img2, N, 1, err, sizeof err) == -1 && strstr(err, "out of range 0..31"));
+        CHECK(table_encode(&bs, "id\ta\n1\t-1\n", "b.tsv", img2, N, 1, err, sizeof err) == -1 && strstr(err, "out of range"));
+    }
+
     free(img);
     free(img2);
     return g_failures != 0;
