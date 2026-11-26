@@ -36,6 +36,9 @@ schema = classes        ; which table it changes (see "Tables")
 file = intro.tsv
 block = 117             ; 117..152
 
+[events]                ; the stage event scripts (see "Events"), a complete listing
+file = events.txt
+
 [song]                  ; one section per song (see "Songs")
 file = title.txt
 song = 0                ; 0..19
@@ -283,6 +286,29 @@ dialogue. A block found from code (`source = offset 0x...`) must stay in place. 
 does not fit in the original space, the game stops with an error that names the file. Simple
 edits usually pack smaller than the original; noisy ones may not.
 
+## Events
+
+Stage events (stage openings, town visits and other scenes) are small scripts that the game runs.
+The installer exports all of them as one listing, `data/base/events/events.txt`; see
+[EVENTS.md](EVENTS.md) for the opcodes. A mod copies the whole file, edits it and adds:
+
+```ini
+[events]
+file = events.txt
+```
+
+- `region A` / `region B`: the scripts, in storage order. `S88E4:` is a label. Items: `say N`
+  (show string N of the stage's dialogue file, `dialogue/NNN.tsv`), `set_flag N`, `if_flag N L`,
+  `if_not_flag N L`, `if_stage_flag L`, `jump L`, `add_goth N`, `end`, and `op_XX` with hex
+  arguments for opcodes that are not decoded yet.
+- `tables`: which script runs when. `stage_start 0 S88E4` is the opening of stage 0; `town 3 2 L`
+  is the script of town 2 of stage 3. Every entry must stay; point it at any label.
+- Scripts may grow as long as each region still fits its original size; the error says how many
+  bytes are too many. Branches reach at most 127 bytes forward or 128 back.
+
+Example: the first stage opens with a different line by changing the first `say 1` under `S88E4:`
+to `say 5`.
+
 ## Songs
 
 The installer exports the 20 songs as `data/base/audio/songs/song_NN.txt`, a text listing of the
@@ -345,6 +371,6 @@ loop = 512      ; optional: loop start in samples, a multiple of 16
 ## Limits
 
 Tables have the sizes of the original game, so mods cannot add new classes or items yet.
-Maps and scenarios are not editable yet. Songs, instruments and instrument samples are. Only the palettes listed under "Palettes" can be edited. Stage dialogue can be edited, but not
+Maps are not editable yet; most event opcodes are not named yet. Songs, instruments and instrument samples are. Only the palettes listed under "Palettes" can be edited. Stage dialogue can be edited, but not
 added to beyond the size limit above. Graphics can be replaced but keep their size. Both are tracked in
 [ROADMAP.md](ROADMAP.md) (Milestone 4).

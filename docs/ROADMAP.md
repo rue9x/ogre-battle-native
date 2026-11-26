@@ -49,7 +49,7 @@ Done screens are listed in the README "Mouse" table.
 | Graphics recompression for mod replacements | `[graphics]` mod section (PNG to tiles, LZ recompression, in place or relocated) done; palette tables as `[table]` mods (`pal_terrain`, `pal_battle_ui`, `pal_tarot`, `pal_unit_ramps`) done; unit, bust and effect palettes todo |
 | Music / samples | upload protocol and layout documented (`docs/AUDIO.md`); instrument samples exported as WAV, `[sample]` mod section (BRR encoding, in place) done; 20 songs exported as text (N-SPC listing), `[song]` mod section (assemble, recompress, relocate) done; `instruments` table (verified against the DSP) done; sound-effect instrument table and full BGM scene mapping todo |
 | Table relocation so mods can add classes and items | todo |
-| Event scripts and campaigns | todo |
+| Event scripts and campaigns | event script interpreter and tables decoded (`docs/EVENTS.md`), all 1713 scripts exported as a listing, `[events]` mod section done; most opcode meanings, campaign structure todo |
 
 ## Milestone 5: platforms and release
 

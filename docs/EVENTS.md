@@ -22,6 +22,27 @@ callees): see `SPEC` in `tools/evtscan.py`. Walking every script from the entry 
 1663 + 50 scripts with no jump into the middle of an instruction, so the lengths are taken as verified. What each
 condition tests is not decoded (examples: `$10` compares `$157C` with its byte argument).
 
+## Opcode meanings
+
+Event flags are bytes at `7E:8D08 + n` (n = 0..0x2FF); a set flag is 1.
+
+| Opcode | Listing name | Meaning | Status |
+|---|---|---|---|
+| `00` | `end` | end of script | verified |
+| `01 r` | `jump L` | relative jump | verified |
+| `02 b` / `58 b` / `59 b` | `set_flag N` | flag `b`, `$100 + b`, `$200 + b` = 1 (`05:C232`, `C22E`, `C22A`) | verified (code) |
+| `0A w w` | `add_goth N` | adds a 32-bit amount (low word, high word) to the player's Goth at `$1578` (30000 in `ogre.state`) | verified (code, WRAM) |
+| `1E w r` | `if_flag N L` | branch when flag N is set (`05:C3E2`) | verified (code) |
+| `1F w r` | `if_not_flag N L` | branch when flag N is clear (`05:C3F4`) | verified (code) |
+| `20 r` | `if_stage_flag L` | branch when `$1723 + stage` is non-zero (`05:C406`) | verified (code) |
+| `5A` | `end_flag` | end of script, sets bit 0 of `$2C` | verified (code) |
+| `5B-5F` | `nop XX` | no effect | verified (code) |
+| `60-FF` | `say N` | show string N = op - `$5F` of the stage's dialogue block | verified (game) |
+| others | `op_XX` | not decoded | |
+
+The stage-0 opening (`$88E4`): `if_not_flag 214`, `if_flag 215`, `set_flag 215`, `op_42 2F`, `say 1`, `say 2`, `op_27`,
+`op_0D 40`, `say 3`, `op_27`, `op_42 2F`, `say 4`, `end`.
+
 ## Entry tables (bank `$07`, 30 stages, index `$15FC`)
 
 | Table | Contents | Used by |

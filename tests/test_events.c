@@ -1,0 +1,219 @@
+// Event script listing: synthetic bank 07 image (no game data).
+#include <stdlib.h>
+#include <string.h>
+#include "check.h"
+#include "mod/mod.h"
+#include "res/events.h"
+#include "res/fsutil.h"
+
+#define IMG 0x40000u
+#define OFF 0x30000u
+
+static void w16(uint8_t *img, unsigned addr, unsigned v) {
+    img[OFF + addr] = (uint8_t)v;
+    img[OFF + addr + 1] = (uint8_t)(v >> 8);
+}
+
+// Tables at the documented addresses: stages 0 and 1 have their own one-entry lists, stages 2..29 share one.
+static uint8_t *make_image(void) {
+    uint8_t *img = calloc(1, IMG);
+    for (int i = 0; i < 30; i++) {
+        w16(img, 0x8782 + 2 * i, 0x88E4);
+        w16(img, 0x87BE + 2 * i, 0x88E4);
+        w16(img, 0x84AE + 2 * i, i == 0 ? 0x877C : i == 1 ? 0x877E : 0x8780);
+        w16(img, 0x87FA + 2 * i, i == 0 ? 0x88DE : i == 1 ? 0x88E0 : 0x88E2);
+    }
+    for (int i = 0; i < 22; i++) w16(img, 0xB950 + 2 * i, 0xB97C);
+    return img;
+}
+
+static const char *const SCRIPTS =
+    "; test\nregion A\nLstart:\n    if_not_flag 214 Lb\n    set_flag 215\n    set_flag 115\n    set_flag 2FF\n"
+    "    op_42 2F\n    say 1\n    nop 5B\n    add_goth 1000\n    op_10 05 Lb\n    op_12 1234 5678 Lb\n    op_14 Lb\n"
+    "    op_45 01 02\n    op_4D ABCD\n    op_08\n    jump Lc\nLb:\n    say 160\n    end\nLc:\n    end_flag\n    db 00 FF\n"
+    "region B\nLsp:\n    say 1 ; hi\n    end\n";
+
+// Full listing: SCRIPTS plus the tables section.
+static char *listing(void) {
+    size_t cap = 16384;
+    char *s = malloc(cap);
+    strcpy(s, SCRIPTS);
+    strcat(s, "tables\n");
+    char line[80];
+    for (int i = 0; i < 30; i++) { snprintf(line, sizeof line, "stage_start %d Lstart\nstage_script2 %d Lb\n", i, i); strcat(s, line); }
+    for (int i = 0; i < 30; i++) {
+        snprintf(line, sizeof line, "town %d 0 Lstart\nlist2 %d 0 Lc\n", i, i);
+        strcat(s, line);
+    }
+    for (int i = 0; i < 22; i++) { snprintf(line, sizeof line, "special %d Lsp\n", i); strcat(s, line); }
+    return s;
+}
+
+static char *repl(const char *s, const char *from, const char *to) {
+    const char *p = strstr(s, from);
+    char *r = malloc(strlen(s) + strlen(to) + 1);
+    if (!p) { strcpy(r, s); return r; }
+    memcpy(r, s, (size_t)(p - s));
+    strcpy(r + (p - s), to);
+    strcat(r, p + strlen(from));
+    return r;
+}
+
+// Apply text to a copy of the base image; returns the result code and the image.
+static int apply(const uint8_t *base, const char *text, uint8_t **out, char *err) {
+    uint8_t *img = malloc(IMG);
+    memcpy(img, base, IMG);
+    size_t sz = IMG;
+    int rc = events_from_text(text, &img, &sz, "t.txt", err, 300);
+    if (rc != 0) CHECK(!memcmp(img, base, IMG));   // unchanged on error
+    *out = img;
+    return rc;
+}
+
+static int fails(const uint8_t *base, const char *text, const char *needle) {
+    uint8_t *o;
+    char err[300] = "";
+    int rc = apply(base, text, &o, err);
+    free(o);
+    if (rc == 0 || !strstr(err, needle)) fprintf(stderr, "wanted '%s', got rc=%d '%s'\n", needle, rc, err);
+    return rc != 0 && strstr(err, needle) != NULL && strstr(err, "t.txt") != NULL;
+}
+
+static unsigned rd(const uint8_t *img, unsigned addr) { return img[OFF + addr] | (unsigned)img[OFF + addr + 1] << 8; }
+
+int main(int argc, char **argv) {
+    (void)argc;
+    char err[300];
+    uint8_t *base = make_image(), *a, *b, *c;
+    char *txt = listing();
+    CHECK(apply(base, txt, &a, err) == 0);
+    static const uint8_t want[] = { 0x1F, 0x14, 0x02, 0x23, 0x59, 0x15, 0x58, 0x15, 0x59, 0xFF, 0x42, 0x2F, 0x60, 0x5B,
+        0x0A, 0xE8, 0x03, 0x00, 0x00, 0x10, 0x05, 0x11, 0x12, 0x34, 0x12, 0x78, 0x56, 0x0B, 0x14, 0x09, 0x45, 0x01,
+        0x02, 0x4D, 0xCD, 0xAB, 0x08, 0x01, 0x02, 0xFF, 0x00, 0x5A, 0x00, 0xFF };
+    CHECK(!memcmp(a + OFF + 0x88E4, want, sizeof want));
+    CHECK(!memcmp(a + OFF + 0xB97C, "\x60\x00", 2));
+    // tables
+    CHECK(rd(a, 0x8782) == 0x88E4 && rd(a, 0x87BE + 58) == 0x890B && rd(a, 0x877C) == 0x88E4 && rd(a, 0x8780) == 0x88E4);
+    CHECK(rd(a, 0x88DE) == 0x890D && rd(a, 0x88E2) == 0x890D && rd(a, 0xB950 + 42) == 0xB97C);
+
+    // export then import reproduces the image; the text is stable
+    char *t2, *t3;
+    CHECK(events_to_text(a, IMG, &t2, err, sizeof err) == 0);
+    CHECK(strstr(t2, "S88E4:") && strstr(t2, "if_not_flag 214 S890B") && strstr(t2, "add_goth 1000") &&
+          strstr(t2, "set_flag 2FF") && strstr(t2, "op_12 1234 5678 S890B") && strstr(t2, "town 29 0 S88E4") &&
+          strstr(t2, "special 21 SB97C") && strstr(t2, "    db 00 FF"));
+    CHECK(apply(base, t2, &b, err) == 0 && !memcmp(a, b, IMG));
+    CHECK(events_to_text(b, IMG, &t3, err, sizeof err) == 0 && !strcmp(t2, t3));
+    free(b); free(t3);
+
+    // edit: change a say
+    char *e = repl(txt, "say 160", "say 7");
+    CHECK(apply(base, e, &b, err) == 0 && b[OFF + 0x890B] == 0x5F + 7 && b[OFF + 0x88E4] == 0x1F);
+    free(b); free(e);
+    // edit: add an item; later labels move, branches and tables follow
+    e = repl(txt, "Lb:\n", "Lb:\n    nop 5C\n");
+    CHECK(apply(base, e, &b, err) == 0);
+    CHECK(b[OFF + 0x890B] == 0x5C && b[OFF + 0x890C] == 0xFF && b[OFF + 0x88E7] == 0x23 + 0 && b[OFF + 0x890A] == 0x03);
+    CHECK(rd(b, 0x87BE) == 0x890B && rd(b, 0x88E2) == 0x890E);
+    free(b); free(e);
+    // edit: rename a label everywhere
+    e = repl(txt, "Lc:", "Ltail:");
+    char *e2 = repl(e, "jump Lc", "jump Ltail");
+    free(e);
+    e = e2;
+    for (int i = 0; i < 40; i++) { e2 = repl(e, " Lc\n", " Ltail\n"); free(e); e = e2; }
+    CHECK(apply(base, e, &b, err) == 0 && !memcmp(a, b, IMG));
+    free(b); free(e);
+
+    // errors (each leaves the image unchanged)
+    e = repl(txt, "jump Lc", "jump Lnope");
+    CHECK(fails(base, e, "unknown label 'Lnope'"));
+    free(e);
+    e = repl(txt, "op_45 01 02", "op_45 01");
+    CHECK(fails(base, e, "takes 2 arguments, not 1"));
+    free(e);
+    e = repl(txt, "nop 5B", "frob 5B");
+    CHECK(fails(base, e, "unknown opcode 'frob'"));
+    free(e);
+    e = repl(txt, "set_flag 2FF", "set_flag 300");
+    CHECK(fails(base, e, "not in 0..2FF"));
+    free(e);
+    e = repl(txt, "say 160", "say 161");
+    CHECK(fails(base, e, "1..160"));
+    free(e);
+    {   // branch out of range: pad between the first branch and its target
+        char *pad = calloc(1, 4000);
+        for (int i = 0; i < 130; i++) strcat(pad, "    nop 5B\n");
+        strcat(pad, "    op_08\n");
+        e = repl(txt, "    op_08\n", pad);
+        CHECK(fails(base, e, "out of range"));
+        free(e); free(pad);
+        // region overflow
+        pad = calloc(1, 60000);
+        for (int i = 0; i < 800; i++) strcat(pad, "    db 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\n");
+        strcat(pad, "region B\n");
+        e = repl(txt, "region B\n", pad);
+        CHECK(fails(base, e, "region A is"));
+        free(e); free(pad);
+    }
+    e = repl(txt, "special 3 Lsp\n", "");
+    CHECK(fails(base, e, "missing: special 3"));
+    free(e);
+    e = repl(txt, "town 2 0 Lstart\n", "town 2 1 Lstart\n");
+    CHECK(fails(base, e, "no entry 1"));
+    free(e);
+    e = repl(txt, "town 2 0 Lstart\n", "town 2 0 Lb\n");   // list shared with stages 3..29
+    CHECK(fails(base, e, "shared"));
+    free(e);
+    e = repl(txt, "stage_start 4 Lstart\n", "stage_start 4 Lstart\nstage_start 4 Lstart\n");
+    CHECK(fails(base, e, "duplicate"));
+    free(e);
+    e = repl(txt, "region B\n", "region A\n");
+    CHECK(fails(base, e, "appears twice"));
+    free(e);
+    CHECK(fails(base, "tables\n", "region A is missing"));
+    // error line numbers
+    e = repl(txt, "nop 5B", "frob 5B");
+    {
+        uint8_t *o;
+        CHECK(apply(base, e, &o, err) != 0 && strstr(err, "t.txt:10:"));
+        free(o);
+    }
+    free(e);
+
+    // [events] mod
+    char root[1024], p[1200];
+    snprintf(root, sizeof root, "%s.tmp", argv[0]);
+    fs_rmtree(root);
+    snprintf(p, sizeof p, "%s/m", root);
+    fs_mkdir_p(p);
+    snprintf(p, sizeof p, "%s/m/mod.ini", root);
+    FILE *f = fopen(p, "wb");
+    fputs("[mod]\nname = ev\n[events]\nfile = e.txt\n", f);
+    fclose(f);
+    e = repl(txt, "say 160", "say 9");
+    snprintf(p, sizeof p, "%s/m/e.txt", root);
+    f = fopen(p, "wb");
+    fputs(e, f);
+    fclose(f);
+    free(e);
+    c = malloc(IMG);
+    memcpy(c, a, IMG);
+    size_t sz = IMG;
+    CHECK(mod_apply_all(root, NULL, 0, &c, &sz, NULL, err, sizeof err) == 0 && c[OFF + 0x890B] == 0x5F + 9);
+    // bad listing: mod error names the mod file and line
+    snprintf(p, sizeof p, "%s/m/e.txt", root);
+    f = fopen(p, "wb");
+    fputs("region A\n    frob\n", f);
+    fclose(f);
+    CHECK(mod_apply_all(root, NULL, 0, &c, &sz, NULL, err, sizeof err) != 0 && strstr(err, "mods/m/e.txt:2:") &&
+          strstr(err, "unknown opcode") && c[OFF + 0x890B] == 0x5F + 9);
+    snprintf(p, sizeof p, "%s/m/mod.ini", root);
+    f = fopen(p, "wb");
+    fputs("[events]\nname = x\n", f);
+    fclose(f);
+    CHECK(mod_apply_all(root, NULL, 0, &c, &sz, NULL, err, sizeof err) != 0 && strstr(err, "[events] needs 'file'"));
+    fs_rmtree(root);
+    free(c); free(a); free(t2); free(txt); free(base);
+    return g_failures != 0;
+}
