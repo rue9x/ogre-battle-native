@@ -1,0 +1,242 @@
+# Graphics data: inventory and formats
+
+Research notes for a graphics mod pipeline (export to PNG at install, import PNG, recompress, place).
+Tool: `tools/gfxdump.py` (stdlib only; needs the user's own ROM, nothing here is distributed).
+Offsets are ROM file offsets (headerless LoROM: `file = (bank & 0x7F) * 0x8000 + (addr - 0x8000)`).
+Bank numbers below are the ones the game itself uses in `$49` (for example `2E:B328`, no `$80` mirror).
+
+Status words: **verified** = traced in code or seen in the emulator (DMA trace / screenshot of decoded data);
+**visual** = decoded image looks right but no loader traced; **guess** = inferred only.
+
+## 1. Compressed block format and where the blocks are
+
+Block (decoder `00:9893`, see `docs/TEXT.md`): `u16 size`, `u16 csize`, LZ data. `csize` counts the bytes after the
+4-byte header; `csize == 0` means stored (raw `size` bytes follow). `tools/gfxdump.py` `lz_block()` implements it.
+
+An exact-fit scan (decode at every offset; accept when the decoded length equals `size` and the stream ends exactly at
+`offset + 4 + csize`) finds **431 compressed blocks plus 4 stored blocks = 435 blocks** (verified: the scan is
+`gfxdump.py --list`). They sit in contiguous runs:
+
+| File range | Blocks | Contents |
+|---|---|---|
+| `0x0EDD9` | 1 | small sprites |
+| `0x2105E .. 0x22ABD` | 20 | u16 tilemaps, 694-758 bytes each |
+| `0x5A220`, `0x5A67B` | 2 | tarot frame tiles and tilemap |
+| `0x70000 .. 0x7C88F` | 21 | audio data (music sequences, guess) |
+| `0x90000 .. 0xE2E95` | 102 | battle sprites, system font, UI sheets, terrain/common tiles |
+| `0xE3599 .. 0xE53B5` | 20 | tilemaps |
+| `0xE54FD .. 0x17CED8` | 265 | everything else (terrain tilesets, stage maps, busts, text, title, Mode 7, ...) |
+
+`0x17CED8` is the end of the compressed area (the next bytes are not a valid block). Other bytes in the gaps are
+uncompressed data (section 5).
+
+### Pointer tables
+
+Verified by decoding every pointer and matching against the scan.
+
+* **Master table `00:FB50`** (file `0x7B50`): **325 entries**, 3-byte LoROM long pointers (`lo hi bank`, bank without
+  `$80`), ends at file `0x7F1E`. The `00:FD54` table of `docs/TEXT.md` is just the tail of it: master entry
+  `172 + n` = table index `n` (n = 0..152).
+* 4 master entries point at stored blocks (82, 88, 95, 105); the other 321 are LZ blocks.
+* Blocks not in the master table (110) are referenced by immediates in code (`LDX #addr`, `LDA #bank`, `STA $49`),
+  for example the title/intro blocks `2F:BD10`, `2F:CBDB`, `2F:CD62` (see 3.8) or the terrain common block `1A:BC92`.
+  Some tables exist next to them (e.g. `0C:81A3` for audio), not fully mapped.
+
+### Master table layout
+
+| Master idx | Table idx | Count | Size each | Kind | Status |
+|---|---|---|---|---|---|
+| 0-49 | | 50 | 4096-11008 | battle sprite sheets, 4bpp | verified |
+| 50-71 | | 22 | 2688 | tarot cards: 84 tiles 4bpp (layout via tilemap, unresolved, 3.3) | partly |
+| 72-126 | | 55 | 128-12288 | tilemap / layout data (u8 or u16 entries), 4 stored | visual |
+| 127-154 | | 28 | 1024-8192 | battle effect graphics, 4bpp | visual |
+| 155-171 | | 17 | 4096 | terrain tilesets (128 tiles 4bpp) | verified |
+| 172-174 | 0-2 | 3 | 4096 | terrain tilesets | verified |
+| 175-270 | 3-98 | 96 | 4096 | 64x64 u8 terrain maps (per stage, several per stage) | visual |
+| 271-273 | 99-101 | 3 | 8192 | scene backdrops (4bpp) | verified |
+| 274-288 | 102-116 | 15 | 8192 | bust portrait sheets, 4 busts each (4bpp) | verified |
+| 289-324 | 117-152 | 36 | 78-8449 | stage dialogue text | verified (TEXT.md) |
+
+Blocks outside the master table that were identified (all visual unless noted; full list: `gfxdump.py --list`,
+kind column):
+
+| File offset | Size | Kind | Fmt |
+|---|---|---|---|
+| `0x90000` (`12:8000`) | 4096 | system font: ASCII, kana, labels (loaded to `7F:0000` by many screens) | **2bpp**, 256 tiles, 16 per row |
+| `0xBDF18` | 2048 | digits, HUD | 4bpp |
+| `0xBE1DA` | 21632 | battle UI / effects | 4bpp |
+| `0xC0BFF` | 15360 | menu book / panel | 4bpp |
+| `0xC3C54` | 32768 | overview map / title art | 4bpp |
+| `0xCA5C4` | 16384 | alphabet and misc tiles | 4bpp |
+| `0xCBD35` | 17936 | characters, monsters | 4bpp |
+| `0xCE3F4` | 8192 | command icons | 4bpp |
+| `0xCFF3B` | 18432 | stained glass, gradients | 4bpp |
+| `0xD3C92` (`1A:BC92`) | 19968 | common isometric terrain tiles (stage loader, 3.5) | 4bpp, verified |
+| `0xD6EF7` | 7680 | foliage / misc | 4bpp |
+| `0x1022D5` | 49152 | Mode 7 overworld tiles, 768 tiles | **8bpp linear (Mode 7)** |
+| `0x10846B`, `0x109045`, `0x10A72C`, `0x1096BB` | 8192/2048/8192/8192 | speech bursts, name frame, digits/icons, "You completed this map" | 4bpp |
+| `0x14C227`, `0x14D4DF`, `0x14E66A` | 8192 | item/command icons, sparkles, alphabet and stat labels | 4bpp |
+| `0x14EEE7`, `0x1538AA` | 8192/16384 | font-like sheets (contain 2bpp font data) | 2bpp/4bpp mixed |
+| `0x14FD42` | 16384 | cloud backdrop | 4bpp |
+| `0x170B33`, `0x172093`, `0x1726C0` | | fireworks, game over text, ornate letters | 4bpp |
+| `0x173745` | 24576 | title screen tiles and logo | 4bpp |
+| `0x175FC4`, `0x176FC5` | | light rays, lightning/trees | 4bpp |
+| `0x17840E` | 8192 | Quest / Enix logo, alphabet | 4bpp |
+| `0x1797EA`, `0x17A2A6` | 4096 | castle, town backdrops | 4bpp |
+| `0x17BD10` (`2F:BD10`) | 8192 | intro art | **Mode 7 8bpp**, verified (3.8) |
+| unclassified (37 blocks) | | probably tilemaps/data, listed `unclassified` by `--list` | |
+
+## 2. Pixel formats (verified by decoding and looking at the PNGs)
+
+* **4bpp SNES planar**, 32 bytes per 8x8 tile: bytes 0-15 hold bit planes 0 and 1 interleaved per row, bytes 16-31
+  planes 2 and 3. Used by sprites, terrain, busts, tarot, effects, UI. A 4096-byte block is 128 tiles, 8192 is 256.
+  Sheet layout in the PNG: 16 tiles per row (the SNES OBJ / VRAM order); for sprites and busts this order matters.
+* **2bpp planar**, 16 bytes per tile: the system font at `0x90000`. Decoding it as 4bpp shows pairs of glyphs merged,
+  which is how this was told apart.
+* **Mode 7 8bpp linear**, 64 bytes per tile, one byte per pixel, row-major: `0x1022D5` (49152 = 3 x 16384) and
+  `0x17BD10`. In the VRAM trace these are written with `$2119` only (`VMAIN = $A0`, high bytes), the Mode 7 character
+  layout.
+* **u8 maps**: 4096 bytes = 64x64, one byte per cell (rows of 64): master 175-270. Renders as coherent islands.
+* **u16 tilemaps**: SNES BG entry `vhopppcc cccccccc` stored little endian: `0x5A67B`, `0x2105E` family.
+* No palette is stored with a block. Colour 0 of every sprite/BG palette is transparent.
+
+## 3. Loaders, VRAM destinations, palettes
+
+### 3.1 DMA queue and helpers (bank 00)
+
+* `00:9893` LZ decoder. `$48` dest bank, `$49` source bank, X source address, Y dest address. Always decodes into
+  WRAM (`7F:xxxx` for graphics).
+* `00:A0EC` queues a DMA and spins until it is accepted (wrapper over `00:A024`, which keeps a queue of 8-byte entries
+  at `$0F99 + 8n`, budgeted per frame by `$57`). Calling convention seen at every call site:
+  `A` = type (`$00` VRAM, `$20` CGRAM, inferred), `X` = source address, `$49` = source bank, `Y` = destination (VRAM
+  word address, or CGRAM colour index), `$00` = byte count. `00:A0E3` waits for the queue to drain.
+  Source can be ROM, so uncompressed ROM graphics are queued the same way.
+* `00:A18C` copies a rectangle of tilemap entries into a BG map (`X` = source, `$00/$02` = position/size). Used for the
+  tarot frame (16x8, from `7F:2000`).
+* The code calls these through the long-call trampoline `JSR $1199` + 3-byte target (WRAM stub); all 54 call sites of
+  `00:9893` are `JSR $9893` x 7 and trampoline x 47.
+
+### 3.2 Battle sprite sheets (master 0-49) - verified in code, VRAM address verified
+
+`01:F2FA` multiplies a sprite index by 3 and reads `00:FB50 + 3 * idx` (`03:8974`, `03:DFFE` and `01:F5D1` use the same base for other sprite loads, not traced). Routine `01:F2D5`: LZ block
+to `7F:0000`, then `00:A0EC` queues 4096 bytes to **VRAM word `$4000`** (OBJ characters), then a second 1024-byte piece
+(pointer table `01:F49D`) to VRAM `$4800`. The sheet is therefore the OBJ tile image in 16-tile rows; sprite
+sizes/arrangement are in OAM setup code (not decoded). Blocks bigger than 4096 (up to 11008) contain further
+frames (additional uploads use the same table, not traced).
+
+### 3.3 Tarot cards (master 50-71) - tile format verified, arrangement not
+
+Routine `04:F8D8..F9CC`. Card `i` (0..21): palette 30 bytes at `0B:AA63 + 30*i` (file `0x5AA63`; 15 colours,
+colour 0 implied) queued to CGRAM index `$51` (BG palette 5, colours 1-15); the 160-byte frame tile block `0B:A220`
+to `7F:0000`; the card block (master `50 + i`) to `7F:0200`; then `0xD80` bytes from `7F:0000` to **VRAM word `$2000`**
+(108 tiles, so card tile `k` has BG character number `0x10 + k`); the frame tilemap (`0B:A67B` -> `7F:2000`, 16x8
+u16, attributes `$34`/`$74`/`$B4`/`$F4` = palette 5) is copied to the BG map with `00:A18C`. The 84 card tiles show a
+recognisable face and name text when decoded as 4bpp, but directly applying the tilemap (id - 0x10) does not give a
+coherent picture. The tilemap ids walk a 16-wide grid in two interleaved 6-tile strips, so the art tile order is not
+a plain 12x6 raster. Not resolved; importing tarot art needs this decoded first.
+
+### 3.4 Bust portraits and backdrops (master 271-288) - verified
+
+`05:BC3C`: `A` = bust id; block = master `271 + (id >> 2)` (= `00:FE7D + 3*(id>>2)`), LZ to `7F:0000`; bust `id & 3`
+selects a quadrant via offsets `{0x0000, 0x0100, 0x1000, 0x1100}` at `05:BCB9` (8 tiles wide, 8 rows tall in the 16-wide
+sheet), uploaded row by row (256 bytes each) to VRAM near `$5000`. Each bust is 8x8 tiles = 64x64 px, 2048 bytes.
+Backdrops (271-273) are 128x64 px (2 per block).
+
+### 3.5 Terrain tilesets and stage loader (master 155-174) - verified
+
+`04:86B0..`: reads stage number `$7E:F925` (< 0x14 = 20 stages), common block `1A:BC92`
+(file `0xD3C92`, 19968 bytes) to `7F:0000`, then the stage tileset = master `155 + stage` (`00:FD21 + 3*stage`) to
+`7F:3C00` (overwrites part of the common data), then `0x6000` bytes from `7F:0000` to **VRAM `$0000`** (768 tiles).
+Further stage-dependent blocks come from `1A:E742` / `18:AEF9` (0xD6742 and 0xC2EF9, tilemaps) and palette pieces from
+bank 04 (`04:8B16` 32 bytes). The 96 u8 maps (175-270) are not loaded here; their loader is not found.
+
+### 3.6 Palettes
+
+Verified:
+
+* Tarot: `0B:AA63 + 30*i`, 15 colours, to CGRAM `$51`. 22 palettes.
+* Unit sprite palettes (`01:F6A8..F72x`, `03:85F4`): palette assembled from 5-colour ramps at **`04:DDAD`** (file
+  `0x25DAD`, 10 bytes per ramp, 32 ramps plus a fixed one at `04:DEEF`), index = 5-bit field x 10 (hardware multiply
+  by 10), staged in WRAM at `7F:76A0..`, then CGRAM. Every ramp is a dark-to-light skin/cloth/hair ramp (looks right
+  as swatches). A second table `04:DFAD` (+ index * 32) holds 16-colour palettes (`04:D5C4`).
+* Descriptor table `01:E723` (file `0xE723`): 2-byte entries, three 5-bit ramp indices each (bit 15 clear); matches the
+  wiki. Table length and the unit -> descriptor mapping not determined; the slot order of the three ramps in the final
+  16-colour palette is a guess (`gfxdump.py --unit-pal N`).
+* CGRAM DMAs from ROM seen at runtime (all 32 bytes = 16 colours): `06:817F` (213 uploads, UI palette,
+  file `0x3017F`), `04:E0CD` (`0x260CD`), `04:E02D` (`0x2602D`), `10:997B` (`0x8197B`), `07:83EE` (`0x383EE`).
+  Other palettes are built in WRAM (`7E:4640..4840`, 7F:76A0) and uploaded from there.
+
+Not found: palettes for busts, backdrops, terrain tilesets, title art, font. Use `--pal` with any of the above or the
+grayscale default to inspect.
+
+### 3.7 System font (`12:8000`)
+
+Block `12:8000` (file `0x90000`) is loaded to `7F:0000` by the title/menu loaders (`04:816F`, `02:8EE2`, `02:BBDE`,
+`07:8034` ...). 2bpp, 256 tiles. Rows 2-5 hold ASCII-like glyphs (`0-9`, `A-Z`, stat labels `Str. Agi. Int. Cha. Ali.
+Luk.`, TAROT/UNIT/ITEM plates), rows 6+ hiragana/katakana. The dialogue and message strings reference these tile
+numbers (see `docs/TEXT.md`).
+
+### 3.8 Title / intro (traced from a cold boot)
+
+* `2F:CD62` (file `0x17CD62`, 512 bytes) to `7F:4000`.
+* `2F:BD10` (file `0x17BD10`, 8192 bytes) to `7F:0000`, then DMA of 8192 bytes using `$2119` only with
+  `VMAIN = $A0` to VRAM `$0000`: Mode 7 characters (the Enix/Quest sphere logo decodes in `mode7`).
+* `2F:CBDB` (file `0x17CBDB`, 4096 bytes) to `7F:2000`, then 64-byte DMAs (2 tiles each) to VRAM `$0180 ..`: object
+  tiles assembled from pieces.
+
+## 4. Mode 7 map (`0x1022D5`)
+
+49152 bytes = 3 sets of 256 8bpp tiles (16 KB each), matching the Mode 7 VRAM char layout (the 128x128 map bytes go
+in the low bytes, characters in the high bytes). Appears to be three overworld tile sets. The 128x128 map data
+itself is not in this block. Loader not traced (not reached by the available save states).
+
+## 5. Uncompressed graphics and palettes in ROM (seen as DMA sources)
+
+DMA from ROM (cold boot + all available save states):
+
+| ROM address | Size | VRAM | Notes |
+|---|---|---|---|
+| `10:999B` (file `0x8199B`) | 3168 | `$2000` | 99 tiles, 4bpp (guess) |
+| `0B:8000` (`0x58000`) | 1024 | `$7A00` | 32 tiles |
+| `07:840E` (`0x3840E`) | 160 | `$6000` | 5 tiles |
+| `09:B86E`, `09:BA6E` (`0x4B86E`, `0x4BA6E`) | 128 | `$4E40`, `$4F40` | animated tiles (80x per run) |
+| `0A:CC00`, `0A:CCA0`, `0A:CD00` (`0x54C00..`) | 32 | `$4860`, `$4960`, `$4A60` | animation frames |
+| `0A:D940`, `0A:D980`, ..., `0A:DB40.. ` | 64 | `$4910`, `$4A10` | animation frames |
+
+Palettes: see 3.6.
+
+## 6. `tools/gfxdump.py`
+
+```
+gfxdump.py ROM --list                              # all blocks (file offset, size, master/table idx, kind)
+gfxdump.py ROM --master N|--block N|--offset 0xOFF [--fmt 4bpp|2bpp|8bpp|mode7|1bpp|raw] [--cols N] \
+           [--pal 0xOFF[:N] [--pal-index K]] [--unit-pal N] [--scale S] -o out.png
+gfxdump.py ROM --raw 0xOFF --size N -o out.png     # uncompressed data
+gfxdump.py ROM --sheet DIR                         # every graphics block, kind-appropriate format (index.txt)
+```
+
+PNG output is 8-bit indexed (`PLTE`), grayscale unless a palette is given. `--sheet` skips text blocks.
+
+## 7. Mod pipeline
+
+Export at install: decode with the formats above; per-kind tile arrangement is preserved by writing the sheet in
+SNES order (16 tiles per row), so PNG -> tiles -> `lz_compress` (`src/res/lz.c`) -> place is a straight inverse for
+4bpp/2bpp/Mode 7 blocks. Constraints:
+
+* Decoder writes into WRAM bank `7F` (index wraps at 64 KB): block size <= 65535; stage terrain buffer `7F:0000` is
+  fully used (`0x6000` bytes plus tileset at `7F:3C00`), so tileset and common block sizes must stay the same.
+* Pointer rewrite: the 325 master pointers can be redirected by the pack builder. The 110 other blocks are
+  referenced from code immediates, so relocating them needs a code hook or keeping them in place (same size or smaller).
+* Palettes are not stored with the graphics; a PNG's palette cannot be written back except for the tables in 3.6.
+* Tarot layout (3.3), the unit palette slot order, and the 96 map loaders are the open items.
+
+## 8. Open questions
+
+1. Tarot card art arrangement (tilemap id -> tile) and the exact `0xD80` copy layout.
+2. Palettes for busts, backdrops, terrain, title, font, battle effects (probably staged by scene code in WRAM).
+3. Unit -> palette descriptor mapping, number of descriptors at `01:E723`, final slot order of the three ramps.
+4. Loader and consumer of the 96 u8 maps (master 175-270) and what the 4 maps per stage mean.
+5. Contents of the 55 master 72-126 tilemap/data blocks and the 37 `unclassified` blocks (tilemaps/data/HDMA).
+6. Battle sprite sheets larger than 4096 bytes: which parts go to which OBJ VRAM area; OAM sprite compositions.
+7. Audio blocks `0x70000..0x7C88F`: loaded at boot to `7F:0000` (`0C:80A1` table); assumed music sequence data.
+8. Other stored (csize 0) blocks outside the master table.
