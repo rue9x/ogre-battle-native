@@ -36,6 +36,10 @@ schema = classes        ; which table it changes (see "Tables")
 file = intro.tsv
 block = 117             ; 117..152
 
+[stage_map]             ; one section per stage map (see "Stage maps")
+file = map.tsv
+stage = 0               ; 0..29
+
 [events]                ; the stage event scripts (see "Events"), a complete listing
 file = events.txt
 
@@ -331,6 +335,23 @@ id	c1	c2	c3
 Row 48 is portrait 47 (`2F`), Warren. The palettes are stored packed; if the packed block grows it
 is moved to the 2 MB area automatically.
 
+## Stage maps
+
+The installer exports the map of each of the 30 stages as `data/base/maps/stage_NN.tsv` and a
+preview `stage_NN.png` (`maps.ini` lists the sizes). A map is 64 to 128 tiles wide and high; each
+cell is a Mode 7 tile number in hex, rows top to bottom. The preview draws the tiles with a fixed
+viewing palette, not the game's colours. Copy a file, change cells and add:
+
+```ini
+[stage_map]
+file = map.tsv
+stage = 0
+```
+
+The file must have the same width and height as the exported one. Tile numbers are the game's
+graphics for that stage (see the preview to pick one). Whether movement and terrain effects
+follow edited tiles is not checked yet (docs/GRAPHICS.md 3.9).
+
 ## Events
 
 Stage events (stage openings, town visits and other scenes) are small scripts that the game runs.
@@ -417,6 +438,6 @@ loop = 512      ; optional: loop start in samples, a multiple of 16
 ## Limits
 
 Tables have the sizes of the original game, so mods cannot add new classes or items yet.
-Maps are not editable yet; most event opcodes are not named yet. Songs, instruments and instrument samples are. Only the palettes listed under "Palettes" can be edited. Stage dialogue can be edited, but not
+Many event opcodes are not named yet. Songs, instruments and instrument samples are. Only the palettes listed under "Palettes" can be edited. Stage dialogue can be edited, but not
 added to beyond the size limit above. Graphics can be replaced but keep their size. Both are tracked in
 [ROADMAP.md](ROADMAP.md) (Milestone 4).

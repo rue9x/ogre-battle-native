@@ -7,6 +7,7 @@
 #include "res/gfx.h"
 #include "res/ini.h"
 #include "res/music.h"
+#include "res/stagemap.h"
 #include "res/events.h"
 
 static int parse_bool(const char *v, int *out) {
@@ -93,7 +94,7 @@ static const TableSchema *find_schema(const TableSchema *const *schemas, int n, 
     return NULL;
 }
 
-// Apply the [table], [dialogue], [graphics], [bust_palettes], [sample], [song] and [events] sections of one mod.
+// Apply the [table], [dialogue], [graphics], [bust_palettes], [stage_map], [sample], [song] and [events] sections of one mod.
 static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *const *schemas, int nschemas,
                      uint8_t **img, size_t *size, char *err, size_t errlen) {
     char path_buf[1200], ini_path[300];
@@ -105,7 +106,7 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
     for (int i = 0; i < ini.nsections && rc == 0; i++) {
         const IniSection *s = &ini.sections[i];
         if (!strcmp(s->name, "mod") || !*s->name) continue;
-        enum { TABLE, DIALOGUE, GRAPHICS, SAMPLE, SONG, EVENTS, BUSTPAL } kind;
+        enum { TABLE, DIALOGUE, GRAPHICS, SAMPLE, SONG, EVENTS, BUSTPAL, STAGEMAP } kind;
         const char *key;   // the second required key
         if (!strcmp(s->name, "table")) kind = TABLE, key = "schema";
         else if (!strcmp(s->name, "dialogue")) kind = DIALOGUE, key = "block";
@@ -114,6 +115,7 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
         else if (!strcmp(s->name, "song")) kind = SONG, key = "song";
         else if (!strcmp(s->name, "events")) kind = EVENTS, key = "file";
         else if (!strcmp(s->name, "bust_palettes")) kind = BUSTPAL, key = "file";
+        else if (!strcmp(s->name, "stage_map")) kind = STAGEMAP, key = "stage";
         else {
             snprintf(err, errlen, "%s:%d: unknown section [%s]", ini_path, s->line, s->name);
             rc = -1;
@@ -135,6 +137,12 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
         int song = 0;
         if (kind == SONG && (parse_int(val, &song) != 0 || song < 0 || song >= MUSIC_COUNT)) {
             snprintf(err, errlen, "%s:%d: song must be a number in 0..%d", ini_path, s->line, MUSIC_COUNT - 1);
+            rc = -1;
+            break;
+        }
+        int stage = 0;
+        if (kind == STAGEMAP && (parse_int(val, &stage) != 0 || stage < 0 || stage >= STAGEMAP_COUNT)) {
+            snprintf(err, errlen, "%s:%d: stage must be a number in 0..%d", ini_path, s->line, STAGEMAP_COUNT - 1);
             rc = -1;
             break;
         }
@@ -185,6 +193,9 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
         } else if (kind == EVENTS) {
             rc = strlen((char *)text) != len ? (snprintf(err, errlen, "%s: contains a NUL byte", label), -1)
                                              : events_from_text((char *)text, img, size, label, err, errlen);
+        } else if (kind == STAGEMAP) {
+            rc = strlen((char *)text) != len ? (snprintf(err, errlen, "%s: contains a NUL byte", label), -1)
+                                             : stagemap_apply(img, size, stage, (char *)text, label, err, errlen);
         } else if (kind == BUSTPAL) {
             rc = strlen((char *)text) != len ? (snprintf(err, errlen, "%s: contains a NUL byte", label), -1)
                                              : gfx_apply_bust_palettes(img, size, (char *)text, label, err, errlen);

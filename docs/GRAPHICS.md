@@ -197,6 +197,21 @@ numbers (see `docs/TEXT.md`).
 * `2F:CBDB` (file `0x17CBDB`, 4096 bytes) to `7F:2000`, then 64-byte DMAs (2 tiles each) to VRAM `$0180 ..`: object
   tiles assembled from pieces.
 
+## 3.9 Stage maps (master 175-270) - verified
+
+Loader `00:D6E9` (found with an `-DOGRE_WATCH` build reading `21:B56E`, the first map block). Stage table: 30 records of
+4 bytes at `00:D2B7` (file `0x52B7`): width and height in 32-tile units, then the address of the stage's first master
+table entry. The map is a grid of `((w+1)/2) x ((h+1)/2)` consecutive master blocks, x first; each block is 64x64 Mode 7
+tile numbers, decoded to `7F:0000` and placed at tile `(64*bx, 64*by)`; the map is `32w x 32h` tiles (64-128). Stages use
+1, 2 or 4 blocks, which accounts for all 96 blocks. Stage 0 = master 175 (VRAM check: 4092 of 4096 cells; the other 4
+are a 2x2 town graphic patched at runtime).
+
+Mode 7 characters per stage: 30-byte index table at `00:CFF9` (file `0x4FF9`, stage -> record), 32-byte records at
+`00:D017` (file `0x5017`); VRAM tile t = tile `rec[t/8]*8 + t%8` of the 768-tile pool `0x1022D5`. Reproduces all 256
+characters of stage 0.
+
+The first stage starts from the world-map scroll: cancel the menu with B, the cursor is on Castle of Warren, confirm.
+
 ## 4. Mode 7 map (`0x1022D5`)
 
 49152 bytes = 3 sets of 256 8bpp tiles (16 KB each), matching the Mode 7 VRAM char layout (the 128x128 map bytes go
@@ -249,12 +264,7 @@ SNES order (16 tiles per row), so PNG -> tiles -> `lz_compress` (`src/res/lz.c`)
 1. Tarot card art arrangement (tilemap id -> tile) and the exact `0xD80` copy layout.
 2. Palettes for busts, backdrops, title and battle effects (built by scene code in WRAM).
 3. Which unit palette slot (OBJ palette 8-13) a unit gets, and palettes of non-battle unit sprites (map, menus).
-4. Loader of the 96 u8 maps (master 175-270). Verified: they are Mode 7 tilemaps, 64x64 tiles (one byte per tile).
-   On the first stage's map screen (`$F925` = 0) VRAM's Mode 7 map (low bytes, 128x128) holds master 175 in its top-left
-   64x64 quadrant (4092 of 4096 cells; the other 4 are a 2x2 town graphic patched at runtime), the rest is 0. Some maps
-   use only 64x32 (half zeros). The map is not decoded again after a battle (`--trace-call 00:9893` shows no block from
-   banks `$21-$26`), and the index is computed (no `LDA #$FD5D`-style reference), so the stage -> map mapping still
-   needs a trace of a stage start.
+4. The Mode 7 palette of the stage maps: not stored as a ROM run or inside an LZ block (built at runtime).
 5. `class_sprite` (`01:E357`) also points some classes at master 52, 65, 66, 69, 73 (2688 bytes, tarot card size) and
    77, 81, 96-98, 100-102, 104 (400-8192 bytes): their format and use as battle sprites are not checked.
 6. Contents of the 55 master 72-126 tilemap/data blocks and the 37 `unclassified` blocks (tilemaps/data/HDMA).

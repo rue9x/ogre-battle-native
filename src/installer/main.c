@@ -9,6 +9,7 @@
 #include "res/music.h"
 #include "res/events.h"
 #include "res/gfx.h"
+#include "res/stagemap.h"
 #include "res/image.h"
 #include "res/pack.h"
 #include "res/rom.h"
@@ -82,6 +83,7 @@ int main(int argc, char **argv) {
     }
     if (dialogue_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
         gfx_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
+        stagemap_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
         audio_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
         music_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
         events_write_pack(tmp, rom, rom_size, err, sizeof err) != 0) {
