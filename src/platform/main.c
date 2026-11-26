@@ -110,6 +110,7 @@ int main(int argc, char **argv) {
                                      "Game data not installed. Run ogre-install with your Ogre Battle (USA) ROM (ogre.sfc).", NULL);
         return 1;
     }
+    g_rom_base_size = (uint32_t)rom_size;
     if (!o->no_mods) {
         char mods[1200];
         snprintf(mods, sizeof mods, "%s/mods", paths_install());

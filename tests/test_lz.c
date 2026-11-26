@@ -43,14 +43,11 @@ int main(void) {
     roundtrip(buf, LZ_MAX_SIZE, 0);
     CHECK(lz_compress(buf, LZ_MAX_SIZE + 1, &n) == NULL);
 
-    // empty: header only, stored
-    size_t clen, dlen;
-    uint8_t *c = lz_compress(buf, 0, &clen);
-    CHECK(c && clen == 4 && !c[0] && !c[1] && !c[2] && !c[3]);
-    uint8_t *o = lz_decompress(c, clen, &dlen, NULL, err, sizeof err);
-    CHECK(o && dlen == 0);
-    free(o);
-    free(c);
+    // empty: rejected (the game's decoder cannot end an empty block)
+    size_t clen;
+    CHECK(lz_compress(buf, 0, &clen) == NULL);
+    size_t dlen;
+    uint8_t *c, *o;
 
     // a long run of one byte must use references of at most 34
     memset(buf, 7, 100);

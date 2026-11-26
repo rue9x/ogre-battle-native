@@ -99,7 +99,7 @@ int main(int argc, char **argv) {
     CHECK(dialogue_apply(&img, &size, 117, big, "big.tsv", err, sizeof err) == 0);
     CHECK(size == 0x200000);
     CHECK(img[PTR(117) + 2] == 0x30 && img[PTR(117)] == 0 && img[PTR(117) + 1] == 0x80);
-    CHECK(img[0x1FFFFF] == 0xFF);                // untouched expansion area is $FF
+    CHECK(img[0x1FFFFF] == img[0x17FFFF]);       // untouched expansion area keeps the old mirror
     t = decode(img, size, 117);
     CHECK(t && strstr(t, "\n2\tShort{NL}{VAR 01}{20}\n") && strstr(t, "{NL}") != NULL && strlen(t) > 1500);
     free(t);

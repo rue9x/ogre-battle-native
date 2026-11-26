@@ -75,7 +75,7 @@ static size_t find_match(const uint8_t *data, size_t pos, size_t max, size_t *di
 }
 
 uint8_t *lz_compress(const uint8_t *data, size_t len, size_t *out_len) {
-    if (len > LZ_MAX_SIZE) return NULL;
+    if (len == 0 || len > LZ_MAX_SIZE) return NULL; // the game's decoder cannot end an empty block
     // Worst case: all literals = len + len / 8 + 1 flag bytes.
     size_t cap = 4 + len + len / 8 + 2;
     uint8_t *out = malloc(cap + len + 4);

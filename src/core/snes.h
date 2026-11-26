@@ -19,6 +19,7 @@ extern uint64_t g_next_event; // next master clock at which events must be servi
 // ---------------------------------------------------------------- memory
 extern uint8_t *g_rom;
 extern uint32_t g_rom_size;
+extern uint32_t g_rom_base_size; // image size before mods grew it (mirroring past the end)
 extern uint8_t g_wram[0x20000];
 extern uint8_t g_sram[0x2000];
 extern uint8_t g_mdr; // open bus

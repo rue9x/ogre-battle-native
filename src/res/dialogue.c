@@ -221,6 +221,13 @@ int dialogue_apply(uint8_t **img, size_t *size, int block, const char *tsv, cons
     size_t clen;
     cb = lz_compress(nb, nlen, &clen);
     if (!cb) { seterr(err, errlen, "out of memory"); goto done; }
+    for (int b = DLG_FIRST_BLOCK; b <= DLG_LAST_BLOCK; b++) {  // an in-place write must not change another block
+        size_t o2;
+        if (b != block && block_offset(*img, *size, b, &o2, e, sizeof e) == 0 && o2 == off) {
+            seterr(err, errlen, "%s: block %d shares its data with block %d", fname, block, b);
+            goto done;
+        }
+    }
     if (clen <= used) {
         memcpy(*img + off, cb, clen);          // in place
     } else {
@@ -234,7 +241,11 @@ int dialogue_apply(uint8_t **img, size_t *size, int block, const char *tsv, cons
         if (*size < DLG_EXPANSION_END) {
             uint8_t *g = realloc(*img, DLG_EXPANSION_END);
             if (!g) { seterr(err, errlen, "out of memory"); goto done; }
-            memset(g + *size, 0xFF, DLG_EXPANSION_END - *size);
+            // Fill the new area with what the original 12 Mbit image showed there through LoROM
+            // mirroring (0x180000.. mirrors 0x100000..), so every address outside the relocated
+            // blocks reads the same bytes as before (see rom_offset in src/core/snes.c).
+            if (*size == 0x180000) memcpy(g + 0x180000, g + 0x100000, DLG_EXPANSION_END - 0x180000);
+            else memset(g + *size, 0xFF, DLG_EXPANSION_END - *size);
             *img = g;
             *size = DLG_EXPANSION_END;
         }

@@ -7,6 +7,7 @@ Cpu cpu;
 uint64_t g_cyc, g_next_event;
 uint8_t *g_rom;
 uint32_t g_rom_size;
+uint32_t g_rom_base_size;
 uint8_t g_wram[0x20000];
 uint8_t g_sram[0x2000];
 uint8_t g_mdr;
@@ -38,8 +39,11 @@ static int irq_done;
 static uint32_t rom_offset(uint32_t bank, uint32_t addr) {
     uint32_t o = ((bank & 0x7f) << 15) | (addr & 0x7fff);
     if (o >= g_rom_size) {
-        if (g_rom_size == 0x180000 && o < 0x200000) o = 0x100000 + ((o - 0x100000) % 0x80000);
-        else o %= g_rom_size;
+        // Past the end of the image: mirror as the original cartridge did, even when mods have
+        // grown the image (g_rom_base_size is the size before mods; 0 = same as g_rom_size).
+        uint32_t n = g_rom_base_size ? g_rom_base_size : g_rom_size;
+        if (n == 0x180000 && o < 0x200000) o = 0x100000 + ((o - 0x100000) % 0x80000);
+        else o %= n;
     }
     return o;
 }
