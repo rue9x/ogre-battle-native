@@ -1,4 +1,4 @@
-// PNG reader/writer. No zlib: the writer emits stored deflate blocks, the reader has its own inflate.
+// PNG reader/writer. No zlib: the writer has its own deflate encoder (LZ77 + Huffman), the reader its own inflate.
 #include "res/png.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -35,26 +35,18 @@ static uint8_t *put_chunk(uint8_t *q, const char *type, const uint8_t *d, uint32
     return q + 12 + n;
 }
 
+static uint8_t *zlib_deflate(const uint8_t *in, size_t n, size_t *outn);
+
 // Build a PNG from raw scanlines (each already prefixed with a filter byte). plte: ncol*3 bytes or NULL.
 static int build_png(uint8_t **out, size_t *outlen, const uint8_t *raw, size_t raw_n, int w, int h,
                      int ctype, const uint8_t *plte, int ncol) {
-    size_t nblk = (raw_n + 65534) / 65535;
-    if (!nblk) nblk = 1;
-    size_t zn = 2 + raw_n + nblk * 5 + 4;
+    size_t zn;
+    uint8_t *z = zlib_deflate(raw, raw_n, &zn);
+    if (!z) return -1;
     size_t total = 8 + 25 + (plte ? 12 + (size_t)ncol * 3 : 0) + 12 + zn + 12;
-    uint8_t *buf = malloc(total + 16), *z = malloc(zn);
-    if (!buf || !z) { free(buf); free(z); return -1; }
-    uint8_t *q = z;
-    *q++ = 0x78; *q++ = 0x01;
-    size_t off = 0;
-    do {
-        size_t len = raw_n - off < 65535 ? raw_n - off : 65535;
-        *q++ = off + len >= raw_n;
-        *q++ = len & 0xff; *q++ = len >> 8; *q++ = ~len & 0xff; *q++ = (~len >> 8) & 0xff;
-        if (len) memcpy(q, raw + off, len);
-        q += len; off += len;
-    } while (off < raw_n);
-    be32(q, adler32(raw, raw_n)); q += 4;
+    uint8_t *buf = malloc(total + 16);
+    if (!buf) { free(z); return -1; }
+    uint8_t *q = z + zn;
     uint8_t *p = buf;
     memcpy(p, "\x89PNG\r\n\x1a\n", 8); p += 8;
     uint8_t ih[13]; be32(ih, (uint32_t)w); be32(ih + 4, (uint32_t)h);
@@ -75,6 +67,31 @@ static int save_file(const char *path, const uint8_t *d, size_t n) {
     return (fclose(f) == 0 && k == n) ? 0 : -1;
 }
 
+// Pick per row the filter with the smallest sum of absolute (signed) residuals. src rows carry a
+// leading 0 filter byte and are unfiltered; dst gets the filtered rows.
+static int paeth_pred(int a, int b, int c);
+static void filter_rows(uint8_t *dst, const uint8_t *src, size_t stride, int h, int bpp) {
+    size_t n = stride - 1;
+    uint8_t tmp[5][4097 * 4];
+    for (int y = 0; y < h; y++) {
+        const uint8_t *r = src + (size_t)y * stride + 1, *u = y ? r - stride : NULL;
+        long best = -1; int bf = 0;
+        for (int f = 0; f < 5; f++) {
+            long sum = 0;
+            for (size_t i = 0; i < n; i++) {
+                int a = i >= (size_t)bpp ? r[i - bpp] : 0, b = u ? u[i] : 0, c = (u && i >= (size_t)bpp) ? u[i - bpp] : 0, p;
+                switch (f) { case 1: p = a; break; case 2: p = b; break; case 3: p = (a + b) >> 1; break; case 4: p = paeth_pred(a, b, c); break; default: p = 0; }
+                int v = (uint8_t)(r[i] - p);
+                tmp[f][i] = (uint8_t)v;
+                sum += v < 128 ? v : 256 - v;
+            }
+            if (best < 0 || sum < best) { best = sum; bf = f; }
+        }
+        uint8_t *o = dst + (size_t)y * stride;
+        o[0] = (uint8_t)bf; memcpy(o + 1, tmp[bf], n);
+    }
+}
+
 void write_png(const char *path, const uint32_t *px, int w, int h) {
     if (w < 1 || h < 1 || w > PNG_MAX_DIM || h > PNG_MAX_DIM) return;
     size_t stride = (size_t)w * 3 + 1, raw_n = stride * (size_t)h;
@@ -88,6 +105,8 @@ void write_png(const char *path, const uint32_t *px, int w, int h) {
             r[1 + x * 3] = c >> 16; r[2 + x * 3] = c >> 8; r[3 + x * 3] = c;
         }
     }
+    uint8_t *flt = malloc(raw_n);
+    if (flt) { filter_rows(flt, raw, stride, h, 3); free(raw); raw = flt; }   // on failure keep unfiltered
     uint8_t *png; size_t n;
     if (build_png(&png, &n, raw, raw_n, w, h, 2, NULL, 0) == 0) { save_file(path, png, n); free(png); }
     free(raw);
@@ -173,6 +192,251 @@ static const uint16_t LBASE[29] = {3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,4
 static const uint8_t LEXT[29] = {0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0};
 static const uint16_t DBASE[30] = {1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577};
 static const uint8_t DEXT[30] = {0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13};
+
+// ---------------------------------------------------------------- deflate encoder
+// LZ77 (hash chains, one-step lazy matching) + per-block choice of stored / fixed / dynamic Huffman.
+
+typedef struct { uint8_t *p; size_t n, cap; uint64_t acc; int cnt, oom; } BW;
+
+static void bw_byte(BW *w, uint8_t v) {
+    if (w->n == w->cap) {
+        size_t nc = w->cap ? w->cap * 2 : 4096;
+        uint8_t *t = realloc(w->p, nc);
+        if (!t) { w->oom = 1; w->n = 0; return; }
+        w->p = t; w->cap = nc;
+    }
+    w->p[w->n++] = v;
+}
+static void bw_put(BW *w, uint32_t v, int n) {   // LSB first
+    w->acc |= (uint64_t)v << w->cnt; w->cnt += n;
+    while (w->cnt >= 8) { bw_byte(w, (uint8_t)w->acc); w->acc >>= 8; w->cnt -= 8; }
+}
+static void bw_align(BW *w) { if (w->cnt) bw_put(w, 0, 8 - w->cnt); }
+
+static uint32_t rev_bits(uint32_t v, int n) { uint32_t r = 0; while (n--) { r = r << 1 | (v & 1); v >>= 1; } return r; }
+
+// Canonical codes (already bit-reversed for LSB-first output).
+static void make_codes(const uint8_t *len, int n, uint16_t *code) {
+    uint16_t cnt[16] = {0}, next[16];
+    for (int i = 0; i < n; i++) cnt[len[i]]++;
+    cnt[0] = 0;
+    uint32_t c = 0;
+    for (int l = 1; l < 16; l++) { c = (c + cnt[l - 1]) << 1; next[l] = (uint16_t)c; }
+    for (int i = 0; i < n; i++) code[i] = len[i] ? (uint16_t)rev_bits(next[len[i]]++, len[i]) : 0;
+}
+
+// Length-limited Huffman code lengths: build a plain tree, flatten frequencies and retry if too deep.
+static void huff_lengths(const uint32_t *freq, int n, int maxlen, uint8_t *len) {
+    uint32_t f[288];
+    for (int i = 0; i < n; i++) { f[i] = freq[i]; len[i] = 0; }
+    int used = 0, last = 0;
+    for (int i = 0; i < n; i++) if (f[i]) { used++; last = i; }
+    if (!used) return;
+    if (used == 1) { len[last] = 1; return; }
+    for (;;) {
+        uint64_t w[576]; int par[576], act[288], na = 0, nn = n;
+        for (int i = 0; i < n; i++) { w[i] = f[i]; par[i] = -1; if (f[i]) act[na++] = i; }
+        while (na > 1) {
+            int a = 0, b = 1;
+            if (w[act[b]] < w[act[a]]) { a = 1; b = 0; }
+            for (int i = 2; i < na; i++) {
+                if (w[act[i]] < w[act[a]]) { b = a; a = i; }
+                else if (w[act[i]] < w[act[b]]) b = i;
+            }
+            int x = act[a], y = act[b];
+            w[nn] = w[x] + w[y]; par[nn] = -1; par[x] = par[y] = nn;
+            if (a > b) { int t = a; a = b; b = t; }
+            act[a] = nn++;
+            act[b] = act[--na];
+        }
+        int deep = 0;
+        for (int i = 0; i < n; i++) {
+            if (!f[i]) continue;
+            int d = 0;
+            for (int k = i; par[k] >= 0; k = par[k]) d++;
+            len[i] = (uint8_t)d;
+            if (d > maxlen) deep = 1;
+        }
+        if (!deep) return;
+        for (int i = 0; i < n; i++) if (f[i]) f[i] = (f[i] + 1) >> 1;
+    }
+}
+
+typedef struct {
+    uint8_t ll[288], dl[30];
+    uint16_t lc[288], dc[30];
+} Codes;
+
+static void fixed_codes(Codes *c) {
+    int i = 0;
+    for (; i < 144; i++) c->ll[i] = 8;
+    for (; i < 256; i++) c->ll[i] = 9;
+    for (; i < 280; i++) c->ll[i] = 7;
+    for (; i < 288; i++) c->ll[i] = 8;
+    for (i = 0; i < 30; i++) c->dl[i] = 5;
+    make_codes(c->ll, 288, c->lc); make_codes(c->dl, 30, c->dc);
+}
+
+static int len_sym(int len) { int s = 28; while (LBASE[s] > len) s--; return s; }
+static int dist_sym(int d) { int s = 29; while (DBASE[s] > d) s--; return s; }
+
+#define TOK_MATCH(l, d) (((uint32_t)(l) << 16) | (uint32_t)(d))
+
+static void emit_tokens(BW *w, const uint32_t *tok, int nt, const Codes *c) {
+    for (int i = 0; i < nt; i++) {
+        uint32_t t = tok[i], l = t >> 16;
+        if (!l) { bw_put(w, c->lc[t], c->ll[t]); continue; }
+        int d = (int)(t & 0xffff), ls = len_sym((int)l), ds = dist_sym(d);
+        bw_put(w, c->lc[257 + ls], c->ll[257 + ls]);
+        if (LEXT[ls]) bw_put(w, l - LBASE[ls], LEXT[ls]);
+        bw_put(w, c->dc[ds], c->dl[ds]);
+        if (DEXT[ds]) bw_put(w, (uint32_t)(d - DBASE[ds]), DEXT[ds]);
+    }
+    bw_put(w, c->lc[256], c->ll[256]);
+}
+
+// One block: pick the smallest of stored / fixed / dynamic.
+static void emit_block(BW *w, const uint32_t *tok, int nt, const uint8_t *raw, size_t rawn, int last) {
+    uint32_t lf[288] = {0}, df[30] = {0};
+    uint64_t extra = 0;
+    for (int i = 0; i < nt; i++) {
+        uint32_t t = tok[i], l = t >> 16;
+        if (!l) { lf[t]++; continue; }
+        int ls = len_sym((int)l), ds = dist_sym((int)(t & 0xffff));
+        lf[257 + ls]++; df[ds]++;
+        extra += LEXT[ls] + DEXT[ds];
+    }
+    lf[256] = 1;
+    Codes dyn, fix;
+    fixed_codes(&fix);
+    huff_lengths(lf, 286, 15, dyn.ll);
+    memset(dyn.ll + 286, 0, 2);
+    huff_lengths(df, 30, 15, dyn.dl);
+    int nd = 0; for (int i = 0; i < 30; i++) if (df[i]) nd++;
+    if (!nd) dyn.dl[0] = 1;
+    int nlen = 286; while (nlen > 257 && !dyn.ll[nlen - 1]) nlen--;
+    int ndist = 30; while (ndist > 1 && !dyn.dl[ndist - 1]) ndist--;
+    // run-length encode the code lengths
+    uint8_t seq[320], all[320]; int ns = 0, na = 0;
+    uint8_t xb[320];
+    memcpy(all, dyn.ll, (size_t)nlen); memcpy(all + nlen, dyn.dl, (size_t)ndist); na = nlen + ndist;
+    for (int i = 0; i < na;) {
+        int v = all[i], r = 1;
+        while (i + r < na && all[i + r] == v) r++;
+        if (v == 0 && r >= 3) { int k = r > 138 ? 138 : r; if (k >= 11) { seq[ns] = 18; xb[ns++] = (uint8_t)(k - 11); } else { seq[ns] = 17; xb[ns++] = (uint8_t)(k - 3); } i += k; }
+        else if (v != 0 && r >= 4) {
+            seq[ns] = (uint8_t)v; xb[ns++] = 0; i++; r--;
+            int k = r > 6 ? 6 : r; seq[ns] = 16; xb[ns++] = (uint8_t)(k - 3); i += k;
+        } else { seq[ns] = (uint8_t)v; xb[ns++] = 0; i++; }
+    }
+    uint32_t cf[19] = {0};
+    for (int i = 0; i < ns; i++) cf[seq[i]]++;
+    uint8_t cl[19]; uint16_t cc[19];
+    huff_lengths(cf, 19, 7, cl);
+    make_codes(cl, 19, cc);
+    static const uint8_t ORD[19] = {16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15};
+    int ncl = 19; while (ncl > 4 && !cl[ORD[ncl - 1]]) ncl--;
+    uint64_t hdr = 14 + 3 * (uint64_t)ncl;
+    for (int i = 0; i < ns; i++) hdr += cl[seq[i]] + (seq[i] == 16 ? 2 : seq[i] == 17 ? 3 : seq[i] == 18 ? 7 : 0);
+    make_codes(dyn.ll, 288, dyn.lc); make_codes(dyn.dl, 30, dyn.dc);
+    uint64_t dbits = 3 + hdr + extra, fbits = 3 + extra;
+    for (int i = 0; i < 286; i++) { dbits += (uint64_t)lf[i] * dyn.ll[i]; fbits += (uint64_t)lf[i] * fix.ll[i]; }
+    for (int i = 0; i < 30; i++) { dbits += (uint64_t)df[i] * dyn.dl[i]; fbits += (uint64_t)df[i] * 5; }
+    uint64_t sbits = (uint64_t)((rawn + 65534) / 65535 + (rawn == 0)) * 40 + rawn * 8 + 8;
+    if (sbits <= dbits && sbits <= fbits) {
+        size_t off = 0;
+        do {
+            size_t n = rawn - off < 65535 ? rawn - off : 65535;
+            bw_put(w, (last && off + n >= rawn) ? 1 : 0, 1); bw_put(w, 0, 2); bw_align(w);
+            bw_put(w, (uint32_t)n, 16); bw_put(w, ~(uint32_t)n & 0xffff, 16);
+            for (size_t i = 0; i < n; i++) bw_byte(w, raw[off + i]);
+            off += n;
+        } while (off < rawn);
+    } else if (fbits <= dbits) {
+        bw_put(w, last ? 1 : 0, 1); bw_put(w, 1, 2);
+        emit_tokens(w, tok, nt, &fix);
+    } else {
+        bw_put(w, last ? 1 : 0, 1); bw_put(w, 2, 2);
+        bw_put(w, (uint32_t)(nlen - 257), 5); bw_put(w, (uint32_t)(ndist - 1), 5); bw_put(w, (uint32_t)(ncl - 4), 4);
+        for (int i = 0; i < ncl; i++) bw_put(w, cl[ORD[i]], 3);
+        for (int i = 0; i < ns; i++) {
+            bw_put(w, cc[seq[i]], cl[seq[i]]);
+            if (seq[i] == 16) bw_put(w, xb[i], 2);
+            else if (seq[i] == 17) bw_put(w, xb[i], 3);
+            else if (seq[i] == 18) bw_put(w, xb[i], 7);
+        }
+        emit_tokens(w, tok, nt, &dyn);
+    }
+}
+
+#define LZ_WIN 32768
+#define LZ_HASH 15
+#define LZ_CHAIN 96
+#define LZ_BLOCK_TOKENS 32768
+
+static uint32_t lz_hash(const uint8_t *p) { return ((uint32_t)p[0] * 506832829u ^ (uint32_t)p[1] * 2654435761u ^ (uint32_t)p[2] * 40503u) * 2246822519u >> (32 - LZ_HASH); }
+
+typedef struct { const uint8_t *d; size_t n; int32_t *head; int32_t *prev; } LZ;
+
+static void lz_insert(LZ *z, size_t i) {
+    if (i + 3 > z->n) return;
+    uint32_t h = lz_hash(z->d + i);
+    z->prev[i & (LZ_WIN - 1)] = z->head[h];
+    z->head[h] = (int32_t)(i + 1);
+}
+
+static int lz_find(const LZ *z, size_t i, int *dist) {
+    if (i + 3 > z->n) return 0;
+    size_t maxl = z->n - i < 258 ? z->n - i : 258;
+    int best = 0, chain = LZ_CHAIN;
+    int32_t c = z->head[lz_hash(z->d + i)];
+    while (c > 0 && chain--) {
+        size_t p = (size_t)c - 1;
+        if (i - p > LZ_WIN) break;
+        if (z->d[p + best] == z->d[i + best] || best == 0) {
+            size_t l = 0;
+            while (l < maxl && z->d[p + l] == z->d[i + l]) l++;
+            if ((int)l > best) { best = (int)l; *dist = (int)(i - p); if (l >= maxl) break; }
+        }
+        int32_t nx = z->prev[p & (LZ_WIN - 1)];
+        if (nx <= 0 || (size_t)nx - 1 >= p) break;
+        c = nx;
+    }
+    return best >= 3 ? best : 0;
+}
+
+// zlib stream (header, deflate, adler32) in a malloc'd buffer; NULL on out of memory.
+static uint8_t *zlib_deflate(const uint8_t *in, size_t n, size_t *outn) {
+    BW w = {0};
+    LZ z = { in, n, malloc(sizeof(int32_t) << LZ_HASH), malloc(sizeof(int32_t) * LZ_WIN) };
+    uint32_t *tok = malloc(sizeof(uint32_t) * LZ_BLOCK_TOKENS);
+    if (!z.head || !z.prev || !tok) { free(z.head); free(z.prev); free(tok); return NULL; }
+    memset(z.head, 0, sizeof(int32_t) << LZ_HASH);
+    bw_byte(&w, 0x78); bw_byte(&w, 0x9c);
+    int nt = 0;
+    size_t i = 0, bstart = 0;
+    while (i < n) {
+        int dist = 0, len = lz_find(&z, i, &dist);
+        if (len && len < 32 && i + 1 < n) {   // lazy: is the next position clearly better?
+            lz_insert(&z, i);
+            int d2 = 0, l2 = lz_find(&z, i + 1, &d2);
+            if (l2 > len + 1) { tok[nt++] = in[i]; i++; len = 0; }
+            else { for (size_t k = i + 1; k < i + (size_t)len; k++) lz_insert(&z, k); tok[nt++] = TOK_MATCH(len, dist); i += (size_t)len; }
+        } else if (len) {
+            for (size_t k = i; k < i + (size_t)len; k++) lz_insert(&z, k);
+            tok[nt++] = TOK_MATCH(len, dist); i += (size_t)len;
+        } else { lz_insert(&z, i); tok[nt++] = in[i]; i++; }
+        if (nt >= LZ_BLOCK_TOKENS - 1 && i < n) { emit_block(&w, tok, nt, in + bstart, i - bstart, 0); nt = 0; bstart = i; }
+    }
+    emit_block(&w, tok, nt, in + bstart, i - bstart, 1);
+    bw_align(&w);
+    uint32_t ad = adler32(in, n);
+    for (int s = 24; s >= 0; s -= 8) bw_byte(&w, (uint8_t)(ad >> s));
+    free(z.head); free(z.prev); free(tok);
+    if (w.oom) { free(w.p); return NULL; }
+    *outn = w.n;
+    return w.p;
+}
 
 typedef struct { uint8_t *out; size_t cap, pos; } Out;
 
@@ -300,7 +564,7 @@ typedef struct {
     uint8_t *raw;       // h * stride unfiltered bytes
 } Dec;
 
-static int paeth(int a, int b, int c) {
+static int paeth_pred(int a, int b, int c) {
     int p = a + b - c, pa = abs(p - a), pb = abs(p - b), pc = abs(p - c);
     return (pa <= pb && pa <= pc) ? a : (pb <= pc ? b : c);
 }
@@ -386,7 +650,7 @@ static int png_decode(const uint8_t *d, size_t n, Dec *D, char *err, size_t errl
             case 1: row[i] += a; break;
             case 2: row[i] += b; break;
             case 3: row[i] += (a + b) >> 1; break;
-            case 4: row[i] += paeth(a, b, c); break;
+            case 4: row[i] += paeth_pred(a, b, c); break;
             }
         }
     }

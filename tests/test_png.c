@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include "check.h"
 #include "res/crc32.h"
 #include "res/png.h"
@@ -181,6 +182,63 @@ int main(void) {
         n = make_png(pngb, 4, 4, 8, 0, 0, zero, 1); CHECK(expect_fail(pngb, n, "grayscale"));
         n = make_png(pngb, 4, 4, 16, 2, 0, zero, 1); CHECK(expect_fail(pngb, n, "bit depth"));
         n = make_png(pngb, 4, 4, 8, 5, 0, zero, 1); CHECK(expect_fail(pngb, n, "colour type"));
+    }
+    // --- deflate encoder: round trips of random / repetitive / smooth images, many sizes
+    {
+        static const int dims[][2] = { {1,1},{2,1},{1,2},{3,5},{7,7},{16,16},{31,17},{64,64},{100,3},{255,256},{257,2},
+                                       {300,300},{512,512},{1000,70},{1024,1024} };
+        uint32_t seed = 12345;
+        for (size_t di = 0; di < sizeof dims / sizeof dims[0]; di++) {
+            int w = dims[di][0], h = dims[di][1];
+            size_t np = (size_t)w * h;
+            uint8_t *px = malloc(np); uint32_t *rgb = malloc(np * 4);
+            uint32_t pal[256]; for (int i = 0; i < 256; i++) pal[i] = (uint32_t)i * 0x010203u & 0xffffff;
+            for (int kind = 0; kind < 4; kind++) {
+                for (size_t i = 0; i < np; i++) {
+                    seed = seed * 1664525u + 1013904223u;
+                    int x = (int)(i % w), y = (int)(i / w);
+                    uint8_t v = kind == 0 ? (uint8_t)(seed >> 24) : kind == 1 ? 7 : kind == 2 ? (uint8_t)((x / 8 + y / 8) & 3) : (uint8_t)(((seed >> 24) & 3) + x / 16);
+                    px[i] = v;
+                    rgb[i] = kind == 0 ? (seed & 0xffffff) : kind == 1 ? 0x123456 : (uint32_t)(v * 40) << 16 | (uint32_t)(x + y) << 8 | (uint32_t)v;
+                }
+                // indexed, 256 colours
+                { ERR; uint8_t *png; size_t n; uint8_t *r = NULL; int rw, rh, nc; uint32_t rp[256];
+                  CHECK(png_encode_indexed(&png, &n, px, w, h, pal, 256, err, sizeof err) == 0);
+                  CHECK(png_read_indexed(png, n, &r, &rw, &rh, rp, &nc, err, sizeof err) == 0);
+                  CHECK(r && rw == w && rh == h && nc == 256 && !memcmp(r, px, np) && !memcmp(rp, pal, sizeof pal));
+                  if (kind == 1 && np >= 4096) CHECK(n < 1100 + np / 100);   // highly repetitive data must shrink a lot
+                  free(r); free(png); }
+                // RGB via write_png
+                { char path[] = "/tmp/ogre_test_png_XXXXXX"; int fd = mkstemp(path); CHECK(fd >= 0);
+                  if (fd < 0) continue;
+                  close(fd);
+                  write_png(path, rgb, w, h);
+                  FILE *f = fopen(path, "rb"); CHECK(f != NULL);
+                  if (f) {
+                      fseek(f, 0, SEEK_END); long fl = ftell(f); fseek(f, 0, SEEK_SET);
+                      uint8_t *d = malloc((size_t)fl); CHECK(fread(d, 1, (size_t)fl, f) == (size_t)fl); fclose(f);
+                      ERR; uint8_t *r = NULL; int rw, rh;
+                      CHECK(png_read_rgb(d, (size_t)fl, &r, &rw, &rh, err, sizeof err) == 0);
+                      int bad = !r || rw != w || rh != h;
+                      for (size_t i = 0; !bad && i < np; i++)
+                          bad = r[i*4] != (rgb[i] >> 16 & 255) || r[i*4+1] != (rgb[i] >> 8 & 255) || r[i*4+2] != (rgb[i] & 255) || r[i*4+3] != 255;
+                      CHECK(!bad);
+                      free(r); free(d);
+                  }
+                  remove(path); }
+            }
+            free(px); free(rgb);
+        }
+        // small palettes (2 and 16 colours) and a single-colour image with ncolors 1
+        { uint8_t px[64 * 64]; uint32_t pal[16]; for (int i = 0; i < 16; i++) pal[i] = (uint32_t)i * 0x111111u;
+          for (int nc = 1; nc <= 16; nc += (nc == 1 ? 1 : 14)) {
+              for (int i = 0; i < 64 * 64; i++) px[i] = (uint8_t)(((i * 7) ^ (i >> 5)) % nc);
+              ERR; uint8_t *png, *r = NULL; size_t n; int rw, rh, rnc; uint32_t rp[256];
+              CHECK(png_encode_indexed(&png, &n, px, 64, 64, pal, nc, err, sizeof err) == 0);
+              CHECK(png_read_indexed(png, n, &r, &rw, &rh, rp, &rnc, err, sizeof err) == 0);
+              CHECK(r && rnc == nc && !memcmp(r, px, sizeof px));
+              free(r); free(png);
+          } }
     }
     return g_failures != 0;
 }
