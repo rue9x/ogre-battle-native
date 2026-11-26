@@ -100,7 +100,7 @@ int main(int argc, char **argv) {
     char *t2, *t3;
     CHECK(events_to_text(a, IMG, &t2, err, sizeof err) == 0);
     CHECK(strstr(t2, "S88E4:") && strstr(t2, "if_not_flag 214 S890B") && strstr(t2, "add_goth 1000") &&
-          strstr(t2, "set_flag 2FF") && strstr(t2, "op_12 1234 5678 S890B") && strstr(t2, "town 29 0 S88E4") &&
+          strstr(t2, "set_flag 2FF") && strstr(t2, "if_goth_below 1234 5678 S890B") && strstr(t2, "town 29 0 S88E4") &&
           strstr(t2, "special 21 SB97C") && strstr(t2, "    db 00 FF"));
     CHECK(apply(base, t2, &b, err) == 0 && !memcmp(a, b, IMG));
     CHECK(events_to_text(b, IMG, &t3, err, sizeof err) == 0 && !strcmp(t2, t3));
