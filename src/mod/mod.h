@@ -12,6 +12,10 @@
 //   [dialogue]                    ; repeatable: a partial stage dialogue block (res/dialogue.h)
 //   file = intro.tsv
 //   block = 117                   ; 117..152
+//   [sample]                      ; repeatable: replace an instrument sample (res/audio.h)
+//   file = hit.wav
+//   name = s00                    ; see audio/samples.ini
+//   loop = 32                     ; optional loop start in samples (multiple of 16)
 #pragma once
 #include <stddef.h>
 #include <stdint.h>

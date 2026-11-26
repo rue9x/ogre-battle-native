@@ -36,6 +36,10 @@ schema = classes        ; which table it changes (see "Tables")
 file = intro.tsv
 block = 117             ; 117..152
 
+[sample]                ; one section per instrument sample (see "Samples")
+file = horn.wav
+name = s02              ; a section name from data/base/audio/samples.ini
+
 [graphics]              ; one section per graphics block (see "Graphics")
 file = logo.png
 name = intro_mode7_tiles  ; a section name from data/base/graphics/graphics.ini
@@ -263,6 +267,28 @@ dialogue. A block found from code (`source = offset 0x...`) must stay in place. 
 does not fit in the original space, the game stops with an error that names the file. Simple
 edits usually pack smaller than the original; noisy ones may not.
 
+## Samples
+
+The installer exports the 30 instrument samples as `data/base/audio/samples/<name>.wav` (16-bit
+mono, 32000 Hz) and lists them in `data/base/audio/samples.ini`: where each is stored, its size
+(`bytes`, `samples`), its loop start in samples (`loop`, or `none` for a one-shot sound) and the
+directory slots (instruments) that use it. `s00`..`s44` are always loaded; `swap0`..`swap6` are
+alternatives the game loads into slot 60. See [AUDIO.md](AUDIO.md).
+
+```ini
+[sample]
+file = horn.wav
+name = s02
+loop = 512      ; optional: loop start in samples, a multiple of 16
+```
+
+- The WAV may be 8- or 16-bit PCM, mono or stereo (mixed to mono). It is not resampled: the game
+  plays it at the pitch of the original sample, so use the exported WAV's rate and pitch as a guide.
+- A replacement cannot be longer than `samples` in `samples.ini` (rounded up to 16). A shorter one
+  is fine. A second mod that replaces the same sample can only use the length the first left.
+- Without `loop`, a looping sample keeps its loop start and a one-shot stays a one-shot.
+- At start the WAV is converted to the SNES sample format (BRR) and written in place.
+
 ## Examples
 
 `examples/mods/` in the source tree:
@@ -274,6 +300,6 @@ edits usually pack smaller than the original; noisy ones may not.
 ## Limits
 
 Tables have the sizes of the original game, so mods cannot add new classes or items yet.
-Maps, scenarios and music are not editable yet. Only the palettes listed under "Palettes" can be edited. Stage dialogue can be edited, but not
+Maps, scenarios and music sequences are not editable yet (instrument samples are). Only the palettes listed under "Palettes" can be edited. Stage dialogue can be edited, but not
 added to beyond the size limit above. Graphics can be replaced but keep their size. Both are tracked in
 [ROADMAP.md](ROADMAP.md) (Milestone 4).
