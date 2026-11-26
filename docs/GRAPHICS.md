@@ -249,7 +249,12 @@ SNES order (16 tiles per row), so PNG -> tiles -> `lz_compress` (`src/res/lz.c`)
 1. Tarot card art arrangement (tilemap id -> tile) and the exact `0xD80` copy layout.
 2. Palettes for busts, backdrops, title and battle effects (built by scene code in WRAM).
 3. Unit -> palette descriptor mapping, number of descriptors at `01:E723`, final slot order of the three ramps.
-4. Loader and consumer of the 96 u8 maps (master 175-270) and what the 4 maps per stage mean.
+4. Loader of the 96 u8 maps (master 175-270). Verified: they are Mode 7 tilemaps, 64x64 tiles (one byte per tile).
+   On the first stage's map screen (`$F925` = 0) VRAM's Mode 7 map (low bytes, 128x128) holds master 175 in its top-left
+   64x64 quadrant (4092 of 4096 cells; the other 4 are a 2x2 town graphic patched at runtime), the rest is 0. Some maps
+   use only 64x32 (half zeros). The map is not decoded again after a battle (`--trace-call 00:9893` shows no block from
+   banks `$21-$26`), and the index is computed (no `LDA #$FD5D`-style reference), so the stage -> map mapping still
+   needs a trace of a stage start.
 5. Contents of the 55 master 72-126 tilemap/data blocks and the 37 `unclassified` blocks (tilemaps/data/HDMA).
 6. Battle sprite sheets larger than 4096 bytes: which parts go to which OBJ VRAM area; OAM sprite compositions.
 7. Audio blocks `0x70000..0x7C88F`: loaded at boot to `7F:0000` (`0C:80A1` table); assumed music sequence data.
