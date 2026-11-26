@@ -98,10 +98,16 @@ int frontend_run(const Options *o) {
                 // logical-size rendering gives us SNES screen coordinates directly
                 ui_mouse_move(ev.motion.x, ev.motion.y);
             } else if (ev.type == SDL_MOUSEBUTTONDOWN &&
-                       (ev.button.button == SDL_BUTTON_LEFT || ev.button.button == SDL_BUTTON_RIGHT)) {
+                       (ev.button.button == SDL_BUTTON_LEFT || ev.button.button == SDL_BUTTON_RIGHT ||
+                        ev.button.button == SDL_BUTTON_MIDDLE)) {
                 ui_mouse_move(ev.button.x, ev.button.y);
                 ui_mouse_click(ev.button.x, ev.button.y,
-                               ev.button.button == SDL_BUTTON_RIGHT ? UI_CLICK_RIGHT : UI_CLICK_LEFT);
+                               ev.button.button == SDL_BUTTON_RIGHT    ? UI_CLICK_RIGHT
+                               : ev.button.button == SDL_BUTTON_MIDDLE ? UI_CLICK_MIDDLE
+                                                                       : UI_CLICK_LEFT);
+            } else if (ev.type == SDL_MOUSEWHEEL) {
+                int steps = ev.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -ev.wheel.y : ev.wheel.y;
+                if (steps) ui_mouse_wheel(steps);
             } else if (ev.type == SDL_CONTROLLERDEVICEADDED) {
                 pad_open(pads, ev.cdevice.which);
             } else if (ev.type == SDL_CONTROLLERDEVICEREMOVED) {

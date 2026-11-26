@@ -107,7 +107,10 @@ int headless_run(const Options *o) {
         for (int c = 0; c < o->nclicks; c++)
             if (o->clicks[c].f == f) {
                 ui_mouse_move(o->clicks[c].x, o->clicks[c].y);
-                if (o->clicks[c].r != 2) ui_mouse_click(o->clicks[c].x, o->clicks[c].y, o->clicks[c].r ? UI_CLICK_RIGHT : UI_CLICK_LEFT);
+                if (o->clicks[c].r == 3 || o->clicks[c].r == 4) ui_mouse_wheel(o->clicks[c].r == 3 ? 1 : -1);
+                else if (o->clicks[c].r != 2)
+                    ui_mouse_click(o->clicks[c].x, o->clicks[c].y,
+                                   o->clicks[c].r == 1 ? UI_CLICK_RIGHT : o->clicks[c].r == 5 ? UI_CLICK_MIDDLE : UI_CLICK_LEFT);
             }
         g_joy[0] = script_buttons(f);
         for (int k = 0; k < o->npokes; k++)

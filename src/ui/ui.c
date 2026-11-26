@@ -12,6 +12,11 @@ static int click_pending;
 static int click_x, click_y;
 static UiClick click_button;
 static int click_age; // frames since the click; unclaimed clicks expire
+// Unclaimed wheel steps expire too, but later than clicks: a screen may be busy redrawing for
+// several frames after each step (the number prompt reprints its text), and a quick flick of the
+// wheel should still land.
+#define WHEEL_LIFETIME 15
+static int wheel_steps, wheel_age;
 static int mouse_moved;
 static unsigned motion_serial;
 static int motion_age = 1 << 30;
@@ -30,9 +35,15 @@ void ui_mouse_click(int x, int y, UiClick button) {
     click_age = 0;
 }
 
+void ui_mouse_wheel(int steps) {
+    wheel_steps += steps;
+    wheel_age = 0;
+}
+
 void ui_end_frame(void) {
     if (motion_age < (1 << 30)) motion_age++;
     if (click_pending && ++click_age > 2) click_pending = 0;
+    if (wheel_steps && ++wheel_age > WHEEL_LIFETIME) wheel_steps = 0;
 }
 
 void ui_begin_targets(const char *owner) {
@@ -70,6 +81,12 @@ int ui_take_click(UiClick *button) {
     if (click_button == UI_CLICK_RIGHT) return -1;
     int i = target_at(click_x, click_y);
     return i < 0 ? -1 : targets[i].id;
+}
+
+int ui_take_wheel(void) {
+    int s = wheel_steps;
+    wheel_steps = 0;
+    return s;
 }
 
 int ui_take_any_click(UiClick *button) {

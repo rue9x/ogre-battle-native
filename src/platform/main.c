@@ -73,11 +73,11 @@ int main(int argc, char **argv) {
 #endif
         else if (!strcmp(argv[i], "--joy-trace")) { extern int g_joy_trace; g_joy_trace = 1; }
         else if (!strcmp(argv[i], "--click") && i + 1 < argc && o->nclicks < 4096) {
-            // F:x,y[,r]
+            // F:x,y[,r|,m|,h|,u|,d]  right click, middle click, hover only, wheel up, wheel down
             int f, x, y; char r = 0;
             if (sscanf(argv[++i], "%d:%d,%d,%c", &f, &x, &y, &r) >= 3) {
                 int n = o->nclicks++;
-                o->clicks[n].f = f; o->clicks[n].x = x; o->clicks[n].y = y; o->clicks[n].r = r == 'r' ? 1 : r == 'h' ? 2 : 0;
+                o->clicks[n].f = f; o->clicks[n].x = x; o->clicks[n].y = y; o->clicks[n].r = r == 'r' ? 1 : r == 'h' ? 2 : r == 'u' ? 3 : r == 'd' ? 4 : r == 'm' ? 5 : 0;
             }
         }
         else if (!strcmp(argv[i], "--oam-dump") && i + 1 < argc) o->oam_frame = atoi(argv[++i]);

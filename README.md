@@ -89,6 +89,10 @@ into controller presses:
 - **Left click:** activates the option under the pointer, or continues a text box. On the map
   it selects the unit or spot under the pointer, including choosing where a unit should march.
 - **Right click:** cancels or goes back, wherever the game offers that.
+- **Middle click:** shows an option's info page where the game has one (the Select button, e.g.
+  item descriptions in a shop).
+- **Wheel:** changes amounts, such as how many items to buy: the wheel steps the digit under the
+  pointer.
 - Clicks that don't land on an option do nothing.
 - The keyboard and gamepad keep working alongside the mouse.
 
@@ -97,7 +101,8 @@ into controller presses:
 | Title: New Game / Continue | `05:B1F8` | `src/game/title_screen.c` |
 | Save-slot list (DATA LOAD) | `04:B905` | `src/game/save_slots.c` |
 | Name entry grid | `04:EA8F` | `src/game/name_entry.c` |
-| Text windows: dialogue choices (Tarot questions, yes/no, unit lists, battle plan and Tarot lists, ...) | `00:E8C7` | `src/game/text_engine.c` |
+| Text windows: dialogue choices (Tarot questions, yes/no, unit lists, battle plan and Tarot lists, shop item lists, ...) | `00:E8C7` | `src/game/text_engine.c` |
+| Amount prompt (how many to buy) | `00:DD22` | `src/game/text_engine.c` |
 | "Next page" / info boxes / messages | `00:DBAF`, `00:DE0F`, `02:8505` | `src/game/prompts.c` |
 | World map: cursor follows the pointer, click commands (select unit, choose destination, ...), edge scrolling | `00:B1E0`, `00:AF87`, `00:B590` | `src/game/world_map.c` |
 | Map widget menus (unit commands, X menu, army screen icon bars) | `02:ED39` | `src/game/widget_menu.c` |
@@ -125,7 +130,7 @@ works without changes. Named WRAM locations live in `src/game/wram.h`.
 2. Disassemble it with `tools/disasm.py`.
 3. Write a module that registers a hook at the loop and calls `ui_add_target` for each option.
 
-Screens not covered yet (shops, formation editing, status pages, ...) still work with the
+Screens not covered yet still work with the
 keyboard or pad.
 
 - **F5 / F7, or Guide+RB / Guide+LB:** save / load state (`user/ogre.state`)
@@ -206,8 +211,8 @@ Headless test tools:
 - `--wav file`: record audio.
 - `--no-sram`: don't read or write the `.srm` file.
 - `--data DIR` / `--user DIR`: install directory and user directory (see above).
-- `--click F:x,y[,r|,h]`: simulate the mouse at frame F (`,r` = right click, `,h` = just move
-  the pointer there).
+- `--click F:x,y[,r|,m|,h|,u|,d]`: simulate the mouse at frame F (`,r` = right click, `,m` =
+  middle click, `,h` = just move the pointer there, `,u` / `,d` = wheel up/down one step at that point).
 - `--auto-dismiss`: press A whenever a text box is on screen.
 - `--poke16 F:ADDR=VALUE`: write a 16-bit WRAM value at frame F (for reverse engineering).
 - `--oam-dump F`: print the sprites and per-line background state at frame F.

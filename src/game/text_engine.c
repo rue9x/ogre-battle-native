@@ -2,11 +2,18 @@
 //
 //  (The "next page" prompt, 00:DBAF, is a simple OK prompt and lives in prompts.c.)
 //
+//  * Number prompt (00:DCC0 .. 00:DDA5, e.g. "How many would you like to buy?"): a two-digit
+//    amount with a cursor under one digit. Hovering a digit puts the cursor on it, the wheel
+//    changes the hovered digit by one (tens or ones, as up/down on the pad does), clicking the
+//    number accepts it and right-click cancels. All of it runs through the prompt's own code, so
+//    the 1..max clamp and the redraw are the game's.
+//
 //  * Choice prompt (00:E8C7 .. 00:EA07): the options are a table of (row, column) text cells at
 //    $1273; $26 is the option under the cursor. Every option becomes a clickable rectangle on
 //    the text window. Hovering moves the game's cursor onto it (through the game's own
 //    cursor-move routine, so the marker and sound behave exactly as with the d-pad); clicking
 //    confirms it through the game's own confirm path; right-click cancels the same way B does.
+//    Where the prompt lets Select through (shop lists: item description), middle-click does that.
 #include "cpu.h"
 #include "hooks.h"
 #include "../ui/ui.h"
@@ -18,6 +25,8 @@
 #define CHOICE_CONFIRM 0xE8E4 // stores $26 into the result, plays the confirm sound, exits
 #define CHOICE_CANCEL 0xE8FF  // same, with the "cancelled" bit set
 #define CHOICE_MOVE 0xE985    // moves the cursor by ($22, $23) and redraws the marker
+#define CHOICE_SELECT 0xE96A  // same as confirm, with the "select" bits set (info pages)
+#define CHOICE_SELECT_EXITS 0x40 // RAM_CHOICE_FLAGS: Select leaves the prompt
 
 typedef struct {
     int row, col;
@@ -149,7 +158,8 @@ static int text_choice_poll(void) {
         ram8_set(RAM_CHOICE_COL, opt[clicked].col);
         ram8_set(RAM_CHOICE_ROW, opt[clicked].row);
         ram8_set(RAM_CHOICE_INDEX, clicked);
-        cpu.pc = CHOICE_CONFIRM;
+        int info = button == UI_CLICK_MIDDLE && (ram8(RAM_CHOICE_FLAGS) & CHOICE_SELECT_EXITS);
+        cpu.pc = info ? CHOICE_SELECT : CHOICE_CONFIRM;
         return 1;
     }
     int hover = ui_hover_moved();
@@ -162,6 +172,62 @@ static int text_choice_poll(void) {
     return 0; // keyboard / pad input is handled by the original code
 }
 
+// ------------------------------------------------------------------ number prompt
+// Hooked at the top of the prompt's per-frame loop (00:DD22, A 8-bit, X/Y 16-bit), where
+// X = amount + 100 and Y = digit under the cursor (0 = tens, 1 = ones).
+#define NUMBER_POLL 0xDD22
+#define NUMBER_STEP 0xDD6D // adds RAM_NUMBER_STEP to digit Y, clamps to 1..max, redraws, loops
+#define NUMBER_EXIT 0xDD95 // returns the amount (0 when RAM_NUMBER_STEP is nonzero = cancelled)
+// The prompt prints the amount at text cell (6, 1) of its window (text script at 00:DDA6).
+#define NUMBER_COL 6
+#define NUMBER_ROW 1
+
+static int number_prompt_poll(void) {
+    if (cpu.d != 0) return 0; // the WRAM names below are direct-page variables
+    int col = ram8(RAM_TEXT_ORG_COL) + ram8(RAM_TEXT_MARGIN_COL) + NUMBER_COL;
+    int row = ram8(RAM_TEXT_ORG_ROW) + ram8(RAM_TEXT_MARGIN_ROW) + NUMBER_ROW;
+    ui_begin_targets("number prompt");
+    for (int digit = 0; digit < 2; digit++) {
+        int x, y, w, h;
+        if (!text_cell_rect(col + digit, row, 1, &x, &y, &w, &h)) return 0;
+        ui_add_target(x, y, w, h, digit);
+    }
+
+    // what the original loop sets up before it reads the pad
+    ram8_set(RAM_NUMBER_VALUE, (uint8_t)(cpu.x - 100));
+    ram8_set(RAM_NUMBER_STEP, 0);
+
+    UiClick button = UI_CLICK_NONE;
+    int clicked = ui_take_click(&button);
+    if (button == UI_CLICK_RIGHT && clicked != -2) {
+        ram8_set(RAM_NUMBER_STEP, 1);
+        cpu.pc = NUMBER_EXIT;
+        return 1;
+    }
+    if (clicked >= 0) {
+        cpu.pc = NUMBER_EXIT;
+        return 1;
+    }
+    int hovered = ui_hovered_target();
+    int wheel = ui_take_wheel();
+    if (hovered >= 0 && wheel != 0) {
+        cpu.y = hovered;
+        if (wheel > 9) wheel = 9; // the step is a signed byte, times 10 for the tens digit
+        if (wheel < -9) wheel = -9;
+        ram8_set(RAM_NUMBER_STEP, (uint8_t)wheel);
+        cpu.pc = NUMBER_STEP;
+        return 1;
+    }
+    int hover = ui_hover_moved();
+    if (hover >= 0 && hover != (int)cpu.y) {
+        cpu.y = hover; // a zero step only moves the cursor
+        cpu.pc = NUMBER_STEP;
+        return 1;
+    }
+    return 0; // keyboard / pad input is handled by the original code
+}
+
 void text_engine_install(void) {
     hook_register(HOOK_KEY(0x00, CHOICE_POLL, 1, 0), text_choice_poll, "text choice prompt");
+    hook_register(HOOK_KEY(0x00, NUMBER_POLL, 1, 0), number_prompt_poll, "number prompt");
 }

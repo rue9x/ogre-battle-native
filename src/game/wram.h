@@ -31,6 +31,11 @@ static inline void ram8_set(uint32_t a, uint8_t v) { g_wram[a] = v; }
 #define RAM_CHOICE_COUNT 0x1272  // number of options
 #define RAM_CHOICE_TABLE 0x1273  // per option: row byte, column byte
 
+// ---- text engine number prompt ("How many would you like to buy?  01", loop at 00:DD22)
+#define RAM_NUMBER_STEP 0x0000  // change to apply (signed 8-bit); on exit: nonzero = cancelled
+#define RAM_NUMBER_VALUE 0x0002 // amount shown (1..max)
+#define RAM_NUMBER_MAX 0x0020   // largest amount allowed
+
 // ---- world map cursor (the sword / hand pointer on the Mode 7 map)
 #define RAM_MAPCUR_SPEED 0x14DD // movement acceleration counter
 #define RAM_MAPCUR_X 0x14DE     // 16-bit: screen x of the cursor tip (kept in 8..231 by 00:B282)
