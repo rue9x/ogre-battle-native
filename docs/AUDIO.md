@@ -92,8 +92,17 @@ Song selection (65816 side): `0C:8062` uploads only when the id differs from `$D
 * Event table `05:AB26` (read by `05:AAAB`): pairs in the same form, `FF` = keep the current song.
 * Direct calls: `07:E79C` upload 4 (title), `04:E6F5` 6, `04:AAC9` 7, `04:AB0B` 22, `06:BE08` / `07:E0CA` 5.
 
-Seen in ARAM dumps: title screen = song 0 (upload 4), first stage map = song 4 (upload 8), first battle = song 12
-(upload 16). Songs 4-10 and 19 have 8 phrase lists that differ only in list 5 (`08 05` in the BGM table plays it).
+Seen with `--trace-call 0C:8062` (A = upload id) on a new game and from the save states:
+
+| Scene | Upload | Song |
+|---|---|---|
+| boot | 2 | (sample block `$A000`) |
+| title screen | 4 | 0 |
+| prologue with Warren, tarot questions | 6 | 2 |
+| army organisation, world map scroll | 7 | 3 |
+| first stage map (stage 0) | 8 | 4 |
+| entering a battle: first upload 35 (`swap5`, sample for slot 60), then | 16 | 12 |
+| leaving the battle: upload 3 (sample block `$DB00` back), then the stage song | 8 | 4 | Songs 4-10 and 19 have 8 phrase lists that differ only in list 5 (`08 05` in the BGM table plays it).
 Which scene uses each BGM entry is not mapped yet.
 
 Export (installer): `data/base/audio/songs/song_NN.txt` (text listing of the song, see MODDING.md) and `songs.ini`.
@@ -102,6 +111,6 @@ place when it fits, otherwise moved to the expansion area with the upload table 
 
 ## 4. Open questions
 
-1. Which scene uses each BGM table entry (beyond title, first map, first battle).
+1. Which scene uses each BGM table entry beyond the scenes in section 3 (later stages, towns, endings).
 2. The `$1C00` instrument table (sound effects?) and the pitch scale of the instrument records.
 3. Where sound effects live (upload 24 at `$1E00` or part of the driver data).
