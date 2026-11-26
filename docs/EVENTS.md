@@ -45,6 +45,8 @@ Event flags are bytes at `7E:8D08 + n` (n = 0..0x2FF); a set flag is 1.
 | `32 r` / `33 r` | `op_32` / `op_33` | branch on `$7E:F620` (the flag that picks the Lord's sprite sheet 37/38) | code read |
 | `09 b` | `add_chaos_frame N` | adds signed N to `$157C`, clamped to 0..100 (`05:872F`); `$157C` is 53 in `ogre.state`, so it is taken to be the Chaos Frame (reputation) | code read, name inferred |
 | `10 b r` / `11 b r` | `if_chaos_frame_below N L` / `if_chaos_frame_at_least N L` | branch when `$157C` < N / >= N | code read, name inferred |
+| `1A b r` / `1B b r` | `if_in_army N L` / `if_not_in_army N L` | branch when character N is / is not found by `05:BA49`, which searches the 62 army slots at `$157E` and the 100-entry list at `7E:F5BC` | code read, name inferred |
+| `3D b` .. `40 b` | `op_3D` .. `op_40` | act on the picture in slot 0 / 2 / 4 / 6 (`05:BDC1`); `3E` first plays sound `0A` through `05:AAC3` (sound table `05:AB5A`, SPC command `0C:8157`) | code read |
 | `31` | `op_31` | calls an `RTS`: no effect | verified (code) |
 | `5A` | `end_flag` | end of script, sets bit 0 of `$2C` | verified (code) |
 | `5B-5F` | `nop XX` | no effect | verified (code) |
