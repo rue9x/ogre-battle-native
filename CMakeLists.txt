@@ -48,7 +48,8 @@ find_package(SDL2 REQUIRED)
 
 # --- ogre_res: resource pack, ROM validation, INI/CRC. No SDL.
 add_library(ogre_res STATIC
-  src/res/crc32.c src/res/ini.c src/res/rom.c src/res/pack.c src/res/image.c src/res/fsutil.c)
+  src/res/crc32.c src/res/ini.c src/res/rom.c src/res/pack.c src/res/image.c src/res/fsutil.c
+  src/res/table.c src/res/schemas.c)
 target_include_directories(ogre_res PUBLIC src)
 
 # --- ogre_engine: the emulated machine, the interpreter, native UI hooks.

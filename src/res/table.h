@@ -1,0 +1,65 @@
+// Data-driven tables: a schema describes where a table's values live in the program image;
+// the installer decodes them to TSV (image -> text) and the game encodes TSV back (text -> image).
+//
+// All offsets are headerless image (ROM file) offsets. Entry id k of a numeric column is at
+// offset + (k - 1) * width, little-endian. A column may have fewer entries than the schema has
+// rows; cells for the higher ids are empty and stay empty.
+#pragma once
+#include <stddef.h>
+#include <stdint.h>
+
+typedef enum {
+    COL_U8, COL_S8, COL_U16, COL_S16,
+    COL_TEXT,   // name stored as 16-bit pointer table + NUL-terminated string block
+    COL_INFO,   // read-only annotation written by the installer, ignored when encoding
+} ColKind;
+
+typedef struct TableColumn {
+    const char *name;
+    ColKind kind;
+    uint32_t offset;       // numeric: entry for id 1. text: the pointer table (16-bit, one per id)
+    int count;             // number of entries
+    // text columns only. A pointer p refers to image offset bank_base + (p - 0x8000). The strings
+    // occupy [block_start, block_end), packed in id order, each followed by a NUL.
+    uint32_t bank_base, block_start, block_end;
+    // info columns only (may be NULL = always empty): write the cell text for id.
+    void (*info)(const uint8_t *img, size_t size, int id, char *out, size_t outlen);
+} TableColumn;
+
+typedef struct {
+    const char *name;          // also the TSV file stem
+    int rows;
+    const TableColumn *cols;
+    int ncols;
+} TableSchema;
+
+typedef struct { uint32_t offset, len; } TableRange;
+
+// Image bytes that the schema owns (and that the installer cuts out of the raw regions). Writes
+// up to max ranges to out and returns the number needed (use max 2 * ncols to be safe).
+int table_ranges(const TableSchema *s, TableRange *out, int max);
+
+// Decode the table from img into TSV text. *out is malloc'd and NUL-terminated (free it).
+// Fails if the schema does not fit the image or a text column does not have the packed layout
+// that encoding reproduces (so an install never produces a table that cannot round-trip).
+int table_decode(const TableSchema *s, const uint8_t *img, size_t size, char **out, size_t *len,
+                 char *err, size_t errlen);
+
+// Encode TSV text into img. fname is used in error messages (file:line: ...).
+//   overlay = 0: a complete table (every id, every column); anything missing is an error.
+//   overlay = 1: a partial table (id plus any columns and rows); only the given cells are
+//                written, empty cells are skipped. Text columns are re-packed from the image's
+//                current strings with the given ones replaced.
+// On error img may be partly modified: apply to a copy if that matters.
+int table_encode(const TableSchema *s, const char *text, const char *fname, uint8_t *img, size_t size,
+                 int overlay, char *err, size_t errlen);
+
+// Schema registry (src/res/schemas.c).
+const TableSchema *const *schemas_all(int *count);
+const TableSchema *schema_find(const char *name);
+
+// Text cell escapes: bytes outside printable ASCII 0x20..0x7E, plus '{', '}' and a space at either
+// end, are written as {XX}. Exposed for tests.
+char *table_text_escape(const uint8_t *s, size_t n);   // malloc'd, NUL-terminated
+// Parse a cell into bytes (no NUL allowed). Returns 0, or -1 with a message in err.
+int table_text_unescape(const char *cell, uint8_t *out, size_t *n, size_t outcap, char *err, size_t errlen);

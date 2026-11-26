@@ -113,3 +113,69 @@ int fs_exe_dir(char *out, size_t n) {
     strcpy(out, p);
     return 0;
 }
+
+int fs_read_file(const char *path, uint8_t **out, size_t *len) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return -1;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t *buf = n >= 0 ? malloc((size_t)n + 1) : NULL;
+    if (!buf || fread(buf, 1, (size_t)n, f) != (size_t)n) { fclose(f); free(buf); return -1; }
+    fclose(f);
+    buf[n] = 0;
+    *out = buf;
+    *len = (size_t)n;
+    return 0;
+}
+
+static int cmp_names(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
+
+static int list_add(char ***names, int *count, int *cap, const char *name) {
+    if (*count == *cap) {
+        int nc = *cap ? *cap * 2 : 16;
+        char **p = realloc(*names, nc * sizeof *p);
+        if (!p) return -1;
+        *names = p;
+        *cap = nc;
+    }
+    char *d = strdup(name);
+    if (!d) return -1;
+    (*names)[(*count)++] = d;
+    return 0;
+}
+
+int fs_list_dir(const char *path, char ***names, int *count) {
+    *names = NULL;
+    *count = 0;
+    int cap = 0, rc = 0;
+#ifdef _WIN32
+    char pat[1100];
+    snprintf(pat, sizeof pat, "%s\\*", path);
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA(pat, &fd);
+    if (h == INVALID_HANDLE_VALUE) return -1;
+    do {
+        if (!strcmp(fd.cFileName, ".") || !strcmp(fd.cFileName, "..")) continue;
+        if (list_add(names, count, &cap, fd.cFileName) != 0) rc = -1;
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+#else
+    DIR *d = opendir(path);
+    if (!d) return -1;
+    struct dirent *e;
+    while ((e = readdir(d))) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        if (list_add(names, count, &cap, e->d_name) != 0) rc = -1;
+    }
+    closedir(d);
+#endif
+    if (rc != 0) { fs_list_free(*names, *count); *names = NULL; *count = 0; return -1; }
+    if (*count) qsort(*names, *count, sizeof **names, cmp_names);
+    return 0;
+}
+
+void fs_list_free(char **names, int count) {
+    for (int i = 0; i < count; i++) free(names[i]);
+    free(names);
+}
