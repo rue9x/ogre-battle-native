@@ -38,7 +38,7 @@ Done screens are listed in the README "Mouse" table.
 | Shops (opened from the unit command bar on a town with a shop; item list via the `00:E8C7` choice hook, middle click = item info; amount prompt `00:DD22` with wheel) | done |
 | Formation / unit organize screens (formation, status, remove, change class incl. class list, change leader, items) | done |
 | Status pages (VIEW STATUS: unit panel pick, character pick) | done |
-| Inventory / item use (X menu ITEMS bar and the item list work through the widget and text-choice hooks; using an actual item not tested: the test save has no items) | partial |
+| Inventory / item use (map menu by right click, ITEMS bar, item list, unit and character pick; tested with HEAL: same result as the keyboard path) | done |
 
 ## Milestone 4: content decoding for mods
 

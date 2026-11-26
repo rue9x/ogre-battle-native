@@ -10,7 +10,9 @@
 //
 //  * 00:AF87 "read map command": the game asks which command the player gave this frame:
 //    0 none, 1 confirm (A), 2 cancel (B), 3 menu (X), 4 Start, 5 Select. A left click answers
-//    "confirm at the clicked spot", a right click answers "cancel".
+//    "confirm at the clicked spot", a right click answers "cancel". While the player is just
+//    browsing the map, B does nothing (its handler, via 00:ACEB, only runs in a debug build:
+//    ROM byte 00:FFF0), so there a right click answers "menu" and opens the map menu like X.
 #include "cpu.h"
 #include "hooks.h"
 #include "../ui/ui.h"
@@ -22,7 +24,16 @@
 #define RAM_MAPCUR_EDGE 0x14E7   // bit0: cursor hit the left/right limit, bit1: top/bottom
 #define READ_COMMAND 0xAF87
 
-enum { CMD_NONE = 0, CMD_CONFIRM = 1, CMD_CANCEL = 2 };
+enum { CMD_NONE = 0, CMD_CONFIRM = 1, CMD_CANCEL = 2, CMD_MENU = 3 };
+
+// 00:AF87 is reached through 00:AF03, which the map modes call; the browse loop calls it from
+// 00:AC8E, so the second return address on the stack tells that mode apart.
+#define BROWSE_RETURN 0xAC90 // 00:AC8E + 2, as JSR pushes it
+
+static int browsing_map(void) {
+    uint16_t s = cpu.s; // stack: [s+1..2] return into 00:AF03, [s+3..4] return into its caller
+    return (g_wram[(uint16_t)(s + 3)] | g_wram[(uint16_t)(s + 4)] << 8) == BROWSE_RETURN;
+}
 
 static unsigned last_motion; // pointer motion already applied to the cursor
 
@@ -104,6 +115,7 @@ static int map_read_command(void) {
     }
     int cmd = pending_command;
     pending_command = CMD_NONE;
+    if (cmd == CMD_CANCEL && browsing_map()) cmd = CMD_MENU;
     return_from_subroutine(1, cmd);
     return 1;
 }

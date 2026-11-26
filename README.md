@@ -88,7 +88,8 @@ into controller presses:
   (cursor, caption and sound).
 - **Left click:** activates the option under the pointer, or continues a text box. On the map
   it selects the unit or spot under the pointer, including choosing where a unit should march.
-- **Right click:** cancels or goes back, wherever the game offers that.
+- **Right click:** cancels or goes back, wherever the game offers that. On the map with nothing
+  to cancel, it opens the map menu (items, edit units, Tarot cards, ...), like X.
 - **Middle click:** shows an option's info page where the game has one (the Select button, e.g.
   item descriptions in a shop).
 - **Wheel:** changes amounts, such as how many items to buy: the wheel steps the digit under the
