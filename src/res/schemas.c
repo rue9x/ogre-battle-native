@@ -82,7 +82,16 @@ static const TableSchema encounters_schema = {
     "encounters", 30, encounters_cols, (int)(sizeof encounters_cols / sizeof encounters_cols[0])
 };
 
-static const TableSchema *const all[] = { &classes_schema, &items_schema, &shops_schema, &encounters_schema };
+// Character names (random unit names, named characters), 1694 rows.
+static const TableColumn names_cols[] = {
+    { .name = "name", .kind = COL_TEXT, .offset = 0x88000, .count = 1694,
+      .bank_base = 0x88000, .block_start = 0x88D3C, .block_end = 0x8BA2F },
+};
+static const TableSchema names_schema = { "names", 1694, names_cols, 1 };
+
+static const TableSchema *const all[] = {
+    &classes_schema, &items_schema, &shops_schema, &encounters_schema, &names_schema,
+};
 
 const TableSchema *const *schemas_all(int *count) {
     *count = (int)(sizeof all / sizeof all[0]);

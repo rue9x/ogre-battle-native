@@ -108,6 +108,12 @@ Neutral monsters met while moving on the stage map. Three per stage.
 | `level1` .. `level3` | u8 | level |
 | `class1` .. `class3` | u8 | class id (from `classes`) |
 
+### names (1694 rows)
+
+| Column | Type | Meaning |
+|---|---|---|
+| `name` | text | character names: the pool random units are named from, and named characters |
+
 ## Examples
 
 `examples/mods/` in the source tree:
