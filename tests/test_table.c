@@ -186,6 +186,49 @@ int main(void) {
     CHECK(table_encode(&ls, "id\ttargets\n2\t1 2 3 4\n", "l.tsv", img2, N, 1, err, sizeof err) == -1 &&
           strstr(err, "does not fit"));
 
+    // colour columns: BGR555 <-> #RRGGBB
+    static const TableColumn ccols[] = {
+        { .name = "c0", .kind = COL_COLOR, .offset = 0x2200, .count = 5, .stride = 2 },
+    };
+    static const TableSchema cs = { .name = "pal", .rows = 5, .cols = ccols, .ncols = 1 };
+    make_image(img);
+    const uint8_t cv[] = { 0xFF, 0x7F, 0x1F, 0x00, 0xE0, 0x03, 0x00, 0x7C, 0x42, 0x08 };
+    memcpy(img + 0x2200, cv, sizeof cv);
+    CHECK(table_decode(&cs, img, N, &tsv, &len, err, sizeof err) == 0);
+    CHECK(tsv && !strcmp(tsv, "id\tc0\n1\t#FFFFFF\n2\t#FF0000\n3\t#00FF00\n4\t#0000FF\n5\t#101010\n"));
+    memset(img2, 0, N);
+    CHECK(table_encode(&cs, tsv, "p.tsv", img2, N, 0, err, sizeof err) == 0 && !memcmp(img2 + 0x2200, cv, sizeof cv));
+    free(tsv);
+    nr = table_ranges(&cs, r, 8);
+    CHECK(nr == 1 && r[0].offset == 0x2200 && r[0].len == 10);
+    // every 15-bit value round-trips
+    {
+        static const TableColumn acols[] = {
+            { .name = "c0", .kind = COL_COLOR, .offset = 0x0, .count = 0x8000 },
+        };
+        static const TableSchema as = { .name = "all", .rows = 0x8000, .cols = acols, .ncols = 1 };
+        uint8_t *big = malloc(0x10000), *big2 = calloc(0x10000, 1);
+        for (unsigned v = 0; v < 0x8000; v++) { big[v * 2] = (uint8_t)v; big[v * 2 + 1] = (uint8_t)(v >> 8); }
+        CHECK(table_decode(&as, big, 0x10000, &tsv, &len, err, sizeof err) == 0);
+        CHECK(tsv && table_encode(&as, tsv, "a.tsv", big2, 0x10000, 0, err, sizeof err) == 0 && !memcmp(big, big2, 0x10000));
+        free(tsv);
+        // bit 15 set cannot round-trip
+        big[1] |= 0x80;
+        CHECK(table_decode(&as, big, 0x10000, &tsv, &len, err, sizeof err) == -1 && strstr(err, "bit 15"));
+        free(big);
+        free(big2);
+    }
+    // malformed cells name file and line
+    memcpy(img2, img, N);
+    CHECK(table_encode(&cs, "id\tc0\n1\tFF0000\n", "p.tsv", img2, N, 1, err, sizeof err) == -1 && strstr(err, "p.tsv:2:"));
+    CHECK(table_encode(&cs, "id\tc0\n1\t#FF00\n", "p.tsv", img2, N, 1, err, sizeof err) == -1 && strstr(err, "p.tsv:2:"));
+    CHECK(table_encode(&cs, "id\tc0\n1\t#FF0000\n2\t#GG0000\n", "p.tsv", img2, N, 1, err, sizeof err) == -1 &&
+          strstr(err, "p.tsv:3:"));
+    // overlay edit of one colour (lowercase accepted)
+    memcpy(img2, img, N);
+    CHECK(table_encode(&cs, "id\tc0\n3\t#0000ff\n", "p.tsv", img2, N, 1, err, sizeof err) == 0);
+    CHECK(img2[0x2204] == 0x00 && img2[0x2205] == 0x7C && !memcmp(img2 + 0x2200, cv, 4) && !memcmp(img2 + 0x2206, cv + 6, 4));
+
     free(img);
     free(img2);
     return g_failures != 0;

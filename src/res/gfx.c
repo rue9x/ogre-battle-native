@@ -1,0 +1,431 @@
+#include "res/gfx.h"
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "res/fsutil.h"
+#include "res/lzblock.h"
+#include "res/png.h"
+
+// Offsets, sizes and kinds come from docs/GRAPHICS.md (tools/gfxdump.py --list). Master 0-49 battle
+// sprite sheets, 50-71 tarot cards (palette 0B:AA63 + 30 * card, file 0x5AA63), 127-154 battle effects,
+// 155-174 terrain tilesets per stage (palette 01:E659 + 0x60 * stage, first of 3 variants), 271-273 backdrops,
+// 274-288 bust sheets (4 busts each); the rest are blocks referenced from code. menu_panel_tiles and
+// font_2bpp use battle screen palettes 1 and 0 (04:8C56); both are drawn with other palettes elsewhere.
+// Tilemaps, stage maps, audio, text and unclassified blocks are not here.
+static const GfxBlock builtin[] = {
+    { "battle_sprite_00", 0, 0x0, GFX_4BPP, 4096, 0x0, 0 },
+    { "battle_sprite_01", 1, 0x0, GFX_4BPP, 5120, 0x0, 0 },
+    { "battle_sprite_02", 2, 0x0, GFX_4BPP, 4096, 0x0, 0 },
+    { "battle_sprite_03", 3, 0x0, GFX_4BPP, 6128, 0x0, 0 },
+    { "battle_sprite_04", 4, 0x0, GFX_4BPP, 8192, 0x0, 0 },
+    { "battle_sprite_05", 5, 0x0, GFX_4BPP, 4096, 0x0, 0 },
+    { "battle_sprite_06", 6, 0x0, GFX_4BPP, 4800, 0x0, 0 },
+    { "battle_sprite_07", 7, 0x0, GFX_4BPP, 4864, 0x0, 0 },
+    { "battle_sprite_08", 8, 0x0, GFX_4BPP, 4096, 0x0, 0 },
+    { "battle_sprite_09", 9, 0x0, GFX_4BPP, 4096, 0x0, 0 },
+    { "battle_sprite_10", 10, 0x0, GFX_4BPP, 5120, 0x0, 0 },
+    { "battle_sprite_11", 11, 0x0, GFX_4BPP, 5120, 0x0, 0 },
+    { "battle_sprite_12", 12, 0x0, GFX_4BPP, 5120, 0x0, 0 },
+    { "battle_sprite_13", 13, 0x0, GFX_4BPP, 5120, 0x0, 0 },
+    { "battle_sprite_14", 14, 0x0, GFX_4BPP, 5120, 0x0, 0 },
+    { "battle_sprite_15", 15, 0x0, GFX_4BPP, 5120, 0x0, 0 },
+    { "battle_sprite_16", 16, 0x0, GFX_4BPP, 4096, 0x0, 0 },
+    { "battle_sprite_17", 17, 0x0, GFX_4BPP, 4096, 0x0, 0 },
+    { "battle_sprite_18", 18, 0x0, GFX_4BPP, 4096, 0x0, 0 },
+    { "battle_sprite_19", 19, 0x0, GFX_4BPP, 4896, 0x0, 0 },
+    { "battle_sprite_20", 20, 0x0, GFX_4BPP, 4096, 0x0, 0 },
+    { "battle_sprite_21", 21, 0x0, GFX_4BPP, 8192, 0x0, 0 },
+    { "battle_sprite_22", 22, 0x0, GFX_4BPP, 8192, 0x0, 0 },
+    { "battle_sprite_23", 23, 0x0, GFX_4BPP, 9216, 0x0, 0 },
+    { "battle_sprite_24", 24, 0x0, GFX_4BPP, 8192, 0x0, 0 },
+    { "battle_sprite_25", 25, 0x0, GFX_4BPP, 11008, 0x0, 0 },
+    { "battle_sprite_26", 26, 0x0, GFX_4BPP, 9216, 0x0, 0 },
+    { "battle_sprite_27", 27, 0x0, GFX_4BPP, 9216, 0x0, 0 },
+    { "battle_sprite_28", 28, 0x0, GFX_4BPP, 10240, 0x0, 0 },
+    { "battle_sprite_29", 29, 0x0, GFX_4BPP, 4096, 0x0, 0 },
+    { "battle_sprite_30", 30, 0x0, GFX_4BPP, 4096, 0x0, 0 },
+    { "battle_sprite_31", 31, 0x0, GFX_4BPP, 4896, 0x0, 0 },
+    { "battle_sprite_32", 32, 0x0, GFX_4BPP, 5120, 0x0, 0 },
+    { "battle_sprite_33", 33, 0x0, GFX_4BPP, 5120, 0x0, 0 },
+    { "battle_sprite_34", 34, 0x0, GFX_4BPP, 4096, 0x0, 0 },
+    { "battle_sprite_35", 35, 0x0, GFX_4BPP, 8192, 0x0, 0 },
+    { "battle_sprite_36", 36, 0x0, GFX_4BPP, 9216, 0x0, 0 },
+    { "battle_sprite_37", 37, 0x0, GFX_4BPP, 5120, 0x0, 0 },
+    { "battle_sprite_38", 38, 0x0, GFX_4BPP, 5120, 0x0, 0 },
+    { "battle_sprite_39", 39, 0x0, GFX_4BPP, 5120, 0x0, 0 },
+    { "battle_sprite_40", 40, 0x0, GFX_4BPP, 4096, 0x0, 0 },
+    { "battle_sprite_41", 41, 0x0, GFX_4BPP, 4096, 0x0, 0 },
+    { "battle_sprite_42", 42, 0x0, GFX_4BPP, 5120, 0x0, 0 },
+    { "battle_sprite_43", 43, 0x0, GFX_4BPP, 4096, 0x0, 0 },
+    { "battle_sprite_44", 44, 0x0, GFX_4BPP, 5120, 0x0, 0 },
+    { "battle_sprite_45", 45, 0x0, GFX_4BPP, 5120, 0x0, 0 },
+    { "battle_sprite_46", 46, 0x0, GFX_4BPP, 5120, 0x0, 0 },
+    { "battle_sprite_47", 47, 0x0, GFX_4BPP, 5120, 0x0, 0 },
+    { "battle_sprite_48", 48, 0x0, GFX_4BPP, 10240, 0x0, 0 },
+    { "battle_sprite_49", 49, 0x0, GFX_4BPP, 6144, 0x0, 0 },
+    { "tarot_card_00", 50, 0x0, GFX_4BPP, 2688, 0x5AA63, 15 },
+    { "tarot_card_01", 51, 0x0, GFX_4BPP, 2688, 0x5AA81, 15 },
+    { "tarot_card_02", 52, 0x0, GFX_4BPP, 2688, 0x5AA9F, 15 },
+    { "tarot_card_03", 53, 0x0, GFX_4BPP, 2688, 0x5AABD, 15 },
+    { "tarot_card_04", 54, 0x0, GFX_4BPP, 2688, 0x5AADB, 15 },
+    { "tarot_card_05", 55, 0x0, GFX_4BPP, 2688, 0x5AAF9, 15 },
+    { "tarot_card_06", 56, 0x0, GFX_4BPP, 2688, 0x5AB17, 15 },
+    { "tarot_card_07", 57, 0x0, GFX_4BPP, 2688, 0x5AB35, 15 },
+    { "tarot_card_08", 58, 0x0, GFX_4BPP, 2688, 0x5AB53, 15 },
+    { "tarot_card_09", 59, 0x0, GFX_4BPP, 2688, 0x5AB71, 15 },
+    { "tarot_card_10", 60, 0x0, GFX_4BPP, 2688, 0x5AB8F, 15 },
+    { "tarot_card_11", 61, 0x0, GFX_4BPP, 2688, 0x5ABAD, 15 },
+    { "tarot_card_12", 62, 0x0, GFX_4BPP, 2688, 0x5ABCB, 15 },
+    { "tarot_card_13", 63, 0x0, GFX_4BPP, 2688, 0x5ABE9, 15 },
+    { "tarot_card_14", 64, 0x0, GFX_4BPP, 2688, 0x5AC07, 15 },
+    { "tarot_card_15", 65, 0x0, GFX_4BPP, 2688, 0x5AC25, 15 },
+    { "tarot_card_16", 66, 0x0, GFX_4BPP, 2688, 0x5AC43, 15 },
+    { "tarot_card_17", 67, 0x0, GFX_4BPP, 2688, 0x5AC61, 15 },
+    { "tarot_card_18", 68, 0x0, GFX_4BPP, 2688, 0x5AC7F, 15 },
+    { "tarot_card_19", 69, 0x0, GFX_4BPP, 2688, 0x5AC9D, 15 },
+    { "tarot_card_20", 70, 0x0, GFX_4BPP, 2688, 0x5ACBB, 15 },
+    { "tarot_card_21", 71, 0x0, GFX_4BPP, 2688, 0x5ACD9, 15 },
+    { "battle_effect_00", 127, 0x0, GFX_4BPP, 5120, 0x0, 0 },
+    { "battle_effect_01", 128, 0x0, GFX_4BPP, 5120, 0x0, 0 },
+    { "battle_effect_02", 129, 0x0, GFX_4BPP, 4096, 0x0, 0 },
+    { "battle_effect_03", 130, 0x0, GFX_4BPP, 5120, 0x0, 0 },
+    { "battle_effect_04", 131, 0x0, GFX_4BPP, 5136, 0x0, 0 },
+    { "battle_effect_05", 132, 0x0, GFX_4BPP, 6656, 0x0, 0 },
+    { "battle_effect_06", 133, 0x0, GFX_4BPP, 8192, 0x0, 0 },
+    { "battle_effect_07", 134, 0x0, GFX_4BPP, 3072, 0x0, 0 },
+    { "battle_effect_08", 135, 0x0, GFX_4BPP, 1536, 0x0, 0 },
+    { "battle_effect_09", 136, 0x0, GFX_4BPP, 1632, 0x0, 0 },
+    { "battle_effect_10", 137, 0x0, GFX_4BPP, 3072, 0x0, 0 },
+    { "battle_effect_11", 138, 0x0, GFX_4BPP, 6144, 0x0, 0 },
+    { "battle_effect_12", 139, 0x0, GFX_4BPP, 2048, 0x0, 0 },
+    { "battle_effect_13", 140, 0x0, GFX_4BPP, 1728, 0x0, 0 },
+    { "battle_effect_14", 141, 0x0, GFX_4BPP, 3936, 0x0, 0 },
+    { "battle_effect_15", 142, 0x0, GFX_4BPP, 4096, 0x0, 0 },
+    { "battle_effect_16", 143, 0x0, GFX_4BPP, 2048, 0x0, 0 },
+    { "battle_effect_17", 144, 0x0, GFX_4BPP, 2560, 0x0, 0 },
+    { "battle_effect_18", 145, 0x0, GFX_4BPP, 2368, 0x0, 0 },
+    { "battle_effect_19", 146, 0x0, GFX_4BPP, 2048, 0x0, 0 },
+    { "battle_effect_20", 147, 0x0, GFX_4BPP, 2304, 0x0, 0 },
+    { "battle_effect_21", 148, 0x0, GFX_4BPP, 2784, 0x0, 0 },
+    { "battle_effect_22", 149, 0x0, GFX_4BPP, 2048, 0x0, 0 },
+    { "battle_effect_23", 150, 0x0, GFX_4BPP, 1440, 0x0, 0 },
+    { "battle_effect_24", 151, 0x0, GFX_4BPP, 1024, 0x0, 0 },
+    { "battle_effect_25", 152, 0x0, GFX_4BPP, 2048, 0x0, 0 },
+    { "battle_effect_26", 153, 0x0, GFX_4BPP, 2048, 0x0, 0 },
+    { "battle_effect_27", 154, 0x0, GFX_4BPP, 1024, 0x0, 0 },
+    { "terrain_tiles_stage00", 155, 0x0, GFX_4BPP, 4096, 0xE65B, 15 },
+    { "terrain_tiles_stage01", 156, 0x0, GFX_4BPP, 4096, 0xE6BB, 15 },
+    { "terrain_tiles_stage02", 157, 0x0, GFX_4BPP, 4096, 0xE71B, 15 },
+    { "terrain_tiles_stage03", 158, 0x0, GFX_4BPP, 4096, 0xE77B, 15 },
+    { "terrain_tiles_stage04", 159, 0x0, GFX_4BPP, 4096, 0xE7DB, 15 },
+    { "terrain_tiles_stage05", 160, 0x0, GFX_4BPP, 4096, 0xE83B, 15 },
+    { "terrain_tiles_stage06", 161, 0x0, GFX_4BPP, 4096, 0xE89B, 15 },
+    { "terrain_tiles_stage07", 162, 0x0, GFX_4BPP, 4096, 0xE8FB, 15 },
+    { "terrain_tiles_stage08", 163, 0x0, GFX_4BPP, 4096, 0xE95B, 15 },
+    { "terrain_tiles_stage09", 164, 0x0, GFX_4BPP, 4096, 0xE9BB, 15 },
+    { "terrain_tiles_stage10", 165, 0x0, GFX_4BPP, 4096, 0xEA1B, 15 },
+    { "terrain_tiles_stage11", 166, 0x0, GFX_4BPP, 4096, 0xEA7B, 15 },
+    { "terrain_tiles_stage12", 167, 0x0, GFX_4BPP, 4096, 0xEADB, 15 },
+    { "terrain_tiles_stage13", 168, 0x0, GFX_4BPP, 4096, 0xEB3B, 15 },
+    { "terrain_tiles_stage14", 169, 0x0, GFX_4BPP, 4096, 0xEB9B, 15 },
+    { "terrain_tiles_stage15", 170, 0x0, GFX_4BPP, 4096, 0xEBFB, 15 },
+    { "terrain_tiles_stage16", 171, 0x0, GFX_4BPP, 4096, 0xEC5B, 15 },
+    { "terrain_tiles_stage17", 172, 0x0, GFX_4BPP, 4096, 0xECBB, 15 },
+    { "terrain_tiles_stage18", 173, 0x0, GFX_4BPP, 4096, 0xED1B, 15 },
+    { "terrain_tiles_stage19", 174, 0x0, GFX_4BPP, 4096, 0xED7B, 15 },
+    { "backdrop_00", 271, 0x0, GFX_4BPP, 8192, 0x0, 0 },
+    { "backdrop_01", 272, 0x0, GFX_4BPP, 8192, 0x0, 0 },
+    { "backdrop_02", 273, 0x0, GFX_4BPP, 8192, 0x0, 0 },
+    { "bust_sheet_00", 274, 0x0, GFX_4BPP, 8192, 0x0, 0 },
+    { "bust_sheet_01", 275, 0x0, GFX_4BPP, 8192, 0x0, 0 },
+    { "bust_sheet_02", 276, 0x0, GFX_4BPP, 8192, 0x0, 0 },
+    { "bust_sheet_03", 277, 0x0, GFX_4BPP, 8192, 0x0, 0 },
+    { "bust_sheet_04", 278, 0x0, GFX_4BPP, 8192, 0x0, 0 },
+    { "bust_sheet_05", 279, 0x0, GFX_4BPP, 8192, 0x0, 0 },
+    { "bust_sheet_06", 280, 0x0, GFX_4BPP, 8192, 0x0, 0 },
+    { "bust_sheet_07", 281, 0x0, GFX_4BPP, 8192, 0x0, 0 },
+    { "bust_sheet_08", 282, 0x0, GFX_4BPP, 8192, 0x0, 0 },
+    { "bust_sheet_09", 283, 0x0, GFX_4BPP, 8192, 0x0, 0 },
+    { "bust_sheet_10", 284, 0x0, GFX_4BPP, 8192, 0x0, 0 },
+    { "bust_sheet_11", 285, 0x0, GFX_4BPP, 8192, 0x0, 0 },
+    { "bust_sheet_12", 286, 0x0, GFX_4BPP, 8192, 0x0, 0 },
+    { "bust_sheet_13", 287, 0x0, GFX_4BPP, 8192, 0x0, 0 },
+    { "bust_sheet_14", 288, 0x0, GFX_4BPP, 8192, 0x0, 0 },
+    { "small_sprites", -1, 0xEDD9, GFX_4BPP, 1024, 0x0, 0 },
+    { "tarot_frame_tiles", -1, 0x5A220, GFX_4BPP, 160, 0x0, 0 },
+    { "font_2bpp", -1, 0x90000, GFX_2BPP, 4096, 0x20C58, 3 },
+    { "hud_digits", -1, 0xBDF18, GFX_4BPP, 2048, 0x0, 0 },
+    { "battle_ui_tiles", -1, 0xBE1DA, GFX_4BPP, 21632, 0x0, 0 },
+    { "menu_panel_tiles", -1, 0xC0BFF, GFX_4BPP, 15360, 0x20C78, 15 },
+    { "overview_map_tiles", -1, 0xC3C54, GFX_4BPP, 32768, 0x0, 0 },
+    { "alphabet_misc_tiles", -1, 0xCA5C4, GFX_4BPP, 16384, 0x0, 0 },
+    { "character_sprites", -1, 0xCBD35, GFX_4BPP, 17936, 0x0, 0 },
+    { "command_icons", -1, 0xCE3F4, GFX_4BPP, 8192, 0x0, 0 },
+    { "stained_glass_tiles", -1, 0xCFF3B, GFX_4BPP, 18432, 0x0, 0 },
+    { "terrain_common_tiles", -1, 0xD3C92, GFX_4BPP, 19968, 0x0, 0 },
+    { "foliage_tiles", -1, 0xD6EF7, GFX_4BPP, 7680, 0x0, 0 },
+    { "mode7_overworld_tiles", -1, 0x1022D5, GFX_MODE7, 49152, 0x0, 0 },
+    { "speech_burst_tiles", -1, 0x10846B, GFX_4BPP, 8192, 0x0, 0 },
+    { "location_frame_tiles", -1, 0x109045, GFX_4BPP, 2048, 0x0, 0 },
+    { "map_completed_tiles", -1, 0x1096BB, GFX_4BPP, 8192, 0x0, 0 },
+    { "digits_icons_tiles", -1, 0x10A72C, GFX_4BPP, 8192, 0x0, 0 },
+    { "item_icons", -1, 0x14C227, GFX_4BPP, 8192, 0x0, 0 },
+    { "sparkle_icons", -1, 0x14D4DF, GFX_4BPP, 8192, 0x0, 0 },
+    { "alphabet_stat_labels", -1, 0x14E66A, GFX_4BPP, 4096, 0x0, 0 },
+    { "font_sheet_a", -1, 0x14EEE7, GFX_4BPP, 8192, 0x0, 0 },
+    { "cloud_backdrop", -1, 0x14FD42, GFX_4BPP, 16384, 0x0, 0 },
+    { "font_sheet_b", -1, 0x1538AA, GFX_4BPP, 16384, 0x0, 0 },
+    { "fireworks_tiles", -1, 0x170B33, GFX_4BPP, 8192, 0x0, 0 },
+    { "game_over_text_tiles", -1, 0x172093, GFX_4BPP, 4096, 0x0, 0 },
+    { "ornate_letters", -1, 0x1726C0, GFX_4BPP, 16384, 0x0, 0 },
+    { "title_tiles", -1, 0x173745, GFX_4BPP, 24576, 0x0, 0 },
+    { "light_ray_tiles", -1, 0x175FC4, GFX_4BPP, 4096, 0x0, 0 },
+    { "lightning_tree_tiles", -1, 0x176FC5, GFX_4BPP, 8192, 0x0, 0 },
+    { "logo_alphabet_tiles", -1, 0x17840E, GFX_4BPP, 8192, 0x0, 0 },
+    { "castle_backdrop", -1, 0x1797EA, GFX_4BPP, 4096, 0x0, 0 },
+    { "town_backdrop", -1, 0x17A2A6, GFX_4BPP, 4096, 0x0, 0 },
+    { "intro_mode7_tiles", -1, 0x17BD10, GFX_MODE7, 8192, 0x0, 0 },
+};
+
+static const GfxBlock *g_table = builtin;
+static int g_count = (int)(sizeof builtin / sizeof builtin[0]);
+
+static void seterr(char *err, size_t errlen, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
+static void seterr(char *err, size_t errlen, const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(err, errlen, fmt, ap);
+    va_end(ap);
+}
+
+int gfx_bpp(GfxFormat f) {
+    switch (f) {
+    case GFX_2BPP: return 2;
+    case GFX_4BPP: return 4;
+    default: return 8;
+    }
+}
+
+const char *gfx_format_name(GfxFormat f) {
+    switch (f) {
+    case GFX_2BPP: return "2bpp";
+    case GFX_4BPP: return "4bpp";
+    case GFX_8BPP: return "8bpp";
+    default: return "mode7";
+    }
+}
+
+size_t gfx_tile_bytes(GfxFormat f) { return (size_t)gfx_bpp(f) * 8; }
+
+const GfxBlock *gfx_blocks(int *count) {
+    *count = g_count;
+    return g_table;
+}
+
+const GfxBlock *gfx_find(const char *name) {
+    for (int i = 0; i < g_count; i++)
+        if (!strcmp(g_table[i].name, name)) return &g_table[i];
+    return NULL;
+}
+
+void gfx_set_table(const GfxBlock *table, int count) {
+    if (table) { g_table = table; g_count = count; }
+    else { g_table = builtin; g_count = (int)(sizeof builtin / sizeof builtin[0]); }
+}
+
+static int ntiles(const GfxBlock *g) { return (int)((g->size + gfx_tile_bytes(g->fmt) - 1) / gfx_tile_bytes(g->fmt)); }
+
+void gfx_sheet_size(const GfxBlock *g, int *w, int *h) {
+    int n = ntiles(g);
+    *w = 8 * (n < 16 ? n : 16);
+    *h = 8 * ((n + 15) / 16);
+}
+
+// One tile: tile bytes <-> 64 pixel indices (row major).
+static void tile_decode(GfxFormat f, const uint8_t *t, uint8_t *px) {
+    if (f == GFX_MODE7) { memcpy(px, t, 64); return; }
+    int bpp = gfx_bpp(f);
+    for (int r = 0; r < 8; r++)
+        for (int x = 0; x < 8; x++) {
+            int v = 0;
+            for (int p = 0; p < bpp; p++) v |= ((t[(p >> 1) * 16 + 2 * r + (p & 1)] >> (7 - x)) & 1) << p;
+            px[r * 8 + x] = (uint8_t)v;
+        }
+}
+
+static void tile_encode(GfxFormat f, const uint8_t *px, uint8_t *t) {
+    if (f == GFX_MODE7) { memcpy(t, px, 64); return; }
+    int bpp = gfx_bpp(f);
+    memset(t, 0, gfx_tile_bytes(f));
+    for (int r = 0; r < 8; r++)
+        for (int x = 0; x < 8; x++)
+            for (int p = 0; p < bpp; p++)
+                t[(p >> 1) * 16 + 2 * r + (p & 1)] |= (uint8_t)(((px[r * 8 + x] >> p) & 1) << (7 - x));
+}
+
+void gfx_tiles_to_image(const GfxBlock *g, const uint8_t *tiles, uint8_t *idx) {
+    int w, h, n = ntiles(g);
+    gfx_sheet_size(g, &w, &h);
+    size_t tb = gfx_tile_bytes(g->fmt);
+    memset(idx, 0, (size_t)w * h);
+    for (int t = 0; t < n; t++) {
+        uint8_t buf[64] = {0}, px[64];
+        size_t have = g->size - (size_t)t * tb;
+        memcpy(buf, tiles + (size_t)t * tb, have < tb ? have : tb);
+        tile_decode(g->fmt, buf, px);
+        int x0 = (t % 16) * 8, y0 = (t / 16) * 8;
+        for (int r = 0; r < 8; r++) memcpy(idx + (size_t)(y0 + r) * w + x0, px + r * 8, 8);
+    }
+}
+
+int gfx_image_to_tiles(const GfxBlock *g, const uint8_t *idx, uint8_t *tiles, char *err, size_t errlen) {
+    int w, h, n = ntiles(g), maxv = (1 << gfx_bpp(g->fmt)) - 1;
+    gfx_sheet_size(g, &w, &h);
+    size_t tb = gfx_tile_bytes(g->fmt);
+    for (int t = 0; t < n; t++) {
+        uint8_t px[64], buf[64];
+        int x0 = (t % 16) * 8, y0 = (t / 16) * 8;
+        for (int r = 0; r < 8; r++) memcpy(px + r * 8, idx + (size_t)(y0 + r) * w + x0, 8);
+        size_t have = g->size - (size_t)t * tb;
+        for (int i = 0; i < 64; i++)
+            if (px[i] > maxv) {
+                seterr(err, errlen, "pixel (%d,%d) has index %d, the format %s allows 0..%d", x0 + i % 8, y0 + i / 8, px[i],
+                       gfx_format_name(g->fmt), maxv);
+                return -1;
+            }
+        tile_encode(g->fmt, px, buf);
+        memcpy(tiles + (size_t)t * tb, buf, have < tb ? have : tb);
+    }
+    return 0;
+}
+
+// Fixed viewing palettes (no game data): 16 distinct colours for 4bpp, 4 for 2bpp, an RGB 3-3-2 cube for 8 bit.
+static const uint32_t view4[4] = { 0x202020, 0x707070, 0xB0B0B0, 0xF8F8F8 };
+static const uint32_t view16[16] = {
+    0x202020, 0xF8F8F8, 0xE04040, 0x40C040, 0x4060E0, 0xE0C020, 0x40C0C0, 0xC040C0,
+    0x808080, 0xA06020, 0xF0A0A0, 0xA0F0A0, 0xA0A0F0, 0xF0E080, 0x206040, 0x602060 };
+
+int gfx_palette(const GfxBlock *g, const uint8_t *img, size_t size, uint32_t *pal, int *n, char *err,
+                size_t errlen) {
+    int bpp = gfx_bpp(g->fmt);
+    *n = 1 << bpp;
+    if (bpp == 2) memcpy(pal, view4, sizeof view4);
+    else if (bpp == 4) memcpy(pal, view16, sizeof view16);
+    else
+        for (int i = 0; i < 256; i++) {
+            unsigned r = (unsigned)(i >> 5) * 255 / 7, gg = (unsigned)((i >> 2) & 7) * 255 / 7, b = (unsigned)(i & 3) * 255 / 3;
+            pal[i] = r << 16 | gg << 8 | b;
+        }
+    if (g->pal_offset) {
+        if ((size_t)g->pal_offset + 2 * (size_t)g->pal_colors > size || g->pal_colors >= *n) {
+            seterr(err, errlen, "%s: palette outside the image", g->name);
+            return -1;
+        }
+        pal[0] = 0xFF00FF;   // transparent colour
+        for (int i = 0; i < g->pal_colors; i++) {
+            unsigned v = img[g->pal_offset + 2 * i] | img[g->pal_offset + 2 * i + 1] << 8;
+            unsigned r = v & 31, gg = v >> 5 & 31, b = v >> 10 & 31;
+            pal[i + 1] = (r << 3 | r >> 2) << 16 | (gg << 3 | gg >> 2) << 8 | (b << 3 | b >> 2);
+        }
+    }
+    return 0;
+}
+
+const char *gfx_palette_note(const GfxBlock *g, char *buf, size_t n) {
+    if (g->pal_offset) snprintf(buf, n, "rom 0x%X, %d colours, index 0 transparent (magenta)", g->pal_offset, g->pal_colors);
+    else snprintf(buf, n, "viewing%d (not the game palette)", 1 << gfx_bpp(g->fmt));
+    return buf;
+}
+
+int gfx_write_pack(const char *pack_dir, const uint8_t *img, size_t size, char *err, size_t errlen) {
+    char dir[1300], path[1400];
+    snprintf(dir, sizeof dir, "%s/graphics", pack_dir);
+    if (fs_mkdir_p(dir) != 0) { seterr(err, errlen, "cannot create %s", dir); return -1; }
+    snprintf(path, sizeof path, "%s/graphics.ini", dir);
+    FILE *ini = fopen(path, "wb");
+    if (!ini) { seterr(err, errlen, "cannot write %s", path); return -1; }
+    fprintf(ini, "; Graphics blocks exported as indexed PNGs (pixel = colour index). Mods replace one with\n"
+                 "; [graphics] file = x.png / name = <section name> (docs/MODDING.md).\n");
+    int rc = -1;
+    for (int i = 0; i < g_count; i++) {
+        const GfxBlock *g = &g_table[i];
+        size_t dlen;
+        char e[300];
+        LzRef ref = g->master >= 0 ? LZREF_MASTER(g->master) : LZREF_OFFSET(g->offset);
+        uint8_t *d = lzblock_load(img, size, ref, NULL, &dlen, NULL, e, sizeof e);
+        if (!d) { seterr(err, errlen, "%s: %s", g->name, e); goto done; }
+        if (dlen != g->size) {
+            seterr(err, errlen, "%s: block is %zu bytes, expected %u", g->name, dlen, g->size);
+            free(d);
+            goto done;
+        }
+        int w, h, n;
+        uint32_t pal[256];
+        gfx_sheet_size(g, &w, &h);
+        uint8_t *px = malloc((size_t)w * h);
+        if (!px) { free(d); seterr(err, errlen, "out of memory"); goto done; }
+        gfx_tiles_to_image(g, d, px);
+        free(d);
+        if (gfx_palette(g, img, size, pal, &n, err, errlen) != 0) { free(px); goto done; }
+        snprintf(path, sizeof path, "%s/%s.png", dir, g->name);
+        int prc = png_write_indexed(path, px, w, h, pal, n, e, sizeof e);
+        free(px);
+        if (prc != 0) { seterr(err, errlen, "%s: %s", path, e); goto done; }
+        char note[120], src[40];
+        if (g->master >= 0) snprintf(src, sizeof src, "master %d", g->master);
+        else snprintf(src, sizeof src, "offset 0x%X", g->offset);
+        fprintf(ini, "\n[%s]\nformat = %s\nsize = %u\nsource = %s\nsheet = %dx%d\npalette = %s\n", g->name,
+                gfx_format_name(g->fmt), g->size, src, w, h, gfx_palette_note(g, note, sizeof note));
+    }
+    rc = 0;
+done:
+    if (fclose(ini) != 0 && rc == 0) { seterr(err, errlen, "cannot write graphics.ini"); rc = -1; }
+    return rc;
+}
+
+int gfx_apply_png(uint8_t **img, size_t *size, const GfxBlock *g, const uint8_t *png, size_t pnglen,
+                  const char *label, char *err, size_t errlen) {
+    char e[300];
+    int w, h, sw, sh, rc = -1;
+    uint8_t *px = NULL, *rgba = NULL, *tiles = NULL;
+    LzRef ref = g->master >= 0 ? LZREF_MASTER(g->master) : LZREF_OFFSET(g->offset);
+    size_t dlen;
+    uint8_t *old = lzblock_load(*img, *size, ref, NULL, &dlen, NULL, e, sizeof e);
+    if (!old) { seterr(err, errlen, "%s: %s", label, e); return -1; }
+    free(old);
+    if (dlen != g->size) {
+        seterr(err, errlen, "%s: block '%s' holds %zu bytes, expected %u", label, g->name, dlen, g->size);
+        return -1;
+    }
+    gfx_sheet_size(g, &sw, &sh);
+    if (pnglen > 25 && png[25] == 3) {
+        uint32_t pal[256];
+        int nc;
+        if (png_read_indexed(png, pnglen, &px, &w, &h, pal, &nc, e, sizeof e) != 0) { seterr(err, errlen, "%s: %s", label, e); return -1; }
+    } else {
+        uint32_t pal[256];
+        int n;
+        if (png_read_rgb(png, pnglen, &rgba, &w, &h, e, sizeof e) != 0) { seterr(err, errlen, "%s: %s", label, e); return -1; }
+        px = malloc((size_t)w * h);
+        if (!px) { seterr(err, errlen, "out of memory"); goto done; }
+        if (gfx_palette(g, *img, *size, pal, &n, e, sizeof e) != 0) { seterr(err, errlen, "%s: %s", label, e); goto done; }
+        if (png_map_to_palette(rgba, w, h, pal, n, px, e, sizeof e) != 0) {
+            seterr(err, errlen, "%s: %s (colours must come from the exported palette, or save the PNG as indexed)", label, e);
+            goto done;
+        }
+    }
+    if (w != sw || h != sh) {
+        seterr(err, errlen, "%s: image is %dx%d, block '%s' needs %dx%d", label, w, h, g->name, sw, sh);
+        goto done;
+    }
+    tiles = malloc(g->size);
+    if (!tiles) { seterr(err, errlen, "out of memory"); goto done; }
+    if (gfx_image_to_tiles(g, px, tiles, e, sizeof e) != 0) { seterr(err, errlen, "%s: %s", label, e); goto done; }
+    char what[700];
+    snprintf(what, sizeof what, "%s: block '%s'", label, g->name);
+    rc = lzblock_store(img, size, ref, tiles, g->size, what, err, errlen);
+done:
+    free(px); free(rgba); free(tiles);
+    return rc;
+}

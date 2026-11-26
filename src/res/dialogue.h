@@ -5,6 +5,7 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
+#include "res/lzblock.h"
 
 #define DLG_FIRST_BLOCK 117
 #define DLG_LAST_BLOCK 152
@@ -12,8 +13,8 @@
 // 0x2FD8 bytes up to the end of the bank; 8449 is the largest original block (148), known to work.
 #define DLG_MAX_SIZE 8449
 // Where relocated blocks go: image offsets 0x180000..0x1FFFFF (LoROM banks $30-$3F).
-#define DLG_EXPANSION_START 0x180000u
-#define DLG_EXPANSION_END 0x200000u
+#define DLG_EXPANSION_START LZB_EXPANSION_START
+#define DLG_EXPANSION_END LZB_EXPANSION_END
 
 // Decode block (117..152) into TSV text ("id\ttext", ids 1-based, text = markup without END).
 // *out is malloc'd and NUL-terminated.

@@ -26,10 +26,10 @@ static int sb_add(SBuf *b, const char *s, size_t n) {
 }
 static int sb_puts(SBuf *b, const char *s) { return sb_add(b, s, strlen(s)); }
 
-static int col_width(ColKind k) { return (k == COL_U16 || k == COL_S16) ? 2 : 1; }
+static int col_width(ColKind k) { return (k == COL_U16 || k == COL_S16 || k == COL_COLOR) ? 2 : 1; }
 static int col_signed(ColKind k) { return k == COL_S8 || k == COL_S16; }
 static int col_blob(ColKind k) { return k == COL_TEXT || k == COL_LIST || k == COL_MSG; }
-static int col_numeric(ColKind k) { return k == COL_U8 || k == COL_S8 || k == COL_U16 || k == COL_S16; }
+static int col_numeric(ColKind k) { return k == COL_U8 || k == COL_S8 || k == COL_U16 || k == COL_S16 || k == COL_COLOR; }
 
 static void seterr(char *err, size_t errlen, const char *fmt, ...) {
     va_list ap;
@@ -289,6 +289,19 @@ int table_decode(const TableSchema *s, const uint8_t *img, size_t size, char **o
             } else {
                 const uint8_t *p = img + col_addr(c, id);
                 int v;
+                if (c->kind == COL_COLOR) {
+                    unsigned w = (unsigned)(p[0] | (p[1] << 8));
+                    if (w & 0x8000) {
+                        seterr(err, errlen, "%s.%s id %d: colour 0x%04X has bit 15 set (cannot round-trip)", s->name,
+                               c->name, id, w);
+                        goto done;
+                    }
+                    unsigned r = w & 31, g = (w >> 5) & 31, bl = (w >> 10) & 31;
+                    snprintf(num, sizeof num, "#%02X%02X%02X", (r << 3) | (r >> 2), (g << 3) | (g >> 2),
+                             (bl << 3) | (bl >> 2));
+                    sb_puts(&b, num);
+                    continue;
+                }
                 switch (c->kind) {
                 case COL_U8: v = p[0]; break;
                 case COL_S8: v = (int8_t)p[0]; break;
@@ -502,6 +515,23 @@ int table_encode(const TableSchema *s, const char *text, const char *fname, uint
                 tc[ci][id].len = n;
                 tc[ci][id].set = 1;
                 tc[ci][id].line = lineno;
+            } else if (c->kind == COL_COLOR) {
+                unsigned ch[3] = {0, 0, 0};
+                int ok = strlen(cell) == 7 && cell[0] == '#';
+                for (int j = 0; ok && j < 3; j++) {
+                    int h1 = hexval(cell[1 + 2 * j]), h2 = hexval(cell[2 + 2 * j]);
+                    if (h1 < 0 || h2 < 0) ok = 0;
+                    else ch[j] = (unsigned)(h1 * 16 + h2) >> 3;
+                }
+                if (!ok) {
+                    seterr(err, errlen, "%s:%d: column '%s': '%s' is not a colour (expected #RRGGBB)", fname, lineno,
+                           c->name, cell);
+                    goto done;
+                }
+                unsigned w = ch[0] | (ch[1] << 5) | (ch[2] << 10);
+                uint8_t *p = img + col_addr(c, id);
+                p[0] = (uint8_t)(w & 0xFF);
+                p[1] = (uint8_t)(w >> 8);
             } else {
                 long v;
                 long lo, hi;

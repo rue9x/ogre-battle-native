@@ -29,6 +29,15 @@ uint32_t sram_sum(void) {
 }
 
 #define STATE_MAX (1 << 20)
+int ppu_dump(const char *path) {
+    StateIO s = {malloc(STATE_MAX), 0, STATE_MAX, 1, 0};
+    ppu_state(&s);
+    FILE *f = s.err ? NULL : fopen(path, "wb");
+    if (f) { fwrite(s.buf, 1, s.pos, f); fclose(f); }
+    free(s.buf);
+    return f != NULL;
+}
+
 int state_save(const char *path) {
     StateIO s = {malloc(STATE_MAX), 8, STATE_MAX, 1, 0};
     memcpy(s.buf, "OGRS0001", 8);

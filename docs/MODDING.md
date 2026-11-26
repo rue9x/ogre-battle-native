@@ -35,6 +35,10 @@ schema = classes        ; which table it changes (see "Tables")
 [dialogue]              ; one section per stage dialogue block (see "Stage dialogue")
 file = intro.tsv
 block = 117             ; 117..152
+
+[graphics]              ; one section per graphics block (see "Graphics")
+file = logo.png
+name = intro_mode7_tiles  ; a section name from data/base/graphics/graphics.ini
 ```
 
 `enabled` accepts `true`/`false`, `yes`/`no` or `1`/`0`. Comments start with `;` or `#`.
@@ -53,6 +57,8 @@ Tables are tab-separated text: open them in any spreadsheet program and save as 
   they are.
 - Lines starting with `#` are comments.
 - Numbers are decimal. Each column has a range (u8: 0..255, s8: -128..127, u16: 0..65535).
+- Colours are `#RRGGBB` (hex). The game stores 5 bits per channel, so each channel is rounded
+  down to a multiple of 8; exported values always come back unchanged.
 - Text cells are ASCII. Other bytes (font symbols, control codes) are written `{XX}` in hex;
   `{` and `}` are written `{7B}` and `{7D}`, and a space at the start or end as `{20}`.
 - Names are stored back to back in a fixed block. A longer name only fits if other names in
@@ -168,6 +174,29 @@ id	text
 3	How many do you want?
 ```
 
+### Palettes
+
+Palette tables hold one palette per row, columns `c0`..`c15` (colour numbers; tables that do not
+store colour 0 start at `c1`). Colour 0 of a sprite or tile palette is transparent. Details and
+how each was found: [GRAPHICS.md](GRAPHICS.md), section 3.6.
+
+| Schema | Rows | Colours | Used for |
+|---|---|---|---|
+| `pal_terrain` | 60 | c0..c15 | battle terrain: row = stage * 3 + variant + 1; the matching sheet is `terrain_tiles_stageNN` |
+| `pal_battle_ui` | 8 | c0..c15 | battle screen backgrounds, panels and text (CGRAM palettes 0..7) |
+| `pal_tarot` | 22 | c1..c15 | tarot card art, row = card + 1 |
+| `pal_unit_ramps` | 33 | c1..c5 | dark-to-light ramps that the game combines into unit sprite palettes |
+
+Example: turn the first battle's terrain red.
+
+```
+id	c1	c2	c3
+58	#F80000	#B80000	#780000
+```
+
+The exported PNG of a sheet with a known palette (`palette = rom ...` in `graphics.ini`) shows
+the original colours; a palette mod does not change the PNGs.
+
 ## Stage dialogue
 
 Story and tutorial text lives in 36 compressed blocks, numbered 117..152 (117 holds the first
@@ -198,6 +227,42 @@ table (2 bytes per string) and one END per string. The error message says how ma
 text only: keep `{VAR xx}`, `{MARK}` and other control codes the original line uses, and keep
 lines about 30 characters wide.
 
+## Graphics
+
+The installer exports 172 tile sheets (battle sprites, tarot cards, battle effects, terrain
+tilesets, backdrops, portrait busts, fonts, title and intro tiles) as
+`data/base/graphics/<name>.png`. `graphics.ini` in the same directory lists each one: pixel
+format, size, where it comes from and which palette the PNG shows. See
+[GRAPHICS.md](GRAPHICS.md) for the formats and the open questions.
+
+Each PNG is 8-bit indexed. A pixel's palette index is the colour index the game uses (0 is
+transparent). The 8x8 tiles appear in the game's own order, 16 tiles per row. Most blocks do not
+store their palette with the tiles, so their PNG uses a fixed viewing palette, not the in-game
+colours (`palette = viewing16` in `graphics.ini`). The tarot cards use their real palette from the
+game; colour 0 shows as magenta.
+
+To replace a sheet, edit a copy of the PNG and add a section:
+
+```ini
+[graphics]
+file = logo.png
+name = intro_mode7_tiles
+```
+
+- Keep the image size of the exported PNG. The game unpacks each block into a fixed buffer, so a
+  sheet cannot grow or shrink.
+- Indexed PNG: the indices are used as they are. Each must fit the format: 0..3 for 2bpp, 0..15
+  for 4bpp, 0..255 for 8-bit and Mode 7. The PNG's own palette is ignored.
+- RGB or RGBA PNG: every colour must be one of the colours in the exported PNG's palette. A
+  colour outside it is an error that names the pixel.
+- To change colours, edit the palette tables (see "Palettes").
+
+At start the game converts the PNG to tile data, packs it and stores it. A block from the master
+table (`source = master N`) moves to the 2 MB area when the packed data no longer fits, as for
+dialogue. A block found from code (`source = offset 0x...`) must stay in place. If its packed data
+does not fit in the original space, the game stops with an error that names the file. Simple
+edits usually pack smaller than the original; noisy ones may not.
+
 ## Examples
 
 `examples/mods/` in the source tree:
@@ -209,6 +274,6 @@ lines about 30 characters wide.
 ## Limits
 
 Tables have the sizes of the original game, so mods cannot add new classes or items yet.
-Maps, scenarios, graphics and music are not editable yet. Stage dialogue can be edited, but not
-added to beyond the size limit above. Both are tracked in
+Maps, scenarios and music are not editable yet. Only the palettes listed under "Palettes" can be edited. Stage dialogue can be edited, but not
+added to beyond the size limit above. Graphics can be replaced but keep their size. Both are tracked in
 [ROADMAP.md](ROADMAP.md) (Milestone 4).

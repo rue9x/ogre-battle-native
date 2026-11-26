@@ -3,6 +3,7 @@
 #include <string.h>
 #include "res/dialogue.h"
 #include "res/fsutil.h"
+#include "res/gfx.h"
 #include "res/ini.h"
 
 static int parse_bool(const char *v, int *out) {
@@ -89,7 +90,7 @@ static const TableSchema *find_schema(const TableSchema *const *schemas, int n, 
     return NULL;
 }
 
-// Apply the [table] overlays of one mod.
+// Apply the [table], [dialogue] and [graphics] sections of one mod.
 static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *const *schemas, int nschemas,
                      uint8_t **img, size_t *size, char *err, size_t errlen) {
     char path_buf[1200], ini_path[300];
@@ -101,28 +102,38 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
     for (int i = 0; i < ini.nsections && rc == 0; i++) {
         const IniSection *s = &ini.sections[i];
         if (!strcmp(s->name, "mod") || !*s->name) continue;
-        int is_dlg = !strcmp(s->name, "dialogue");
-        if (strcmp(s->name, "table") != 0 && !is_dlg) {
+        enum { TABLE, DIALOGUE, GRAPHICS } kind;
+        const char *key;   // the second required key
+        if (!strcmp(s->name, "table")) kind = TABLE, key = "schema";
+        else if (!strcmp(s->name, "dialogue")) kind = DIALOGUE, key = "block";
+        else if (!strcmp(s->name, "graphics")) kind = GRAPHICS, key = "name";
+        else {
             snprintf(err, errlen, "%s:%d: unknown section [%s]", ini_path, s->line, s->name);
             rc = -1;
             break;
         }
-        const char *file = ini_get(s, "file"), *schema = ini_get(s, "schema"), *blk = ini_get(s, "block");
-        if (!file || (is_dlg ? !blk : !schema)) {
-            snprintf(err, errlen, is_dlg ? "%s:%d: [dialogue] needs 'file' and 'block'" : "%s:%d: [table] needs 'file' and 'schema'",
-                     ini_path, s->line);
+        const char *file = ini_get(s, "file"), *val = ini_get(s, key);
+        if (!file || !val) {
+            snprintf(err, errlen, "%s:%d: [%s] needs 'file' and '%s'", ini_path, s->line, s->name, key);
             rc = -1;
             break;
         }
         int block = 0;
-        if (is_dlg && (parse_int(blk, &block) != 0 || block < DLG_FIRST_BLOCK || block > DLG_LAST_BLOCK)) {
+        if (kind == DIALOGUE && (parse_int(val, &block) != 0 || block < DLG_FIRST_BLOCK || block > DLG_LAST_BLOCK)) {
             snprintf(err, errlen, "%s:%d: block must be a number in %d..%d", ini_path, s->line, DLG_FIRST_BLOCK, DLG_LAST_BLOCK);
             rc = -1;
             break;
         }
-        const TableSchema *ts = is_dlg ? NULL : find_schema(schemas, nschemas, schema);
-        if (!is_dlg && !ts) {
-            snprintf(err, errlen, "%s:%d: unknown schema '%s'", ini_path, s->line, schema);
+        const TableSchema *ts = kind == TABLE ? find_schema(schemas, nschemas, val) : NULL;
+        if (kind == TABLE && !ts) {
+            snprintf(err, errlen, "%s:%d: unknown schema '%s'", ini_path, s->line, val);
+            rc = -1;
+            break;
+        }
+        const GfxBlock *gb = kind == GRAPHICS ? gfx_find(val) : NULL;
+        if (kind == GRAPHICS && !gb) {
+            snprintf(err, errlen, "%s:%d: unknown graphics block '%s' (see data/base/graphics/graphics.ini)", ini_path,
+                     s->line, val);
             rc = -1;
             break;
         }
@@ -141,12 +152,14 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
             rc = -1;
             break;
         }
-        if (strlen((char *)text) != len) {
+        if (kind == GRAPHICS) {
+            rc = gfx_apply_png(img, size, gb, text, len, label, err, errlen);
+        } else if (strlen((char *)text) != len) {
             snprintf(err, errlen, "%s: contains a NUL byte", label);
             rc = -1;
         } else {
-            rc = is_dlg ? dialogue_apply(img, size, block, (char *)text, label, err, errlen)
-                        : table_encode(ts, (char *)text, label, *img, *size, 1, err, errlen);
+            rc = kind == DIALOGUE ? dialogue_apply(img, size, block, (char *)text, label, err, errlen)
+                                  : table_encode(ts, (char *)text, label, *img, *size, 1, err, errlen);
         }
         free(text);
     }
