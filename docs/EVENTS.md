@@ -43,6 +43,8 @@ Event flags are bytes at `7E:8D08 + n` (n = 0..0x2FF); a set flag is 1.
 | `18 r` / `19 r` | `op_18` / `op_19` | branch when `$1271` is zero / non-zero (meaning of `$1271` not known) | code read |
 | `1C r` / `1D r` | `op_1C` / `op_1D` | branch when `$1630` is zero / non-zero | code read |
 | `32 r` / `33 r` | `op_32` / `op_33` | branch on `$7E:F620` (the flag that picks the Lord's sprite sheet 37/38) | code read |
+| `09 b` | `add_chaos_frame N` | adds signed N to `$157C`, clamped to 0..100 (`05:872F`); `$157C` is 53 in `ogre.state`, so it is taken to be the Chaos Frame (reputation) | code read, name inferred |
+| `10 b r` / `11 b r` | `if_chaos_frame_below N L` / `if_chaos_frame_at_least N L` | branch when `$157C` < N / >= N | code read, name inferred |
 | `31` | `op_31` | calls an `RTS`: no effect | verified (code) |
 | `5A` | `end_flag` | end of script, sets bit 0 of `$2C` | verified (code) |
 | `5B-5F` | `nop XX` | no effect | verified (code) |
