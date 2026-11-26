@@ -209,8 +209,8 @@ static int number_prompt_poll(void) {
         return 1;
     }
     int hovered = ui_hovered_target();
-    int wheel = ui_take_wheel();
-    if (hovered >= 0 && wheel != 0) {
+    int wheel = hovered >= 0 ? ui_take_wheel() : 0; // the wheel works over the digits only
+    if (wheel != 0) {
         cpu.y = hovered;
         if (wheel > 9) wheel = 9; // the step is a signed byte, times 10 for the tens digit
         if (wheel < -9) wheel = -9;
