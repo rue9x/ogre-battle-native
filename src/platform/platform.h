@@ -5,7 +5,7 @@
 
 // Command-line options (see usage() in main.c). Headless-only fields are used by headless.c.
 typedef struct {
-    int headless, frames, do_hash, scale, no_sram, auto_dismiss;
+    int headless, frames, do_hash, scale, no_sram, no_mods, auto_dismiss;
     int trace_frame, oam_frame;
     FILE *wav;
     const char *dump_wram, *load_state;

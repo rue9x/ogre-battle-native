@@ -1,0 +1,168 @@
+#include "mod/mod.h"
+#include <stdlib.h>
+#include <string.h>
+#include "res/fsutil.h"
+#include "res/ini.h"
+
+static int parse_bool(const char *v, int *out) {
+    if (!strcmp(v, "true") || !strcmp(v, "yes") || !strcmp(v, "1")) { *out = 1; return 0; }
+    if (!strcmp(v, "false") || !strcmp(v, "no") || !strcmp(v, "0")) { *out = 0; return 0; }
+    return -1;
+}
+
+static int parse_int(const char *v, int *out) {
+    char *end;
+    long n = strtol(v, &end, 10);
+    if (end == v || *end || n < -1000000 || n > 1000000) return -1;
+    *out = (int)n;
+    return 0;
+}
+
+static int cmp_mods(const void *a, const void *b) {
+    const ModInfo *x = a, *y = b;
+    if (x->priority != y->priority) return x->priority < y->priority ? -1 : 1;
+    return strcmp(x->dir, y->dir);
+}
+
+// Read the [mod] section of one mod.ini into m (dir already set).
+static int read_header(const char *ini_path, const Ini *ini, ModInfo *m, char *err, size_t errlen) {
+    m->name = NULL;
+    m->priority = 0;
+    m->enabled = 1;
+    for (int i = 0; i < ini->nsections; i++) {
+        const IniSection *s = &ini->sections[i];
+        if (strcmp(s->name, "mod") != 0) continue;
+        const char *v;
+        if ((v = ini_get(s, "name"))) { free(m->name); m->name = strdup(v); }
+        if ((v = ini_get(s, "enabled")) && parse_bool(v, &m->enabled) != 0) {
+            snprintf(err, errlen, "%s:%d: enabled must be true or false", ini_path, s->line);
+            return -1;
+        }
+        if ((v = ini_get(s, "priority")) && parse_int(v, &m->priority) != 0) {
+            snprintf(err, errlen, "%s:%d: priority must be an integer", ini_path, s->line);
+            return -1;
+        }
+    }
+    if (!m->name) m->name = strdup(m->dir);
+    return 0;
+}
+
+void mod_list_free(ModInfo *mods, int count) {
+    for (int i = 0; i < count; i++) { free(mods[i].dir); free(mods[i].name); }
+    free(mods);
+}
+
+int mod_list(const char *mods_dir, ModInfo **out, int *count, char *err, size_t errlen) {
+    *out = NULL;
+    *count = 0;
+    if (!fs_is_dir(mods_dir)) return 0;
+    char **names;
+    int n;
+    if (fs_list_dir(mods_dir, &names, &n) != 0) { snprintf(err, errlen, "cannot read %s", mods_dir); return -1; }
+    ModInfo *mods = calloc(n ? (size_t)n : 1, sizeof *mods);
+    int k = 0, rc = 0;
+    for (int i = 0; i < n && mods; i++) {
+        char path[1200];
+        snprintf(path, sizeof path, "%s/%s/mod.ini", mods_dir, names[i]);
+        if (!fs_exists(path)) continue;
+        Ini ini;
+        if (ini_load(&ini, path, err, errlen) != 0) { rc = -1; break; }
+        mods[k].dir = strdup(names[i]);
+        rc = read_header(path, &ini, &mods[k], err, errlen);
+        ini_free(&ini);
+        k++;
+        if (rc != 0) break;
+    }
+    fs_list_free(names, n);
+    if (!mods) { snprintf(err, errlen, "out of memory"); return -1; }
+    if (rc != 0) { mod_list_free(mods, k); return -1; }
+    qsort(mods, (size_t)k, sizeof *mods, cmp_mods);
+    *out = mods;
+    *count = k;
+    return 0;
+}
+
+static const TableSchema *find_schema(const TableSchema *const *schemas, int n, const char *name) {
+    for (int i = 0; i < n; i++)
+        if (!strcmp(schemas[i]->name, name)) return schemas[i];
+    return NULL;
+}
+
+// Apply the [table] overlays of one mod.
+static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *const *schemas, int nschemas,
+                     uint8_t *img, size_t size, char *err, size_t errlen) {
+    char path_buf[1200], ini_path[300];
+    snprintf(path_buf, sizeof path_buf, "%s/%s/mod.ini", mods_dir, m->dir);
+    snprintf(ini_path, sizeof ini_path, "mods/%s/mod.ini", m->dir);   // short name for messages
+    Ini ini;
+    if (ini_load(&ini, path_buf, err, errlen) != 0) return -1;
+    int rc = 0;
+    for (int i = 0; i < ini.nsections && rc == 0; i++) {
+        const IniSection *s = &ini.sections[i];
+        if (!strcmp(s->name, "mod") || !*s->name) continue;
+        if (strcmp(s->name, "table") != 0) {
+            snprintf(err, errlen, "%s:%d: unknown section [%s]", ini_path, s->line, s->name);
+            rc = -1;
+            break;
+        }
+        const char *file = ini_get(s, "file"), *schema = ini_get(s, "schema");
+        if (!file || !schema) {
+            snprintf(err, errlen, "%s:%d: [table] needs 'file' and 'schema'", ini_path, s->line);
+            rc = -1;
+            break;
+        }
+        const TableSchema *ts = find_schema(schemas, nschemas, schema);
+        if (!ts) {
+            snprintf(err, errlen, "%s:%d: unknown schema '%s'", ini_path, s->line, schema);
+            rc = -1;
+            break;
+        }
+        if (strstr(file, "..")) {
+            snprintf(err, errlen, "%s:%d: file must stay inside the mod directory", ini_path, s->line);
+            rc = -1;
+            break;
+        }
+        char path[1300], label[600];
+        snprintf(path, sizeof path, "%s/%s/%s", mods_dir, m->dir, file);
+        snprintf(label, sizeof label, "mods/%s/%s", m->dir, file);
+        uint8_t *text;
+        size_t len;
+        if (fs_read_file(path, &text, &len) != 0) {
+            snprintf(err, errlen, "%s:%d: cannot read %s", ini_path, s->line, label);
+            rc = -1;
+            break;
+        }
+        if (strlen((char *)text) != len) {
+            snprintf(err, errlen, "%s: contains a NUL byte", label);
+            rc = -1;
+        } else {
+            rc = table_encode(ts, (char *)text, label, img, size, 1, err, errlen);
+        }
+        free(text);
+    }
+    ini_free(&ini);
+    return rc;
+}
+
+int mod_apply_all(const char *mods_dir, const TableSchema *const *schemas, int nschemas, uint8_t *img,
+                  size_t size, FILE *log, char *err, size_t errlen) {
+    ModInfo *mods;
+    int n;
+    if (mod_list(mods_dir, &mods, &n, err, errlen) != 0) return -1;
+    int rc = 0;
+    for (int i = 0; i < n; i++) {
+        if (!mods[i].enabled) {
+            if (log) fprintf(log, "mod: %s (%s): disabled\n", mods[i].name, mods[i].dir);
+            continue;
+        }
+        char e[2048];
+        if (apply_mod(mods_dir, &mods[i], schemas, nschemas, img, size, e, sizeof e) != 0) {
+            snprintf(err, errlen, "mod '%s': %s", mods[i].name, e);
+            rc = -1;
+            break;
+        }
+        if (log) fprintf(log, "mod: %s (%s): applied\n", mods[i].name, mods[i].dir);
+    }
+    mod_list_free(mods, n);
+    return rc;
+}

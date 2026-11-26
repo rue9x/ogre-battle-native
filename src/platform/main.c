@@ -8,6 +8,8 @@
 #include "paths.h"
 #include "platform.h"
 #include "res/image.h"
+#include "mod/mod.h"
+#include "res/table.h"
 #include "savestate.h"
 
 extern int g_use_recomp;
@@ -29,6 +31,7 @@ static void usage(void) {
             "  --data DIR          install directory holding data/base (default: the executable's directory)\n"
             "  --user DIR          where saves, save states and screenshots go (default: <install>/user)\n"
             "  --no-sram           don't read or write the save file\n"
+            "  --no-mods           don't apply mods from <install>/mods\n"
             "  --interp            run everything through the interpreter (no recompiled code)\n"
             "  --headless N        run N frames without a window\n"
             "  --script FILE       scripted joypad input: 'from to BUTTON,BUTTON' per line\n"
@@ -59,6 +62,7 @@ int main(int argc, char **argv) {
             if (c) { *c = 0; o->shots[o->nshots].f = atoi(s); o->shots[o->nshots].p = c + 1; o->nshots++; }
         } else if (!strcmp(argv[i], "--hash")) o->do_hash = 1;
         else if (!strcmp(argv[i], "--no-sram")) o->no_sram = 1;
+        else if (!strcmp(argv[i], "--no-mods")) o->no_mods = 1;
         else if (!strcmp(argv[i], "--poke16") && i + 1 < argc && o->npokes < 16) {
             // F:ADDR=VALUE (hex address, decimal value): debug write to WRAM at frame F
             sscanf(argv[++i], "%d:%x=%d", &o->pokes[o->npokes].f, &o->pokes[o->npokes].a, &o->pokes[o->npokes].v); o->npokes++;
@@ -105,6 +109,17 @@ int main(int argc, char **argv) {
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Ogre Battle",
                                      "Game data not installed. Run ogre-install with your Ogre Battle (USA) ROM (ogre.sfc).", NULL);
         return 1;
+    }
+    if (!o->no_mods) {
+        char mods[1200];
+        snprintf(mods, sizeof mods, "%s/mods", paths_install());
+        int nschemas;
+        const TableSchema *const *schemas = schemas_all(&nschemas);
+        if (mod_apply_all(mods, schemas, nschemas, g_rom, rom_size, stderr, err, sizeof err) != 0) {
+            fprintf(stderr, "Mod error: %s\n", err);
+            if (!o->headless) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Ogre Battle: mod error", err, NULL);
+            return 1;
+        }
     }
     g_rom_size = (uint32_t)rom_size;
     sram_init(o->no_sram);
