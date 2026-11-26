@@ -137,8 +137,8 @@ int headless_run(const Options *o) {
         if (f == o->oam_frame) { oam_dump(); bg_dump(); }
         for (int s = 0; s < o->nss; s++)
             if (o->sstates[s].f == (uint32_t)f) state_save(o->sstates[s].p);
-        for (int s = 0; s < o->nppu; s++)
-            if (o->ppudumps[s].f == (uint32_t)f) ppu_dump(o->ppudumps[s].p);
+        for (int s = 0; s < o->nhw; s++)
+            if (o->hwdumps[s].f == (uint32_t)f) hw_dump(o->hwdumps[s].p, o->hwdumps[s].apu);
         ui_end_frame();
         if (o->do_hash) printf("%d %08X pc=%02X:%04X mode=%d\n", f, state_hash(), cpu.pb, cpu.pc, ppu_bgmode());
     }

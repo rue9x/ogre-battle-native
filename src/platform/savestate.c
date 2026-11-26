@@ -29,9 +29,10 @@ uint32_t sram_sum(void) {
 }
 
 #define STATE_MAX (1 << 20)
-int ppu_dump(const char *path) {
+int hw_dump(const char *path, int apu) {
     StateIO s = {malloc(STATE_MAX), 0, STATE_MAX, 1, 0};
-    ppu_state(&s);
+    if (apu) apu_state(&s);
+    else ppu_state(&s);
     FILE *f = s.err ? NULL : fopen(path, "wb");
     if (f) { fwrite(s.buf, 1, s.pos, f); fclose(f); }
     free(s.buf);

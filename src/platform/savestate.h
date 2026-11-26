@@ -8,5 +8,6 @@ void sram_save(void);
 uint32_t sram_sum(void);   // detects changes so SRAM is only written when it differs
 int state_save(const char *path);   // 1 on success
 int state_load(const char *path);
-// PPU registers and memories in save-state order (VRAM, CGRAM, OAM, ...), for reverse engineering.
-int ppu_dump(const char *path);
+// For reverse engineering: the PPU (VRAM, CGRAM, OAM, registers) or, with apu != 0, the APU (ARAM, SPC700
+// registers, ports, timers, then the 128 DSP registers) in save-state order.
+int hw_dump(const char *path, int apu);

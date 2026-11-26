@@ -60,9 +60,10 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--shot") && i + 1 < argc && o->nshots < 64) {
             char *s = argv[++i]; char *c = strchr(s, ':');
             if (c) { *c = 0; o->shots[o->nshots].f = atoi(s); o->shots[o->nshots].p = c + 1; o->nshots++; }
-        } else if (!strcmp(argv[i], "--dump-ppu") && i + 1 < argc && o->nppu < 16) {
+        } else if ((!strcmp(argv[i], "--dump-ppu") || !strcmp(argv[i], "--dump-apu")) && i + 1 < argc && o->nhw < 16) {
+            int apu = argv[i][7] == 'a';
             char *s = argv[++i]; char *c = strchr(s, ':');
-            if (c) { *c = 0; o->ppudumps[o->nppu].f = atoi(s); o->ppudumps[o->nppu].p = c + 1; o->nppu++; }
+            if (c) { *c = 0; o->hwdumps[o->nhw].f = atoi(s); o->hwdumps[o->nhw].p = c + 1; o->hwdumps[o->nhw].apu = apu; o->nhw++; }
         } else if (!strcmp(argv[i], "--hash")) o->do_hash = 1;
         else if (!strcmp(argv[i], "--no-sram")) o->no_sram = 1;
         else if (!strcmp(argv[i], "--no-mods")) o->no_mods = 1;
