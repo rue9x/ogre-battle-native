@@ -18,12 +18,12 @@ Status key: **done**, **partial**, **todo**.
 
 | Item | Status |
 |---|---|
-| Class table (stats, growth, resistances, movement, cost, attacks) as TSV | todo |
-| Item table (names, value, bonuses) as TSV | todo |
+| Class table (stats, growth, resistances, movement, cost, attacks) as TSV | done |
+| Item table (names, value, bonuses) as TSV | done |
 | Shops, promotions, neutral encounters, city data | todo |
 | Mod loader (`mods/*/mod.ini`, load order, table overlays) | todo |
 | Example mods and MODDING.md | todo |
-| Tests: pack round-trip, table encode/decode, mod overlay | todo |
+| Tests: pack round-trip, table encode/decode, mod overlay | partial (mod overlay todo) |
 
 ## Milestone 3: native mouse interface coverage
 

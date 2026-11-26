@@ -1,0 +1,123 @@
+// Table codec tests with a synthetic schema and image (no game data).
+#include <stdlib.h>
+#include <string.h>
+#include "check.h"
+#include "res/table.h"
+
+#define N 0x4000u
+
+static const TableColumn cols[] = {
+    { .name = "name", .kind = COL_TEXT, .offset = 0x0100, .count = 3,
+      .bank_base = 0, .block_start = 0x3000, .block_end = 0x300C },
+    { .name = "hp", .kind = COL_U16, .offset = 0x1000, .count = 4 },
+    { .name = "bonus", .kind = COL_S8, .offset = 0x1100, .count = 2 },
+};
+static const TableSchema sch = { .name = "units", .rows = 4, .cols = cols, .ncols = 3 };
+
+static void make_image(uint8_t *img) {
+    memset(img, 0xEE, N);
+    const uint8_t ptrs[] = { 0x00, 0xB0, 0x04, 0xB0, 0x07, 0xB0 };   // 0x8000 + 0x3000 + k
+    memcpy(img + 0x0100, ptrs, sizeof ptrs);
+    memcpy(img + 0x3000, "ABC\0DE\0FGHI\0", 12);
+    const uint8_t hp[] = { 10, 0, 20, 0, 0x34, 0x12, 0xFF, 0xFF };
+    memcpy(img + 0x1000, hp, sizeof hp);
+    img[0x1100] = 5;
+    img[0x1101] = 0xFC;   // -4
+}
+
+static int encode(const char *text, uint8_t *img, int overlay, char *err) {
+    return table_encode(&sch, text, "t.tsv", img, N, overlay, err, 256);
+}
+
+int main(void) {
+    char err[256];
+    uint8_t *img = malloc(N), *img2 = malloc(N);
+
+    // escapes
+    const uint8_t raw[] = { ' ', 'a', '{', 0x95, '}', ' ' };
+    char *e = table_text_escape(raw, sizeof raw);
+    CHECK(e && !strcmp(e, "{20}a{7B}{95}{7D}{20}"));
+    uint8_t back[16];
+    size_t bn;
+    CHECK(table_text_unescape(e, back, &bn, sizeof back, err, sizeof err) == 0 && bn == sizeof raw && !memcmp(back, raw, bn));
+    free(e);
+    CHECK(table_text_unescape("{GG}", back, &bn, sizeof back, err, sizeof err) == -1);
+    CHECK(table_text_unescape("{00}", back, &bn, sizeof back, err, sizeof err) == -1);
+
+    // decode -> encode is byte-identical
+    make_image(img);
+    char *tsv;
+    size_t len;
+    CHECK(table_decode(&sch, img, N, &tsv, &len, err, sizeof err) == 0);
+    CHECK(tsv && strstr(tsv, "id\tname\thp\tbonus\n"));
+    CHECK(tsv && strstr(tsv, "\n2\tDE\t20\t-4\n"));
+    CHECK(tsv && strstr(tsv, "\n4\t\t65535\t\n"));
+    memset(img2, 0xEE, N);
+    CHECK(encode(tsv, img2, 0, err) == 0);
+    CHECK(!memcmp(img, img2, N));
+
+    // CRLF input is accepted
+    char *crlf = malloc(len * 2 + 1), *q = crlf;
+    for (const char *p = tsv; *p; p++) { if (*p == '\n') *q++ = '\r'; *q++ = *p; }
+    *q = 0;
+    memset(img2, 0xEE, N);
+    CHECK(encode(crlf, img2, 0, err) == 0 && !memcmp(img, img2, N));
+    free(crlf);
+    free(tsv);
+
+    // overlay writes only the given cells
+    memcpy(img2, img, N);
+    CHECK(encode("id\thp\n3\t7\n", img2, 1, err) == 0);
+    CHECK(img2[0x1004] == 7 && img2[0x1005] == 0);
+    img2[0x1004] = img[0x1004];
+    img2[0x1005] = img[0x1005];
+    CHECK(!memcmp(img, img2, N));
+    // empty overlay cells are skipped
+    memcpy(img2, img, N);
+    CHECK(encode("id\thp\tbonus\n1\t\t-1\n", img2, 1, err) == 0);
+    CHECK(img2[0x1000] == 10 && img2[0x1100] == 0xFF);
+
+    // text re-pack: the block is 12 bytes, so "ABCDE\0" + "X\0" + "FGHI\0" (13) does not fit
+    memcpy(img2, img, N);
+    CHECK(encode("id\tname\n1\tABCDE\n2\tX\n", img2, 1, err) == -1 && strstr(err, "does not fit"));
+    // a longer name fits when another gets shorter; later strings move, pointers follow
+    memcpy(img2, img, N);
+    CHECK(encode("id\tname\n1\tABCDEF\n3\tG\n", img2, 1, err) == 0);
+    CHECK(!memcmp(img2 + 0x3000, "ABCDEF\0DE\0G\0", 12));
+    CHECK(img2[0x102] == 0x07 && img2[0x104] == 0x0A);
+    // a shorter name packs the block and zero-fills the tail
+    memcpy(img2, img, N);
+    CHECK(encode("id\tname\n1\tA\n", img2, 1, err) == 0);
+    CHECK(!memcmp(img2 + 0x3000, "A\0DE\0FGHI\0\0\0", 12));
+    CHECK(img2[0x100] == 0x00 && img2[0x101] == 0xB0 && img2[0x102] == 0x02 && img2[0x103] == 0xB0 &&
+          img2[0x104] == 0x05 && img2[0x105] == 0xB0);
+
+    // errors name file and line
+    memcpy(img2, img, N);
+    CHECK(encode("id\tnope\n1\t1\n", img2, 1, err) == -1 && strstr(err, "t.tsv:1:") && strstr(err, "unknown column"));
+    CHECK(encode("id\thp\n1\t70000\n", img2, 1, err) == -1 && strstr(err, "t.tsv:2:") && strstr(err, "out of range"));
+    CHECK(encode("id\tbonus\n1\t-129\n", img2, 1, err) == -1 && strstr(err, "out of range"));
+    CHECK(encode("id\thp\n1\t1\n1\t2\n", img2, 1, err) == -1 && strstr(err, "t.tsv:3:") && strstr(err, "duplicate id"));
+    CHECK(encode("id\tbonus\n3\t1\n", img2, 1, err) == -1 && strstr(err, "must be empty"));
+    CHECK(encode("id\thp\n9\t1\n", img2, 1, err) == -1 && strstr(err, "t.tsv:2:"));
+    CHECK(encode("", img2, 1, err) == -1);
+    // full mode needs every column and every id
+    CHECK(encode("id\thp\n1\t1\n", img2, 0, err) == -1 && strstr(err, "missing column"));
+    CHECK(encode("id\tname\thp\tbonus\n1\tA\t1\t1\n", img2, 0, err) == -1 && strstr(err, "missing id"));
+
+    // a text block that is not packed cannot be decoded (it could not round-trip)
+    make_image(img);
+    img[0x102] = 0x05;   // id 2 points into the middle of a string
+    CHECK(table_decode(&sch, img, N, &tsv, &len, err, sizeof err) == -1);
+
+    // ranges: text gives pointer table + block; numeric gives offset + count * width
+    TableRange r[8];
+    int nr = table_ranges(&sch, r, 8);
+    CHECK(nr == 4);
+    CHECK(r[0].offset == 0x100 && r[0].len == 6 && r[1].offset == 0x3000 && r[1].len == 12);
+    CHECK(r[2].offset == 0x1000 && r[2].len == 8 && r[3].offset == 0x1100 && r[3].len == 2);
+
+    free(img);
+    free(img2);
+    return g_failures != 0;
+}

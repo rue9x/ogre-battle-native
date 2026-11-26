@@ -45,8 +45,9 @@ no ROM data.
 
 ```ini
 [pack]
-format = 1
+format = 2
 source_crc32 = ACFDB7B8
+image_size = 1572864
 
 [region]          ; raw program/data bytes, placed at a ROM offset
 file = code/0000.bin
@@ -65,7 +66,9 @@ At startup `src/res/image.c` builds the cartridge image in memory:
 3. Each enabled mod is applied in load order (see [MODDING.md](MODDING.md)).
 
 Decoded tables are cut out of the raw regions by the installer, so each byte has exactly one
-source. As more of the game's data is decoded (text, graphics, music), it moves out of raw
+source. Regions are 32 KiB chunks; a chunk that holds table bytes is split into smaller regions
+(named by start offset) around them. Table schemas (`src/res/schemas.c`) name each column's
+offset, width and entry count; `src/res/table.c` converts between image bytes and TSV. As more of the game's data is decoded (text, graphics, music), it moves out of raw
 regions into editable formats in the same way.
 
 ## Execution
