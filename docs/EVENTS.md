@@ -38,13 +38,19 @@ Event flags are bytes at `7E:8D08 + n` (n = 0..0x2FF); a set flag is 1.
 | `03 b` | `say_ext N` | show string N (hex) through the same routine as `say` (`05:BF93`); reaches strings above 160 | verified (code) |
 | `41 b` / `42 b` / `43 b` / `44 b` | `show_picture_left` / `show_picture` / `show_picture_right` / `show_picture_framed` | picture / bust N above the text box: left, centre, right, centre with side frames (`05:BB24`: slot `$1662`, positions `05:BCB9`, loader `05:BC3E`) | verified (game: 2F = Warren in the stage-0 opening, 05 = a town picture) |
 | `0C b` .. `0F b` | `picture_left` / `picture_center` / `picture_right` / `picture_framed` | the same four positions through the same routine; how they differ from `41-44` is not known. `picture_framed` (699 uses, N = 0..0B) comes right before most town lines | positions verified (game) |
+| `21 r` | `if_not_stage_flag L` | branch when `$1723 + stage` is zero (`05:C41A`) | verified (code) |
+| `26` / `27` / `28` / `29` | `hide_left` / `hide_center` / `hide_right` / `hide_framed` | remove the picture of slot 0 / 2 / 4 / 6 (the slots of `picture_left` .. `picture_framed`; `05:BD7D`); `4F` / `50` do the same for slots 8 / A | verified (code; the opening hides Warren with `hide_center` before showing picture 40) |
+| `18 r` / `19 r` | `op_18` / `op_19` | branch when `$1271` is zero / non-zero (meaning of `$1271` not known) | code read |
+| `1C r` / `1D r` | `op_1C` / `op_1D` | branch when `$1630` is zero / non-zero | code read |
+| `32 r` / `33 r` | `op_32` / `op_33` | branch on `$7E:F620` (the flag that picks the Lord's sprite sheet 37/38) | code read |
+| `31` | `op_31` | calls an `RTS`: no effect | verified (code) |
 | `5A` | `end_flag` | end of script, sets bit 0 of `$2C` | verified (code) |
 | `5B-5F` | `nop XX` | no effect | verified (code) |
 | `60-FF` | `say N` | show string N = op - `$5F` of the stage's dialogue block | verified (game) |
 | others | `op_XX` | not decoded | |
 
-The stage-0 opening (`$88E4`): `if_not_flag 214`, `if_flag 215`, `set_flag 215`, `show_picture 2F`, `say 1`, `say 2`, `op_27`,
-`op_0D 40`, `say 3`, `op_27`, `op_42 2F`, `say 4`, `end`.
+The stage-0 opening (`$88E4`): `if_not_flag 214`, `if_flag 215`, `set_flag 215`, `show_picture 2F`, `say 1`, `say 2`, `hide_center`,
+`picture_center 40`, `say 3`, `hide_center`, `show_picture 2F`, `say 4`, `end`.
 
 ## Entry tables (bank `$07`, 30 stages, index `$15FC`)
 

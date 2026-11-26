@@ -43,7 +43,8 @@ static const struct { const char *name; int op; } NAMED[] = {
     { "end", 0x00 }, { "end_flag", 0x5A }, { "jump", 0x01 }, { "if_flag", 0x1E }, { "if_not_flag", 0x1F },
     { "if_stage_flag", 0x20 }, { "show_picture", 0x42 }, { "show_picture_left", 0x41 }, { "show_picture_right", 0x43 },
     { "show_picture_framed", 0x44 }, { "picture_left", 0x0C }, { "picture_center", 0x0D }, { "picture_right", 0x0E },
-    { "picture_framed", 0x0F }, { "say_ext", 0x03 },
+    { "picture_framed", 0x0F }, { "say_ext", 0x03 }, { "if_not_stage_flag", 0x21 }, { "hide_left", 0x26 },
+    { "hide_center", 0x27 }, { "hide_right", 0x28 }, { "hide_framed", 0x29 },
 };
 
 static int rd16(const uint8_t *p) { return p[0] | p[1] << 8; }
