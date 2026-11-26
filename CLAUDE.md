@@ -16,6 +16,7 @@ Project key `OGRE`, reached through the Atlassian MCP.
 
 - A Haiku subagent (`model: haiku`) writes Jira items.
 - Title: `OGRE: Area: Subarea: Description of work`. Every item includes acceptance criteria.
+- Assign every item to the project owner (the Atlassian account the MCP is signed in as; get its accountId from `atlassianUserInfo`). Set it as `{"assignee": {"accountId": "<id>"}}`; a bare id string is silently ignored.
 - Statuses: Backlog -> Selected for Development -> In Progress -> Code Review -> Complete.
 - New items go to Backlog.
 - Move an item to Selected for Development when it is picked for upcoming work.
