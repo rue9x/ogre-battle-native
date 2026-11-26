@@ -152,22 +152,35 @@ bank 04 (`04:8B16` 32 bytes). The 96 u8 maps (175-270) are not loaded here; thei
 
 ### 3.6 Palettes
 
-Verified:
+How these were found: `ogre --headless N --dump-ppu F:file` writes VRAM, CGRAM, OAM and the PPU registers;
+`tools/palmap.py ROM dumps...` matches VRAM tiles against every sheet in `src/res/gfx.c`, reads which palette the BG
+tilemaps and OAM draw them with, and searches the ROM for that CGRAM row. Dumps used: overworld map with bust
+portraits, and the first battle (stage `$F925` = 19).
 
-* Tarot: `0B:AA63 + 30*i`, 15 colours, to CGRAM `$51`. 22 palettes.
-* Unit sprite palettes (`01:F6A8..F72x`, `03:85F4`): palette assembled from 5-colour ramps at **`04:DDAD`** (file
-  `0x25DAD`, 10 bytes per ramp, 32 ramps plus a fixed one at `04:DEEF`), index = 5-bit field x 10 (hardware multiply
-  by 10), staged in WRAM at `7F:76A0..`, then CGRAM. Every ramp is a dark-to-light skin/cloth/hair ramp (looks right
-  as swatches). A second table `04:DFAD` (+ index * 32) holds 16-colour palettes (`04:D5C4`).
-* Descriptor table `01:E723` (file `0xE723`): 2-byte entries, three 5-bit ramp indices each (bit 15 clear); matches the
-  wiki. Table length and the unit -> descriptor mapping not determined; the slot order of the three ramps in the final
-  16-colour palette is a guess (`gfxdump.py --unit-pal N`).
+Per sheet (the exported PNG uses the palette marked "export"):
+
+| Sheets | Palette | Status |
+|---|---|---|
+| Tarot cards (master 50-71) | `0B:AA63 + 30*card`, colours 1-15, to CGRAM `$51`. 22 palettes. Export. | verified |
+| Terrain tilesets (master 155-174) | `01:E659 + 0x60*stage + 0x20*variant`, 16 colours each (colour 0 = `0x3800`), 60 palettes. `04:8655` computes it from `$7E:F925` (stage, the same variable that picks the tileset) and `$7E:F927` (variant 0-2) and copies 32 bytes to CGRAM palette 4. Export: variant 0. | verified (code, battle dump) |
+| Battle screen BG | `04:8C56`, 256 bytes = 8 palettes of 16, copied to CGRAM 0 by `04:85B7`. `menu_panel_tiles` is drawn with palette 1 (export) and 2; `font_2bpp` with 2bpp palettes 0 (export), 1 and 3; `cloud_backdrop`, `terrain_common_tiles`, `character_sprites` with several. | verified (code, battle dump) |
+| Battle unit sprites (master 0-49) | OBJ palettes 8-13, built in WRAM: colour 1 = `0x0842`, colours 2-6 and 7-11 = two 5-colour ramps from `04:DDAD` (33 ramps of 10 bytes, the last at `04:DEEF`), colours 12-14 a 3-colour set not found as a run, colour 15 = `0x7FFF`. The ramp order was confirmed in the battle dump (ramps 21+23, 21+28, 1+21, 23+0). Unit -> descriptor (`01:E723`) mapping and the source of colours 12-14 are not known, so the export keeps the viewing palette. | partly verified |
+| Bust portraits (master 274-288) | OBJ palette 11 on the map screen; that row is not stored in the ROM as one run (built in WRAM). Export keeps the viewing palette. | not found |
+| Battle effects | BG2 palette 3 during a spell; changes per frame (not a fixed ROM run). | not found |
+
+Other palette sources seen:
+
+* 16-colour palettes at `04:DFAD` (+ index * 32), used for `04:D5C4`.
 * CGRAM DMAs from ROM seen at runtime (all 32 bytes = 16 colours): `06:817F` (213 uploads, UI palette,
   file `0x3017F`), `04:E0CD` (`0x260CD`), `04:E02D` (`0x2602D`), `10:997B` (`0x8197B`), `07:83EE` (`0x383EE`).
   Other palettes are built in WRAM (`7E:4640..4840`, 7F:76A0) and uploaded from there.
+* `01:E1FA`, `01:E23A`, `01:E27A`, `01:E29A`, `01:E2BA`: more battle palettes loaded next to the terrain one (`04:8614`
+  ..`04:8652`, `04:85FD` for scene `$F93E` = `$23`); not mapped to sheets.
 
-Not found: palettes for busts, backdrops, terrain tilesets, title art, font. Use `--pal` with any of the above or the
-grayscale default to inspect.
+Not found: palettes for backdrops, title art and the overworld map.
+
+Palettes that mods can edit (TSV tables, see MODDING.md): `pal_battle_ui`, `pal_terrain`, `pal_tarot`,
+`pal_unit_ramps`.
 
 ### 3.7 System font (`12:8000`)
 
@@ -227,13 +240,14 @@ SNES order (16 tiles per row), so PNG -> tiles -> `lz_compress` (`src/res/lz.c`)
   fully used (`0x6000` bytes plus tileset at `7F:3C00`), so tileset and common block sizes must stay the same.
 * Pointer rewrite: the 325 master pointers can be redirected by the pack builder. The 110 other blocks are
   referenced from code immediates, so relocating them needs a code hook or keeping them in place (same size or smaller).
-* Palettes are not stored with the graphics; a PNG's palette cannot be written back except for the tables in 3.6.
+* Palettes are not stored with the graphics; a PNG's palette is ignored on import. Palettes are edited through the
+  palette tables in 3.6.
 * Tarot layout (3.3), the unit palette slot order, and the 96 map loaders are the open items.
 
 ## 8. Open questions
 
 1. Tarot card art arrangement (tilemap id -> tile) and the exact `0xD80` copy layout.
-2. Palettes for busts, backdrops, terrain, title, font, battle effects (probably staged by scene code in WRAM).
+2. Palettes for busts, backdrops, title and battle effects (built by scene code in WRAM).
 3. Unit -> palette descriptor mapping, number of descriptors at `01:E723`, final slot order of the three ramps.
 4. Loader and consumer of the 96 u8 maps (master 175-270) and what the 4 maps per stage mean.
 5. Contents of the 55 master 72-126 tilemap/data blocks and the 37 `unclassified` blocks (tilemaps/data/HDMA).

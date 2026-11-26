@@ -10,6 +10,9 @@
 
 typedef enum {
     COL_U8, COL_S8, COL_U16, COL_S16,
+    COL_COLOR,  // SNES colour: 16-bit little-endian BGR555 (bits 0-4 red, 5-9 green, 10-14 blue, bit 15 must be 0).
+                // TSV cell = #RRGGBB (uppercase), each 5-bit channel c shown as (c << 3) | (c >> 2); parsing
+                // takes channel >> 3, so every exported cell round-trips. Numeric: same layout as COL_U16.
     COL_TEXT,   // name stored as 16-bit pointer table + NUL-terminated string block
     COL_LIST,   // list of ids (bytes 1..255): same storage as COL_TEXT; TSV cell = decimals, space-separated
     COL_MSG,    // text-engine message: like COL_TEXT but ends at the END control code (arguments may hold

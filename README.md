@@ -217,5 +217,6 @@ Headless test tools:
 - `--auto-dismiss`: press A whenever a text box is on screen.
 - `--poke16 F:ADDR=VALUE`: write a 16-bit WRAM value at frame F (for reverse engineering).
 - `--oam-dump F`: print the sprites and per-line background state at frame F.
+- `--dump-ppu F:file`: write the PPU state at frame F (VRAM, CGRAM, OAM, then registers, in save-state order).
 - `tools/fuzzscript.py` generates randomized input scripts.
 - `tools/probe.py` explores from a save state and writes a screenshot montage.

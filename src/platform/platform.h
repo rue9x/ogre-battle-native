@@ -13,8 +13,8 @@ typedef struct {
     int npokes;
     struct { int f, x, y, r; } clicks[4096];   // r: 0 left click, 1 right click, 2 move only
     int nclicks;
-    struct { uint32_t f; const char *p; } shots[64], sstates[16];
-    int nshots, nss;
+    struct { uint32_t f; const char *p; } shots[64], sstates[16], ppudumps[16];
+    int nshots, nss, nppu;
 } Options;
 
 int frontend_run(const Options *o);   // window + audio + input loop
