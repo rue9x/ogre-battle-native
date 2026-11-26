@@ -1,0 +1,118 @@
+// Ogre Battle native: command line, game data loading, and dispatch to the frontend or the
+// headless harness.
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <SDL.h>
+#include "cpu.h"
+#include "paths.h"
+#include "platform.h"
+#include "res/image.h"
+#include "savestate.h"
+
+extern int g_use_recomp;
+extern FILE *g_cov_file;
+void cpu_reset(void);
+
+static void power_on(void) {
+    mem_init();
+    ppu_reset();
+    apu_reset();
+    timing_reset();
+    cpu_reset();
+}
+
+static void usage(void) {
+    fprintf(stderr,
+            "usage: ogre [options]\n"
+            "  The game runs from the data written by ogre-install (never from the ROM itself).\n"
+            "  --data DIR          install directory holding data/base (default: the executable's directory)\n"
+            "  --user DIR          where saves, save states and screenshots go (default: <install>/user)\n"
+            "  --no-sram           don't read or write the save file\n"
+            "  --interp            run everything through the interpreter (no recompiled code)\n"
+            "  --headless N        run N frames without a window\n"
+            "  --script FILE       scripted joypad input: 'from to BUTTON,BUTTON' per line\n"
+            "  --shot F:FILE.png   save a screenshot at frame F (repeatable)\n"
+            "  --hash              print per-frame state hash (headless)\n"
+            "  --cov FILE          append interpreter-fallback block keys to FILE\n"
+            "  --scale N           window scale (default 3)\n");
+}
+
+static int has_rom_extension(const char *a) {
+    const char *dot = strrchr(a, '.');
+    return dot && (!strcmp(dot, ".sfc") || !strcmp(dot, ".smc") || !strcmp(dot, ".SFC") || !strcmp(dot, ".SMC"));
+}
+
+static Options opt = {.scale = 3, .trace_frame = -1, .oam_frame = -1};
+
+int main(int argc, char **argv) {
+    const char *data_dir = NULL, *user_dir = NULL;
+    Options *o = &opt;
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--interp")) g_use_recomp = 0;
+        else if (!strcmp(argv[i], "--data") && i + 1 < argc) data_dir = argv[++i];
+        else if (!strcmp(argv[i], "--user") && i + 1 < argc) user_dir = argv[++i];
+        else if (!strcmp(argv[i], "--headless") && i + 1 < argc) { o->headless = 1; o->frames = atoi(argv[++i]); }
+        else if (!strcmp(argv[i], "--script") && i + 1 < argc) headless_load_script(argv[++i]);
+        else if (!strcmp(argv[i], "--shot") && i + 1 < argc && o->nshots < 64) {
+            char *s = argv[++i]; char *c = strchr(s, ':');
+            if (c) { *c = 0; o->shots[o->nshots].f = atoi(s); o->shots[o->nshots].p = c + 1; o->nshots++; }
+        } else if (!strcmp(argv[i], "--hash")) o->do_hash = 1;
+        else if (!strcmp(argv[i], "--no-sram")) o->no_sram = 1;
+        else if (!strcmp(argv[i], "--poke16") && i + 1 < argc && o->npokes < 16) {
+            // F:ADDR=VALUE (hex address, decimal value): debug write to WRAM at frame F
+            sscanf(argv[++i], "%d:%x=%d", &o->pokes[o->npokes].f, &o->pokes[o->npokes].a, &o->pokes[o->npokes].v); o->npokes++;
+        }
+        else if (!strcmp(argv[i], "--auto-dismiss")) o->auto_dismiss = 1;
+#ifdef OGRE_WATCH
+        else if (!strcmp(argv[i], "--watch") && i + 1 < argc) { extern uint32_t g_watch_lo, g_watch_hi; sscanf(argv[++i], "%x-%x", &g_watch_lo, &g_watch_hi); }
+#endif
+        else if (!strcmp(argv[i], "--joy-trace")) { extern int g_joy_trace; g_joy_trace = 1; }
+        else if (!strcmp(argv[i], "--click") && i + 1 < argc && o->nclicks < 4096) {
+            // F:x,y[,r]
+            int f, x, y; char r = 0;
+            if (sscanf(argv[++i], "%d:%d,%d,%c", &f, &x, &y, &r) >= 3) {
+                int n = o->nclicks++;
+                o->clicks[n].f = f; o->clicks[n].x = x; o->clicks[n].y = y; o->clicks[n].r = r == 'r' ? 1 : r == 'h' ? 2 : 0;
+            }
+        }
+        else if (!strcmp(argv[i], "--oam-dump") && i + 1 < argc) o->oam_frame = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--load-state") && i + 1 < argc) o->load_state = argv[++i];
+        else if (!strcmp(argv[i], "--save-state") && i + 1 < argc && o->nss < 16) {
+            char *a = argv[++i]; char *c = strchr(a, ':');
+            if (c) { *c = 0; o->sstates[o->nss].f = atoi(a); o->sstates[o->nss].p = c + 1; o->nss++; }
+        }
+        else if (!strcmp(argv[i], "--ppu-trace") && i + 1 < argc) o->trace_frame = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--dump-wram") && i + 1 < argc) o->dump_wram = argv[++i];
+        else if (!strcmp(argv[i], "--log-interp")) { extern int g_interp_log; g_interp_log = 1; }
+        else if (!strcmp(argv[i], "--cov") && i + 1 < argc) g_cov_file = fopen(argv[++i], "a");
+        else if (!strcmp(argv[i], "--scale") && i + 1 < argc) o->scale = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--wav") && i + 1 < argc) o->wav = fopen(argv[++i], "wb");
+        else if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) { usage(); return 0; }
+        else if (has_rom_extension(argv[i])) {
+            fprintf(stderr, "The game no longer reads the ROM directly. Run ogre-install with %s first, then start the game.\n", argv[i]);
+            return 1;
+        } else { fprintf(stderr, "unknown argument: %s\n", argv[i]); usage(); return 1; }
+    }
+
+    // Build the cartridge image from the installed resource pack.
+    paths_init(data_dir, user_dir);
+    char err[512];
+    size_t rom_size;
+    if (image_build(paths_pack(), &g_rom, &rom_size, err, sizeof err) != 0) {
+        fprintf(stderr, "Game data not installed (%s): %s\n", paths_pack(), err);
+        if (!o->headless)
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Ogre Battle",
+                                     "Game data not installed. Run ogre-install with your Ogre Battle (USA) ROM (ogre.sfc).", NULL);
+        return 1;
+    }
+    g_rom_size = (uint32_t)rom_size;
+    sram_init(o->no_sram);
+    recomp_init();
+    power_on();
+    if (o->load_state && !state_load(o->load_state)) { fprintf(stderr, "failed to load state %s\n", o->load_state); return 1; }
+
+    int rc = o->headless ? headless_run(o) : frontend_run(o);
+    if (g_cov_file) fclose(g_cov_file);
+    return rc;
+}

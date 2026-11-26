@@ -6,8 +6,8 @@
 // bar with B (03:CB74). Here every available icon becomes a clickable object; hovering selects
 // it through the game's own "selection changed" code (03:CB4E: moves the hand, plays the sound),
 // clicking selects and confirms it, right click closes the bar.
-#include "../cpu.h"
-#include "../hooks.h"
+#include "cpu.h"
+#include "hooks.h"
 #include "../ui/ui.h"
 #include "wram.h"
 

@@ -11,27 +11,13 @@ GitHub: http://github.com/rue9x/ogre/ (set up; default branch `main`).
 
 # Architecture
 
-Native static recompilation of *Ogre Battle USA* (SNES, LoROM, 65816). The user's ROM (`ogre.sfc`) is recompiled to C at CMake configure time; a C runtime + SDL2 frontend replaces the console. No ROM data or generated code is in the repo. See `README.md` for build, controls, and test flags.
+Native build of *Ogre Battle USA* (SNES, 65816): two programs. `ogre-install` (`src/installer/`) validates the user's ROM and writes a resource pack to `<install>/data/base/`; `ogre` (`src/platform/`) builds the program image from that pack and runs the original 65816 code through a generated interpreter (`tools/gen_interp.py`). Optional `-DOGRE_RECOMP=ON` also links recompiled blocks (`tools/recomp.py`, needs local ROM; never distribute). The game never reads the ROM. No ROM data or generated code is in the repo.
 
-**Code generation (`tools/`, Python):**
-- `ops65816.py`: single source of truth for 65816 instruction semantics, emitted as C.
-- `recomp.py`: static recompiler. Finds code from interrupt vectors, `coverage/*.txt` traces, jump tables, and return sites; tracks M/X flags. Emits one C function per basic block keyed by (address, M, X) into `build/gen/rc_XX.c`.
-- `gen_interp.py`: emits the fallback interpreter `build/gen/interp.c`.
-- Dev tools: `disasm.py`, `probe.py`, `wramdiff.py`, `fuzzscript.py`, `montage.py`, `sst_convert.py` / `sst_recomp.py` / `cputest.c` (SingleStepTests CPU verification).
+Full design: `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/ROADMAP.md`. Build, controls, test flags: `README.md`.
 
-**Runtime (`src/`, C11):**
-- `runtime.c`: block dispatcher. Calls recompiled blocks, falls back to the interpreter for unseen code and WRAM trampolines (`$0061`, `$1199`, `$11A0`), services scanline events, NMI/IRQ, `WAI`.
-- `cpu.h`: helper semantics shared by interpreter and recompiled code. `recomp.h`: block table interface.
-- `snes.c`/`snes.h`: LoROM memory map, 8 KB SRAM, I/O registers, mul/div, joypads, H/V IRQ timing, shared state.
-- `ppu.c` (scanline renderer, modes 0-7), `dma.c` (DMA/HDMA), `apu.c` (SPC700 + S-DSP).
-- `main.c`: SDL2 frontend (video, audio, input, save states, fullscreen) and headless test harness (`--headless`, `--script`, `--hash`, `--interp`, `--click`, ...). `osd.c`: on-screen messages.
-
-**Native mouse UI:**
-- `hooks.c`/`hooks.h`: replace the block at one (address, M, X) key with hand-written C; return 1 if handled, 0 to run original code.
-- `ui/ui.c`/`ui.h`: clickable rectangle targets.
-- `game/*.c`: one module per screen (title, save slots, name entry, text engine, prompts, world map, widget menus, battle menu, icon rows, options). Each hooks the screen's input loop, builds targets from the game's own data, and jumps into the game's own handlers. Named WRAM addresses live in `game/wram.h`.
+**Layout (`src/`):** `core/` (CPU helpers, dispatcher, memory map, DMA, hooks), `video/ppu.c`, `audio/apu.c`, `res/` (pack, ROM check, INI, CRC; no SDL), `ui/` + `game/` (native mouse UI hooks; WRAM names in `game/wram.h`), `platform/` (SDL frontend, headless harness, paths, save states), `installer/`, `tests/` (CTest). Include path is `src` + `src/core`.
 
 **Invariants:**
 - Recompiled and `--interp` runs must give bit-identical per-frame state hashes (`--hash`).
 - Mouse support calls game routines; it never emulates pad presses.
-- New source files must be added to `add_executable` in `CMakeLists.txt`.
+- New source files must be added to the matching target in `CMakeLists.txt` (`ogre_res`, `ogre_engine`, `ogre`, `ogre-install`).

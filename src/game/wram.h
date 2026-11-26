@@ -1,6 +1,6 @@
 // Named WRAM locations used by the native game modules (reverse-engineered from the ROM).
 #pragma once
-#include "../snes.h"
+#include "snes.h"
 
 static inline uint8_t ram8(uint32_t a) { return g_wram[a]; }
 static inline uint16_t ram16(uint32_t a) { return g_wram[a] | (g_wram[a + 1] << 8); }

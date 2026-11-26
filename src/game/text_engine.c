@@ -7,8 +7,8 @@
 //    the text window. Hovering moves the game's cursor onto it (through the game's own
 //    cursor-move routine, so the marker and sound behave exactly as with the d-pad); clicking
 //    confirms it through the game's own confirm path; right-click cancels the same way B does.
-#include "../cpu.h"
-#include "../hooks.h"
+#include "cpu.h"
+#include "hooks.h"
 #include "../ui/ui.h"
 #include "wram.h"
 

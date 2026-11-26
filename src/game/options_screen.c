@@ -10,8 +10,8 @@
 //
 // Rows 0-2 are ON/OFF switches (0 = ON); rows 3-4 have three levels (0..2). Clicking a value box
 // stores that value and redraws; hovering a row highlights it. Box positions are screen art.
-#include "../cpu.h"
-#include "../hooks.h"
+#include "cpu.h"
+#include "hooks.h"
 #include "../ui/ui.h"
 
 #define POLL 0xAE41        // A 16-bit here; the original switches it to 8 bits first

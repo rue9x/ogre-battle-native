@@ -6,8 +6,8 @@
 // the card is at rest; A/Start confirm it (05:B296, with X = selection).
 //
 // The two words are part of the title artwork, so their clickable areas are given here.
-#include "../cpu.h"
-#include "../hooks.h"
+#include "cpu.h"
+#include "hooks.h"
 #include "../ui/ui.h"
 
 #define TOGGLE_CHECK 0xB1FF  // block that decides whether a selection change may start

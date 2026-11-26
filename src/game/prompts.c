@@ -1,8 +1,8 @@
 // Simple prompts: places where the game shows something and waits for "OK" (A) or "back" (B).
 // A left click anywhere answers OK, a right click answers back, by jumping to the code the
 // game itself runs after reading that button.
-#include "../cpu.h"
-#include "../hooks.h"
+#include "cpu.h"
+#include "hooks.h"
 #include "../ui/ui.h"
 
 typedef struct {

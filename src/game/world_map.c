@@ -11,8 +11,8 @@
 //  * 00:AF87 "read map command": the game asks which command the player gave this frame:
 //    0 none, 1 confirm (A), 2 cancel (B), 3 menu (X), 4 Start, 5 Select. A left click answers
 //    "confirm at the clicked spot", a right click answers "cancel".
-#include "../cpu.h"
-#include "../hooks.h"
+#include "cpu.h"
+#include "hooks.h"
 #include "../ui/ui.h"
 #include "wram.h"
 

@@ -7,8 +7,8 @@
 // routine and B to a back routine. Each table entry names those places; every icon becomes a
 // clickable object (hover highlights through the redraw routine, click confirms, right click
 // goes back). Icon positions come from the screen artwork.
-#include "../cpu.h"
-#include "../hooks.h"
+#include "cpu.h"
+#include "hooks.h"
 #include "../ui/ui.h"
 
 typedef struct {

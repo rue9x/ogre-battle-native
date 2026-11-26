@@ -4,8 +4,8 @@
 // the cursor ends in 04:EBA5, which redraws it; A (04:EA95) types the character under the
 // cursor or, on END, finishes; B (04:EAA8) deletes the last character.
 // The grid is part of the screen layout: 16-pixel cells with an extra gap after column 4.
-#include "../cpu.h"
-#include "../hooks.h"
+#include "cpu.h"
+#include "hooks.h"
 #include "../ui/ui.h"
 
 #define POLL 0xEA8F

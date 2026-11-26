@@ -3,28 +3,42 @@ project(ogre_native C)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
-set(OGRE_ROM "${CMAKE_SOURCE_DIR}/ogre.sfc" CACHE FILEPATH "Path to the Ogre Battle (USA) ROM used for recompilation")
+# Optional: statically recompile a local ROM into the game. The result contains ROM-derived
+# code and must not be distributed. The default build needs no ROM.
+option(OGRE_RECOMP "Recompile a local ROM into the game (needs OGRE_ROM)" OFF)
+set(OGRE_ROM "${CMAKE_SOURCE_DIR}/ogre.sfc" CACHE FILEPATH "Ogre Battle (USA) ROM, used only when OGRE_RECOMP=ON")
+set(OGRE_TEST_INSTALL "" CACHE PATH "Install dir (containing data/base) for the optional game integration test")
 set(GEN_DIR "${CMAKE_BINARY_DIR}/gen")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
-if(NOT EXISTS "${OGRE_ROM}")
-  message(FATAL_ERROR "ROM not found: ${OGRE_ROM} (pass -DOGRE_ROM=/path/to/ogre.sfc)")
-endif()
-
-# Generate the interpreter and recompile the ROM at configure time.
 file(MAKE_DIRECTORY "${GEN_DIR}")
 execute_process(COMMAND ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/tools/gen_interp.py" "${GEN_DIR}/interp.c"
                 RESULT_VARIABLE r1)
-file(GLOB COV_FILES "${CMAKE_SOURCE_DIR}/coverage/*.txt")
-execute_process(COMMAND ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/tools/recomp.py" "${OGRE_ROM}" "${GEN_DIR}" ${COV_FILES}
-                RESULT_VARIABLE r2)
-if(r1 OR r2)
-  message(FATAL_ERROR "code generation failed")
+if(r1)
+  message(FATAL_ERROR "interpreter generation failed")
 endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-  "${CMAKE_SOURCE_DIR}/tools/recomp.py" "${CMAKE_SOURCE_DIR}/tools/ops65816.py"
-  "${CMAKE_SOURCE_DIR}/tools/gen_interp.py" "${OGRE_ROM}" ${COV_FILES})
-file(GLOB GEN_SOURCES "${GEN_DIR}/*.c")
+  "${CMAKE_SOURCE_DIR}/tools/ops65816.py" "${CMAKE_SOURCE_DIR}/tools/gen_interp.py")
+
+set(RECOMP_SOURCES src/core/recomp_none.c)
+if(OGRE_RECOMP)
+  if(NOT EXISTS "${OGRE_ROM}")
+    message(FATAL_ERROR "OGRE_RECOMP=ON needs the ROM: not found: ${OGRE_ROM} (pass -DOGRE_ROM=/path/to/ogre.sfc)")
+  endif()
+  file(GLOB COV_FILES "${CMAKE_SOURCE_DIR}/coverage/*.txt")
+  file(GLOB OLD_RC "${GEN_DIR}/rc_*.c")
+  if(OLD_RC)
+    file(REMOVE ${OLD_RC})
+  endif()
+  execute_process(COMMAND ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/tools/recomp.py" "${OGRE_ROM}" "${GEN_DIR}" ${COV_FILES}
+                  RESULT_VARIABLE r2)
+  if(r2)
+    message(FATAL_ERROR "recompilation failed")
+  endif()
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/tools/recomp.py" "${OGRE_ROM}" ${COV_FILES})
+  file(GLOB RECOMP_SOURCES "${GEN_DIR}/rc_*.c")   # includes rc_tables.c
+endif()
 
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
@@ -32,10 +46,30 @@ endif()
 
 find_package(SDL2 REQUIRED)
 
+# --- ogre_res: resource pack, ROM validation, INI/CRC. No SDL.
+add_library(ogre_res STATIC
+  src/res/crc32.c src/res/ini.c src/res/rom.c src/res/pack.c src/res/image.c src/res/fsutil.c)
+target_include_directories(ogre_res PUBLIC src)
+
+# --- ogre_engine: the emulated machine, the interpreter, native UI hooks.
+add_library(ogre_engine STATIC
+  src/core/runtime.c src/core/snes.c src/core/dma.c src/core/hooks.c
+  src/video/ppu.c src/audio/apu.c
+  src/ui/ui.c
+  src/game/text_engine.c src/game/world_map.c src/game/widget_menu.c src/game/prompts.c src/game/battle_menu.c
+  src/game/title_screen.c src/game/save_slots.c src/game/icon_rows.c src/game/name_entry.c src/game/options_screen.c
+  "${GEN_DIR}/interp.c"
+  ${RECOMP_SOURCES})
+target_include_directories(ogre_engine PUBLIC src src/core)
+if(NOT WIN32)
+  target_link_libraries(ogre_engine PUBLIC m)
+endif()
+
+# --- ogre: the game.
 add_executable(ogre
-  src/main.c src/osd.c src/hooks.c src/ui/ui.c src/game/text_engine.c src/game/world_map.c src/game/widget_menu.c src/game/prompts.c src/game/battle_menu.c src/game/title_screen.c src/game/save_slots.c src/game/icon_rows.c src/game/name_entry.c src/game/options_screen.c src/runtime.c src/snes.c src/dma.c src/ppu.c src/apu.c
-  ${GEN_SOURCES})
-target_include_directories(ogre PRIVATE src)
+  src/platform/main.c src/platform/frontend.c src/platform/headless.c src/platform/savestate.c
+  src/platform/png.c src/platform/paths.c src/platform/osd.c)
+target_link_libraries(ogre PRIVATE ogre_engine ogre_res)
 if(TARGET SDL2::SDL2)
   target_link_libraries(ogre PRIVATE SDL2::SDL2)
   if(TARGET SDL2::SDL2main)
@@ -45,22 +79,29 @@ else()
   target_include_directories(ogre PRIVATE ${SDL2_INCLUDE_DIRS})
   target_link_libraries(ogre PRIVATE ${SDL2_LIBRARIES})
 endif()
-if(NOT WIN32)
-  target_link_libraries(ogre PRIVATE m)
-endif()
+
+# --- ogre-install: converts the user's ROM into the resource pack. Console app, no SDL.
+add_executable(ogre-install src/installer/main.c)
+target_link_libraries(ogre-install PRIVATE ogre_res)
+
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-  target_compile_options(ogre PRIVATE -Wall -Wno-unused-variable -Wno-unused-label -Wno-misleading-indentation)
+  foreach(t ogre ogre-install ogre_res ogre_engine)
+    target_compile_options(${t} PRIVATE -Wall -Wno-unused-variable -Wno-unused-label -Wno-misleading-indentation)
+  endforeach()
   # generated code is huge; keep optimization moderate for compile time
-  set_source_files_properties(${GEN_SOURCES} PROPERTIES COMPILE_OPTIONS "-O1;-Wno-unused-but-set-variable")
+  set_source_files_properties("${GEN_DIR}/interp.c" ${RECOMP_SOURCES} PROPERTIES COMPILE_OPTIONS "-O1;-Wno-unused-but-set-variable")
 endif()
 if(MSVC)
-  target_compile_definitions(ogre PRIVATE _CRT_SECURE_NO_WARNINGS)
-  target_compile_options(ogre PRIVATE /bigobj)
+  foreach(t ogre ogre-install ogre_res ogre_engine)
+    target_compile_definitions(${t} PRIVATE _CRT_SECURE_NO_WARNINGS)
+  endforeach()
+  target_compile_options(ogre_engine PRIVATE /bigobj)
 endif()
 if(WIN32)
   set_target_properties(ogre PROPERTIES WIN32_EXECUTABLE ON)
   if(MINGW)
     target_link_options(ogre PRIVATE -static-libgcc)
+    target_link_options(ogre-install PRIVATE -static-libgcc)
   endif()
   # ship SDL2.dll next to the executable
   if(TARGET SDL2::SDL2)
@@ -68,3 +109,7 @@ if(WIN32)
       COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL2::SDL2> $<TARGET_FILE_DIR:ogre>)
   endif()
 endif()
+
+# --- tests
+enable_testing()
+add_subdirectory(tests)

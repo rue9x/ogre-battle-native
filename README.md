@@ -4,22 +4,50 @@ A native Linux/Windows build of the SNES game, produced by **statically recompil
 65816 machine code in your own ROM (`ogre.sfc`, *Ogre Battle USA*, LoROM, 12 Mbit, 8 KB battery SRAM)
 into C. A C runtime replaces the console hardware.
 
-No ROM data or generated code is in this repository. The build reads your ROM and generates the
-C code locally.
+No ROM data is in this repository or in the built programs. You install the game data from your
+own ROM with `ogre-install`, and the game runs from that installed data. See
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design.
 
 ## Building
 
-Requirements: CMake ≥ 3.16, Python 3, a C11 compiler, and SDL2 development files.
+Requirements: CMake >= 3.16, Python 3, a C11 compiler, and SDL2 development files. No ROM is
+needed to build.
 
 ```sh
-cp /path/to/your/ogre.sfc .
-cmake -S . -B build            # recompiles the ROM into build/gen/*.c
+cmake -S . -B build
 cmake --build build -j
-./build/ogre                   # looks for ./ogre.sfc, or pass a path
+ctest --test-dir build --output-on-failure    # optional
 ```
 
-Pass `-DOGRE_ROM=/path/to/ogre.sfc` if the ROM is somewhere else. The ROM is also needed at
-run time: graphics, music and data tables are read from it, not embedded in the binary.
+This produces `build/ogre` (the game) and `build/ogre-install` (the installer).
+
+## Installing the game data
+
+Run the installer with your *Ogre Battle (USA)* ROM (`ogre.sfc`; a 512-byte copier header is
+accepted). The ROM must be the 12 Mbit dump with CRC32 `ACFDB7B8`.
+
+```sh
+./build/ogre-install /path/to/ogre.sfc          # installs next to the executable
+./build/ogre-install ogre.sfc --dest ~/ogre     # or into another directory
+```
+
+Without a path it looks for `ogre.sfc` in the current directory, then next to the installer.
+The installer writes `data/base/` (the converted game data), and creates `user/` and `mods/`
+in the install directory, then checks the result against the ROM. Run `./build/ogre` from the
+same directory as `data/` (or pass `--data DIR`). The game never reads the ROM itself.
+
+Options for the game: `--data DIR` (install directory; default is the executable's directory) and
+`--user DIR` (where saves, save states and screenshots go; default `<install>/user`).
+
+### Recompiled build (optional, local only)
+
+`-DOGRE_RECOMP=ON` (with `-DOGRE_ROM=/path/to/ogre.sfc`, default `./ogre.sfc`) additionally
+recompiles the ROM into C at configure time for speed and coverage work. The resulting binary
+contains ROM-derived code: do not distribute it. It still needs an installed pack to run.
+
+```sh
+cmake -S . -B build-recomp -DOGRE_RECOMP=ON && cmake --build build-recomp -j
+```
 
 ### Windows
 
@@ -30,7 +58,7 @@ run time: graphics, music and data tables are read from it, not embedded in the 
 - **Cross-compiling from Linux:**
   `cmake -S . -B build-win -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64.cmake -DSDL2_DIR=<SDL2-mingw>/x86_64-w64-mingw32/lib/cmake/SDL2`
 
-Put `ogre.sfc` next to `ogre.exe`, or pass its path.
+Run `ogre-install.exe` (or drag your ROM onto it) before starting `ogre.exe`.
 
 ## Controls
 
@@ -74,7 +102,7 @@ into controller presses:
 | Stage map menus (edit units / options / save, save submenu, save slots) | `04:AD5A`, `04:B169`, `04:B30B` | `src/game/icon_rows.c` |
 
 How it works: the recompiled game is a set of blocks keyed by ROM address, and
-`src/hooks.c` lets a hand-written C function replace the block at one address. Each module
+`src/core/hooks.c` lets a hand-written C function replace the block at one address. Each module
 above hooks the place where the game waits for input on that screen:
 
 1. The module reads the game's own data for the screen, such as the choice table at `$1272`,
@@ -95,22 +123,27 @@ works without changes. Named WRAM locations live in `src/game/wram.h`.
 Screens not covered yet (shops, formation editing, status pages, ...) still work with the
 keyboard or pad.
 
-- **F5 / F7, or Guide+RB / Guide+LB:** save / load state (`ogre.state`)
+- **F5 / F7, or Guide+RB / Guide+LB:** save / load state (`user/ogre.state`)
 - **Tab, or hold right-stick click:** fast-forward
 - **F11, or Guide+Start:** fullscreen
 - **F12:** screenshot
 - **Esc:** quit
 
-In-game saves go to `ogre.srm` next to the ROM. This is the same format as emulator `.srm` files,
-so existing saves work.
+In-game saves go to `user/ogre.srm` (`--user DIR` to change). This is the same format as emulator
+`.srm` files, so existing saves can be copied in. F5/F7 states use `user/ogre.state`, and F12
+screenshots are written to `user/` too.
 
 ## How it works
 
 ```
-ogre.sfc ──► tools/recomp.py ──► build/gen/rc_XX.c   (one C function per 65816 basic block)
-             tools/gen_interp.py ► build/gen/interp.c (fallback interpreter)
-                  ▲ both generated from tools/ops65816.py (single instruction-semantics spec)
+ogre.sfc ──► ogre-install ──► data/base/ ──► ogre (runs the original 65816 program)
+tools/gen_interp.py ──► build/gen/interp.c   (interpreter, always built)
+tools/recomp.py ──► build/gen/rc_XX.c        (only with -DOGRE_RECOMP=ON, from a local ROM)
+     both generated from tools/ops65816.py (single instruction-semantics spec)
 ```
+
+The default build runs every block through the generated interpreter. With `OGRE_RECOMP=ON`
+the blocks listed below are compiled to native code instead.
 
 - **Recompiler** (`tools/recomp.py`): finds code by recursive descent from the interrupt vectors,
   from coverage traces (`coverage/*.txt`), from heuristically parsed `JMP/JSR (abs,X)` jump
@@ -118,17 +151,17 @@ ogre.sfc ──► tools/recomp.py ──► build/gen/rc_XX.c   (one C function
   Each block, keyed by (address, M, X), becomes a C function that runs straight-line code up to
   the next control-flow instruction. Operands, addresses and branch targets are baked in as
   constants.
-- **Runtime** (`src/runtime.c`): a dispatcher looks up and calls the next block. Between blocks it
+- **Runtime** (`src/core/runtime.c`): a dispatcher looks up and calls the next block. Between blocks it
   services scanline events, NMI/IRQ and `WAI`. Code with no recompiled block runs through the
   generated interpreter. The game copies a few tiny self-modifying trampolines into WRAM
   (`$0061`, `$1199`, `$11A0`), and these also run through the interpreter. The interpreter
   guarantees correctness for any path the recompiler hasn't seen.
 - **Hardware layer:**
-  - `src/ppu.c`: scanline PPU. Modes 0–7 (Mode 7 drives the perspective world map), sprites,
+  - `src/video/ppu.c`: scanline PPU. Modes 0–7 (Mode 7 drives the perspective world map), sprites,
     windows, color math, mosaic, offset-per-tile.
-  - `src/dma.c`: DMA and HDMA.
-  - `src/apu.c`: SPC700 + S-DSP. BRR, Gaussian interpolation, ADSR/GAIN, noise, echo/FIR.
-  - `src/snes.c`: LoROM memory map, I/O registers, multiply/divide, joypads, H/V IRQ timing.
+  - `src/core/dma.c`: DMA and HDMA.
+  - `src/audio/apu.c`: SPC700 + S-DSP. BRR, Gaussian interpolation, ADSR/GAIN, noise, echo/FIR.
+  - `src/core/snes.c`: LoROM memory map, I/O registers, multiply/divide, joypads, H/V IRQ timing.
 
 ## Verification
 
@@ -137,24 +170,24 @@ ogre.sfc ──► tools/recomp.py ──► build/gen/rc_XX.c   (one C function
   `tools/sst_recomp.py` turns 25,307 of those vectors into recompiled blocks (constant-operand
   code path); all pass.
 - **Recompiled vs interpreted:** the per-frame state hash (all WRAM + framebuffer + registers) is
-  bit-identical between `./build/ogre` and `./build/ogre --interp` over a scripted 6,000-frame
+  bit-identical between an `OGRE_RECOMP=ON` build and `--interp` over a scripted 6,000-frame
   run (`--hash`).
 - **Save states** reproduce a straight run's per-frame hash exactly.
 
 ```sh
 # CPU tests (download v1/*.n.json from github.com/SingleStepTests/65816 into DIR first)
 python3 tools/sst_convert.py tests.txt DIR 300
-cc -O1 -Isrc tools/cputest.c build/gen/interp.c -o build/cputest && ./build/cputest tests.txt
+cc -O1 -Isrc/core tools/cputest.c build/gen/interp.c -o build/cputest && ./build/cputest tests.txt
 ```
 
 ## Improving coverage
 
-Code paths that haven't been recompiled yet still run correctly through the interpreter. To make
-them native, record them and rebuild:
+In an `OGRE_RECOMP=ON` build, code paths that haven't been recompiled yet still run correctly
+through the interpreter. To make them native, record them and rebuild:
 
 ```sh
-./build/ogre --cov coverage/mine.txt      # play normally; new block entries are appended
-cmake -S . -B build && cmake --build build
+./build-recomp/ogre --cov coverage/mine.txt      # play normally; new block entries are appended
+cmake -S . -B build-recomp -DOGRE_RECOMP=ON && cmake --build build-recomp
 ```
 
 Headless test tools:
@@ -167,6 +200,7 @@ Headless test tools:
 - `--save-state F:file` / `--load-state file`: write or restore a save state.
 - `--wav file`: record audio.
 - `--no-sram`: don't read or write the `.srm` file.
+- `--data DIR` / `--user DIR`: install directory and user directory (see above).
 - `--click F:x,y[,r|,h]`: simulate the mouse at frame F (`,r` = right click, `,h` = just move
   the pointer there).
 - `--auto-dismiss`: press A whenever a text box is on screen.

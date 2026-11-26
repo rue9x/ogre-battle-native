@@ -3,8 +3,8 @@
 // Per frame 04:B905 checks the pad: A tries to load the slot (04:B90B), B leaves (04:B92D), and
 // up/down move the highlight, redrawn by 04:B981 (old slot in $00, new slot in $07A2).
 // The slot boxes are part of the screen layout (34 pixels apart).
-#include "../cpu.h"
-#include "../hooks.h"
+#include "cpu.h"
+#include "hooks.h"
 #include "../ui/ui.h"
 #include "wram.h"
 

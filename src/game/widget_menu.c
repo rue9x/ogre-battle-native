@@ -8,8 +8,8 @@
 //     moves the hand, updates the caption, plays the sound);
 //   * clicking a widget focuses it and then runs the game's confirm routine (02:ED8A);
 //   * right click runs the game's back/cancel routine (02:ED7E).
-#include "../cpu.h"
-#include "../hooks.h"
+#include "cpu.h"
+#include "hooks.h"
 #include "../ui/ui.h"
 #include "wram.h"
 

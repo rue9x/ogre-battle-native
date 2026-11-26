@@ -1,0 +1,16 @@
+# Plain C tests, no framework. Each test is an executable that exits 0 on success.
+foreach(t test_ini test_crc32 test_pack test_rom)
+  add_executable(${t} ${t}.c)
+  target_link_libraries(${t} PRIVATE ogre_res)
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
+
+# Optional: run the real game from an install (never uses the ROM directly).
+#   cmake -B build -DOGRE_TEST_INSTALL=/path/to/install   (or env OGRE_TEST_INSTALL)
+if(NOT OGRE_TEST_INSTALL AND DEFINED ENV{OGRE_TEST_INSTALL})
+  set(OGRE_TEST_INSTALL "$ENV{OGRE_TEST_INSTALL}")
+endif()
+if(OGRE_TEST_INSTALL)
+  add_test(NAME game_headless
+           COMMAND $<TARGET_FILE:ogre> --data ${OGRE_TEST_INSTALL} --headless 300 --no-sram --hash)
+endif()
