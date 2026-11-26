@@ -151,9 +151,17 @@ static const TableColumn recruit_cols[] = {
 };
 static const TableSchema recruit_schema = { "recruit", 104, recruit_cols, 1 };
 
+// System messages (shops, items, map events, ...), looked up by id through 02:BDB3 and 05:9A67; see
+// docs/TEXT.md. Text-engine markup; one message is the tail of the one before it.
+static const TableColumn messages_cols[] = {
+    { .name = "text", .kind = COL_MSG, .offset = 0x8D32C, .count = 137,
+      .bank_base = 0x88000, .block_start = 0x8D43E, .block_end = 0x8E9DB },
+};
+static const TableSchema messages_schema = { "messages", 137, messages_cols, 1 };
+
 static const TableSchema *const all[] = {
     &classes_schema, &items_schema, &shops_schema, &encounters_schema, &names_schema, &cities_schema,
-    &class_change_schema, &recruit_schema,
+    &class_change_schema, &recruit_schema, &messages_schema,
 };
 
 const TableSchema *const *schemas_all(int *count) {

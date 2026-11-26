@@ -44,7 +44,7 @@ Done screens are listed in the README "Mouse" table.
 
 | Item | Status |
 |---|---|
-| Text encoding and dialogue / stage scripts | todo |
+| Text encoding and dialogue / stage scripts | partial: system messages done (`messages.tsv`); stage dialogue is LZ-compressed, decoding and recompression todo |
 | Graphics decompression (stage maps, sprites, portraits) to PNG | todo |
 | Graphics recompression for mod replacements | todo |
 | Music / samples | todo |

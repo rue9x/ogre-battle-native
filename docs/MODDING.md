@@ -145,6 +145,25 @@ A `list` cell holds ids (1..255) as decimal numbers separated by single spaces, 
 `2 4 6 8`. An empty cell is an empty list. All lists of a table share one block of the image, so
 making one list longer needs another to get shorter by at least as much.
 
+### messages
+
+System messages (shop prompts, item and map event texts, ...), 137 rows, schema `messages`, column
+`text`. The game looks them up by id (see [TEXT.md](TEXT.md)).
+
+A cell is text-engine markup: printable ASCII as is, `{NL}` for a new line, other control codes
+as `{NAME aa bb}` with hex arguments (for example `{VAR 20}` inserts a string variable,
+`{NUMW 80 00}` a money amount), any other byte as `{XX}` (hex), and `{7B}` / `{7D}` for the
+braces. A space at either end of a cell is written `{20}`. The terminating END is not shown;
+the game adds it. Control code names and argument counts are in [TEXT.md](TEXT.md). Cells never
+contain tabs or line breaks (write those as markup). All messages share one block of the image,
+so a longer message needs others to get shorter; the original block shares one tail between two
+messages and the packer does the same when a message is the end of the previous one. Example:
+
+```
+id	text
+3	How many do you want?
+```
+
 ## Examples
 
 `examples/mods/` in the source tree:
@@ -155,5 +174,5 @@ making one list longer needs another to get shorter by at least as much.
 ## Limits
 
 Tables have the sizes of the original game, so mods cannot add new classes or items yet.
-Maps, scenarios, text, graphics and music are not editable yet. Both are tracked in
+Maps, scenarios, stage dialogue, graphics and music are not editable yet. Both are tracked in
 [ROADMAP.md](ROADMAP.md) (Milestone 4).

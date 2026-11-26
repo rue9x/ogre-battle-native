@@ -1,5 +1,5 @@
 # Plain C tests, no framework. Each test is an executable that exits 0 on success.
-foreach(t test_ini test_crc32 test_pack test_rom test_table test_mod)
+foreach(t test_ini test_crc32 test_pack test_rom test_table test_text test_mod)
   add_executable(${t} ${t}.c)
   target_link_libraries(${t} PRIVATE ogre_res)
   add_test(NAME ${t} COMMAND ${t})

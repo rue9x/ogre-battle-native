@@ -12,6 +12,9 @@ typedef enum {
     COL_U8, COL_S8, COL_U16, COL_S16,
     COL_TEXT,   // name stored as 16-bit pointer table + NUL-terminated string block
     COL_LIST,   // list of ids (bytes 1..255): same storage as COL_TEXT; TSV cell = decimals, space-separated
+    COL_MSG,    // text-engine message: like COL_TEXT but ends at the END control code (arguments may hold
+                // $00), the cell is markup (res/textcodec.h) without the END, and a string that is the tail
+                // of the previous one shares its bytes
     COL_INFO,   // read-only annotation written by the installer, ignored when encoding
 } ColKind;
 
@@ -25,7 +28,7 @@ typedef struct TableColumn {
     const uint32_t *offsets; // numeric only, optional: start of the record for each id (count
                              // entries); the entry is at offsets[id - 1] + offset. For record
                              // lists that are not evenly spaced.
-    // text and list columns only. A pointer p refers to image offset bank_base + (p - 0x8000). The strings
+    // text, list and message columns only. A pointer p refers to image offset bank_base + (p - 0x8000). The strings
     // occupy [block_start, block_end), packed in id order, each followed by a NUL.
     uint32_t bank_base, block_start, block_end;
     // info columns only (may be NULL = always empty): write the cell text for id.

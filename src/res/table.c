@@ -1,4 +1,5 @@
 #include "res/table.h"
+#include "res/textcodec.h"
 #include <ctype.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -27,7 +28,7 @@ static int sb_puts(SBuf *b, const char *s) { return sb_add(b, s, strlen(s)); }
 
 static int col_width(ColKind k) { return (k == COL_U16 || k == COL_S16) ? 2 : 1; }
 static int col_signed(ColKind k) { return k == COL_S8 || k == COL_S16; }
-static int col_blob(ColKind k) { return k == COL_TEXT || k == COL_LIST; }
+static int col_blob(ColKind k) { return k == COL_TEXT || k == COL_LIST || k == COL_MSG; }
 static int col_numeric(ColKind k) { return k == COL_U8 || k == COL_S8 || k == COL_U16 || k == COL_S16; }
 
 static void seterr(char *err, size_t errlen, const char *fmt, ...) {
@@ -179,7 +180,12 @@ static int text_at(const TableColumn *c, const uint8_t *img, int id, uint32_t *s
         return -1;
     }
     uint32_t e = st;
-    while (e < c->block_end && img[e]) e++;
+    if (c->kind == COL_MSG) {
+        size_t tl = text_string_length(img, c->block_end, st);
+        e = tl ? st + (uint32_t)tl - 1 : c->block_end;      // e = the END byte
+    } else {
+        while (e < c->block_end && img[e]) e++;
+    }
     if (e >= c->block_end) { seterr(err, errlen, "%s.%s id %d: string is not terminated in its block", tname, c->name, id); return -1; }
     *start = st;
     *len = e - st;
@@ -187,6 +193,26 @@ static int text_at(const TableColumn *c, const uint8_t *img, int id, uint32_t *s
 }
 
 // ---------------------------------------------------------------- decode
+
+// Message cell text: markup, with a space at either end written as {20} (spreadsheets strip it).
+static char *msg_cell(const uint8_t *s, size_t l) {
+    char *m = text_markup_decode(s, l);
+    if (!m) return NULL;
+    size_t n = strlen(m);
+    char *o = malloc(n + 13);
+    if (!o) { free(m); return NULL; }
+    size_t k = 0, from = 0;
+    if (n && m[0] == ' ') { memcpy(o, "{20}", 4); k = 4; from = 1; }
+    size_t to = n;
+    int tail = n > from && m[n - 1] == ' ';
+    if (tail) to = n - 1;
+    memcpy(o + k, m + from, to - from);
+    k += to - from;
+    if (tail) { memcpy(o + k, "{20}", 4); k += 4; }
+    o[k] = 0;
+    free(m);
+    return o;
+}
 
 int table_decode(const TableSchema *s, const uint8_t *img, size_t size, char **out, size_t *len,
                  char *err, size_t errlen) {
@@ -204,6 +230,13 @@ int table_decode(const TableSchema *s, const uint8_t *img, size_t size, char **o
         const TableColumn *c = &s->cols[i];
         if (!col_blob(c->kind)) continue;
         uint32_t expect = c->block_start;
+        if (c->kind == COL_MSG) {       // strings may share tails: only bounds here, the round trip below checks the rest
+            for (int id = 1; id <= c->count; id++) {
+                uint32_t st, l;
+                if (text_at(c, img, id, &st, &l, err, errlen, s->name) != 0) goto done;
+            }
+            continue;
+        }
         for (int id = 1; id <= c->count; id++) {
             uint32_t st, l;
             if (text_at(c, img, id, &st, &l, err, errlen, s->name) != 0) goto done;
@@ -242,6 +275,11 @@ int table_decode(const TableSchema *s, const uint8_t *img, size_t size, char **o
                         snprintf(num, sizeof num, k ? " %u" : "%u", img[st + k]);
                         sb_puts(&b, num);
                     }
+                } else if (c->kind == COL_MSG) {
+                    char *m = msg_cell(img + st, l);
+                    if (!m) goto done;
+                    sb_puts(&b, m);
+                    free(m);
                 } else {
                     char *e = table_text_escape(img + st, l);
                     if (!e) goto done;
@@ -264,6 +302,24 @@ int table_decode(const TableSchema *s, const uint8_t *img, size_t size, char **o
         sb_puts(&b, "\n");
     }
     if (!b.p) { seterr(err, errlen, "out of memory"); goto done; }
+    // message columns: the decoded cells must re-encode to the original block and pointers
+    for (int i = 0; i < s->ncols; i++) {
+        const TableColumn *c = &s->cols[i];
+        if (c->kind != COL_MSG) continue;
+        uint8_t *copy = malloc(size);
+        if (!copy) { seterr(err, errlen, "out of memory"); goto done; }
+        memcpy(copy, img, size);
+        char e2[200];
+        int bad = table_encode(s, b.p, s->name, copy, size, 0, e2, sizeof e2) != 0;
+        if (bad) seterr(err, errlen, "%s.%s: decoded text does not re-encode (%s)", s->name, c->name, e2);
+        else if (memcmp(copy + c->offset, img + c->offset, (size_t)c->count * 2) ||
+                 memcmp(copy + c->block_start, img + c->block_start, c->block_end - c->block_start)) {
+            seterr(err, errlen, "%s.%s: decoded text does not re-encode to the original bytes", s->name, c->name);
+            bad = 1;
+        }
+        free(copy);
+        if (bad) goto done;
+    }
     rc = 0;
 done:
     if (rc != 0) { free(b.p); return -1; }
@@ -405,7 +461,7 @@ int table_encode(const TableSchema *s, const char *text, const char *fname, uint
                 if (!overlay && id <= c->count && col_blob(c->kind)) {   // full table: empty text/list
                     tc[ci][id].set = 1;
                     tc[ci][id].line = lineno;
-                    tc[ci][id].data = malloc(1);
+                    tc[ci][id].data = calloc(1, 1);
                 }
                 continue;
             }
@@ -415,13 +471,29 @@ int table_encode(const TableSchema *s, const char *text, const char *fname, uint
                 goto done;
             }
             if (col_blob(c->kind)) {
-                uint8_t *d = malloc(strlen(cell) + 1);
+                uint8_t *d;
                 size_t n;
-                char e2[200];
-                if (!d) { seterr(err, errlen, "out of memory"); goto done; }
-                if ((c->kind == COL_LIST ? list_parse(cell, d, &n, e2, sizeof e2)
-                                         : table_text_unescape(cell, d, &n, strlen(cell), e2, sizeof e2)) != 0) {
-                    free(d);
+                char e2[200] = "out of memory";
+                if (c->kind == COL_MSG) {
+                    d = text_markup_encode(cell, &n, e2, sizeof e2);
+                    // with the END that is added, the cell must be exactly one string
+                    if (d) {
+                        d[n] = 0;               // text_markup_encode leaves room for it
+                        if (text_string_length(d, n + 1, 0) != n + 1) {
+                            seterr(e2, sizeof e2, "END inside the text (it is added automatically) or truncated arguments");
+                            free(d);
+                            d = NULL;
+                        }
+                    }
+                } else {
+                    d = malloc(strlen(cell) + 1);
+                    if (d && (c->kind == COL_LIST ? list_parse(cell, d, &n, e2, sizeof e2)
+                                                  : table_text_unescape(cell, d, &n, strlen(cell), e2, sizeof e2)) != 0) {
+                        free(d);
+                        d = NULL;
+                    }
+                }
+                if (!d) {
                     seterr(err, errlen, "%s:%d: column '%s': %s", fname, lineno, c->name, e2);
                     goto done;
                 }
@@ -467,7 +539,7 @@ int table_encode(const TableSchema *s, const char *text, const char *fname, uint
         uint8_t *nb = calloc(c->block_end - c->block_start, 1);
         uint32_t *starts = malloc((size_t)c->count * sizeof *starts);
         if (!nb || !starts) { free(nb); free(starts); seterr(err, errlen, "out of memory"); goto done; }
-        uint32_t used = 0;
+        uint32_t used = 0, prev_len = 0;
         int ok = 1;
         for (int id = 1; id <= c->count && ok; id++) {
             const uint8_t *d;
@@ -478,6 +550,18 @@ int table_encode(const TableSchema *s, const char *text, const char *fname, uint
                 if (text_at(c, img, id, &st, &l, err, errlen, s->name) != 0) { ok = 0; break; }
                 d = img + st;
             }
+            if (c->kind == COL_MSG && id > 1) {     // the string is the tail of the previous one: point into it
+                uint32_t ps = starts[id - 2] - c->block_start, pl = prev_len;   // bytes in nb, without the END
+                if (l > 0 && l <= pl) {   // an empty message is never shared (the game stores each one)
+                    uint32_t t = pl - l, q = 0;
+                    while (q < t) { uint8_t b = nb[ps + q++]; if (b < 0x20) q += (uint32_t)text_code_args(b); }
+                    if (q == t && !memcmp(nb + ps + t, d, l + 1u)) {
+                        starts[id - 1] = starts[id - 2] + t;
+                        prev_len = l;
+                        continue;
+                    }
+                }
+            }
             if (used + l + 1 > c->block_end - c->block_start) {
                 seterr(err, errlen, "%s:%d: text in column '%s' does not fit its block (%u bytes) at id %d", fname,
                        tc[i][id].set ? tc[i][id].line : hdr_line, c->name, c->block_end - c->block_start, id);
@@ -485,6 +569,7 @@ int table_encode(const TableSchema *s, const char *text, const char *fname, uint
                 break;
             }
             memcpy(nb + used, d, l);
+            prev_len = l;
             starts[id - 1] = c->block_start + used;
             used += l + 1;
         }
