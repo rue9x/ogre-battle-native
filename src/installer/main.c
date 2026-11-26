@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "res/fsutil.h"
+#include "res/dialogue.h"
 #include "res/image.h"
 #include "res/pack.h"
 #include "res/rom.h"
@@ -71,6 +72,11 @@ int main(int argc, char **argv) {
     if (fs_mkdir_p(data) != 0) { fprintf(stderr, "error: cannot create %s\n", data); finish(1, interactive); }
     printf("Writing game data to %s\n", base);
     if (pack_write(tmp, rom, rom_size, err, sizeof err) != 0) {
+        fprintf(stderr, "error: %s\n", err);
+        fs_rmtree(tmp);
+        finish(1, interactive);
+    }
+    if (dialogue_write_pack(tmp, rom, rom_size, err, sizeof err) != 0) {
         fprintf(stderr, "error: %s\n", err);
         fs_rmtree(tmp);
         finish(1, interactive);

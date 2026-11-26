@@ -1,6 +1,7 @@
 #include "mod/mod.h"
 #include <stdlib.h>
 #include <string.h>
+#include "res/dialogue.h"
 #include "res/fsutil.h"
 #include "res/ini.h"
 
@@ -90,7 +91,7 @@ static const TableSchema *find_schema(const TableSchema *const *schemas, int n, 
 
 // Apply the [table] overlays of one mod.
 static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *const *schemas, int nschemas,
-                     uint8_t *img, size_t size, char *err, size_t errlen) {
+                     uint8_t **img, size_t *size, char *err, size_t errlen) {
     char path_buf[1200], ini_path[300];
     snprintf(path_buf, sizeof path_buf, "%s/%s/mod.ini", mods_dir, m->dir);
     snprintf(ini_path, sizeof ini_path, "mods/%s/mod.ini", m->dir);   // short name for messages
@@ -100,19 +101,27 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
     for (int i = 0; i < ini.nsections && rc == 0; i++) {
         const IniSection *s = &ini.sections[i];
         if (!strcmp(s->name, "mod") || !*s->name) continue;
-        if (strcmp(s->name, "table") != 0) {
+        int is_dlg = !strcmp(s->name, "dialogue");
+        if (strcmp(s->name, "table") != 0 && !is_dlg) {
             snprintf(err, errlen, "%s:%d: unknown section [%s]", ini_path, s->line, s->name);
             rc = -1;
             break;
         }
-        const char *file = ini_get(s, "file"), *schema = ini_get(s, "schema");
-        if (!file || !schema) {
-            snprintf(err, errlen, "%s:%d: [table] needs 'file' and 'schema'", ini_path, s->line);
+        const char *file = ini_get(s, "file"), *schema = ini_get(s, "schema"), *blk = ini_get(s, "block");
+        if (!file || (is_dlg ? !blk : !schema)) {
+            snprintf(err, errlen, is_dlg ? "%s:%d: [dialogue] needs 'file' and 'block'" : "%s:%d: [table] needs 'file' and 'schema'",
+                     ini_path, s->line);
             rc = -1;
             break;
         }
-        const TableSchema *ts = find_schema(schemas, nschemas, schema);
-        if (!ts) {
+        int block = 0;
+        if (is_dlg && (parse_int(blk, &block) != 0 || block < DLG_FIRST_BLOCK || block > DLG_LAST_BLOCK)) {
+            snprintf(err, errlen, "%s:%d: block must be a number in %d..%d", ini_path, s->line, DLG_FIRST_BLOCK, DLG_LAST_BLOCK);
+            rc = -1;
+            break;
+        }
+        const TableSchema *ts = is_dlg ? NULL : find_schema(schemas, nschemas, schema);
+        if (!is_dlg && !ts) {
             snprintf(err, errlen, "%s:%d: unknown schema '%s'", ini_path, s->line, schema);
             rc = -1;
             break;
@@ -136,7 +145,8 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
             snprintf(err, errlen, "%s: contains a NUL byte", label);
             rc = -1;
         } else {
-            rc = table_encode(ts, (char *)text, label, img, size, 1, err, errlen);
+            rc = is_dlg ? dialogue_apply(img, size, block, (char *)text, label, err, errlen)
+                        : table_encode(ts, (char *)text, label, *img, *size, 1, err, errlen);
         }
         free(text);
     }
@@ -144,8 +154,8 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
     return rc;
 }
 
-int mod_apply_all(const char *mods_dir, const TableSchema *const *schemas, int nschemas, uint8_t *img,
-                  size_t size, FILE *log, char *err, size_t errlen) {
+int mod_apply_all(const char *mods_dir, const TableSchema *const *schemas, int nschemas, uint8_t **img,
+                  size_t *size, FILE *log, char *err, size_t errlen) {
     ModInfo *mods;
     int n;
     if (mod_list(mods_dir, &mods, &n, err, errlen) != 0) return -1;

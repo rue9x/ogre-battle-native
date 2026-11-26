@@ -31,6 +31,10 @@ priority = 0            ; load order, see below
 [table]                 ; one section per table file
 file = classes.tsv      ; path inside the mod directory
 schema = classes        ; which table it changes (see "Tables")
+
+[dialogue]              ; one section per stage dialogue block (see "Stage dialogue")
+file = intro.tsv
+block = 117             ; 117..152
 ```
 
 `enabled` accepts `true`/`false`, `yes`/`no` or `1`/`0`. Comments start with `;` or `#`.
@@ -164,15 +168,47 @@ id	text
 3	How many do you want?
 ```
 
+## Stage dialogue
+
+Story and tutorial text lives in 36 compressed blocks, numbered 117..152 (117 holds the first
+stage and the tutorial lines; see [TEXT.md](TEXT.md)). The installer writes each one as
+`data/base/dialogue/NNN.tsv` with the columns `id` (1-based string number) and `text` (markup as
+for `messages`, without the final END). Copy the lines you want to change into a mod file:
+
+```ini
+[dialogue]
+file = intro.tsv
+block = 117
+```
+
+```
+id	text
+4	Warren:Ready when you are!
+```
+
+Only the listed ids change; an empty text cell is skipped. At start the game unpacks the block,
+swaps the strings, repacks it and puts it back. If the result fits the space of the original data it is
+written in place. Otherwise the image grows to 2 MB and the block moves to the added area
+(from `0x180000`, never across a 32 KB bank boundary) and the block table is updated; no
+other mod setting is needed. Several mods may edit the same block; later mods see the earlier
+changes. Errors name the file and line (bad markup, id outside 1..N, END inside a text).
+
+The limit is the unpacked size: 8449 bytes (the largest original block) including the offset
+table (2 bytes per string) and one END per string. The error message says how many bytes are too many. Edit one string's
+text only: keep `{VAR xx}`, `{MARK}` and other control codes the original line uses, and keep
+lines about 30 characters wide.
+
 ## Examples
 
 `examples/mods/` in the source tree:
 
 - `hardy-fighters`: raises base HP and HP growth of classes 1 and 2.
 - `bargain-potions`: lowers the stored value of items 165 and 166.
+- `tutorial-chat`: rewrites two tutorial lines of dialogue block 117 (own text).
 
 ## Limits
 
 Tables have the sizes of the original game, so mods cannot add new classes or items yet.
-Maps, scenarios, stage dialogue, graphics and music are not editable yet. Both are tracked in
+Maps, scenarios, graphics and music are not editable yet. Stage dialogue can be edited, but not
+added to beyond the size limit above. Both are tracked in
 [ROADMAP.md](ROADMAP.md) (Milestone 4).

@@ -126,12 +126,42 @@ stage text: 0D, 00, 14, 10).
 - The same decompressor is used for graphics (there are 40+ callers: `JSR $9893` at `00:CF4F`, `D7xx`, `DDC0`,
   `F3EE` and trampoline calls).
 
+### Where dialogue is loaded, size limit (verified by tracing 00:9893 and in game)
+
+- Routine `05:9E85` (A = block number - 117, 0-based): if A equals the cached value in `$1666` it does nothing,
+  else it stores A, reads the 3-byte pointer at `00:FEB3 + 3*A` (= table base `00:FD54` + 117*3; the earlier
+  "no reference to FD54" was because the code uses the base already offset), sets `$49` = bank, X = address,
+  `$48` = `$7E`, Y = `$D028` and calls the decompressor through `$1199`. The block is therefore unpacked to
+  `7E:D028`. `05:9EB5` (string id in A, 1-based): `X = long 7E:D028 + 2*(id-1)` read as offset, plus `$D028`
+  = the string address in bank `$7E` (then the text engine runs it). The same buffer `7E:D028` is also a target of
+  graphics unpacking (`04:81D9`, source bank `19`).
+- Room: `7E:D028` to the end of bank 7E is `0x2FD8` = 12248 bytes (the decoder's 16-bit destination index
+  would wrap into `7E:0000` beyond that). Not verified what else lives in `7E:F12A..FFFF` while dialogue is
+  shown, so the limit used by the mod loader is the largest original block, 8449 bytes (block 148, ends at
+  `7E:F129`), which is known to work. Original sizes: 117 = 4264, ..., max 8449.
+- Decoder details (`00:98FA..9972`): the window is the destination memory itself (`src = dst + off - 0x800`
+  in bank `$48`, so a reference before the start of the output reads old WRAM; the compressor never
+  produces one). Reference length is `(b1 >> 3) + 3` = 3..34, distance 1..0x800. Termination is by exact
+  equality of the output pointer with `start + size`, checked after each literal / reference, so a reference
+  that overshoots the size makes the decoder run away: `lz_compress` clips the last reference. A size 0
+  compressed block would also never terminate (and a raw block copies at least 1 byte), so empty blocks
+  are not written. The source pointer (`[$08],Y` with `$0A` = bank) wraps `$FFFF` to `$8000` of the next
+  bank, so compressed data may cross a bank boundary; the mod loader still keeps relocated blocks inside
+  one 32 KB bank.
+- `csize` = number of compressed bytes after the 4-byte header; verified equal to the bytes consumed for all
+  36 blocks. `src/res/lz.c` decompresses all 36 blocks identically to `tools/textdump.py` and recompresses them
+  (greedy longest match; 2 to 30 bytes smaller than the original encoder, often equal) round trip exactly.
+- Modding (`src/res/dialogue.c`): the TSV overlay replaces strings, the block is rebuilt as offset array +
+  strings in id order (strings sharing an offset that were not edited keep sharing; tail sharing and any
+  unreferenced bytes of the original are dropped; for blocks 136, 138, 139, 148 the rebuilt layout differs from the
+  original size by -10..+61 bytes with identical strings), recompressed, written in place if it fits the stored
+  block (`4 + csize`), else relocated to `0x180000+` (image grown to `0x200000`, `$FF` fill; LoROM banks `$30-$3F`
+  are then mapped directly by `core/snes.c`). The pointer keeps the original bank's bit 7.
+
 ### Open questions
 
-- The routine that selects a stage text block and a string number was **not found**: no code references
-  the table base `00:FD54` (or `FD51`/`FD57`) through `LDA abs,X`, `LDA long,X` or `LDX #`; the table may
-  be reached through a copied or computed base, or via a RAM routine at `00:11xx` that is copied at start.
-  How a stage / event / line number maps to block 117+N and a string index is therefore unverified.
+- Which event or stage selects which block number and string id (callers of `05:9E85`) is not mapped; the loading
+  routine itself is described above.
 - Meaning of tile `$7F` (printed at ends of lines and after "Oh"/"So") is not confirmed.
 - Exact roles of `$1243`, `$1269`, `$126D`, and of `SELECT` (13) results are inferred, not run.
 - Entry 151 (`0x170508`, 78 bytes) and the blocks after entry 152 have not been classified.

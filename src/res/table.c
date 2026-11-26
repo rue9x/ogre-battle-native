@@ -195,7 +195,7 @@ static int text_at(const TableColumn *c, const uint8_t *img, int id, uint32_t *s
 // ---------------------------------------------------------------- decode
 
 // Message cell text: markup, with a space at either end written as {20} (spreadsheets strip it).
-static char *msg_cell(const uint8_t *s, size_t l) {
+char *table_msg_cell(const uint8_t *s, size_t l) {
     char *m = text_markup_decode(s, l);
     if (!m) return NULL;
     size_t n = strlen(m);
@@ -276,7 +276,7 @@ int table_decode(const TableSchema *s, const uint8_t *img, size_t size, char **o
                         sb_puts(&b, num);
                     }
                 } else if (c->kind == COL_MSG) {
-                    char *m = msg_cell(img + st, l);
+                    char *m = table_msg_cell(img + st, l);
                     if (!m) { seterr(err, errlen, "out of memory"); goto done; }
                     sb_puts(&b, m);
                     free(m);

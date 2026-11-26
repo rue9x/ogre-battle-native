@@ -28,8 +28,12 @@ static void put(const char *rel, const char *text) {
 }
 
 static int apply(uint8_t *img, char *err) {
-    memset(img, 0, N);
-    return mod_apply_all(root, schemas, 1, img, N, NULL, err, 512);
+    uint8_t *p = calloc(1, N);
+    size_t sz = N;
+    int rc = mod_apply_all(root, schemas, 1, &p, &sz, NULL, err, 512);
+    memcpy(img, p, N);
+    free(p);
+    return rc;
 }
 
 int main(int argc, char **argv) {

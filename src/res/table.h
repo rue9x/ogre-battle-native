@@ -73,3 +73,7 @@ const TableSchema *schema_find(const char *name);
 char *table_text_escape(const uint8_t *s, size_t n);   // malloc'd, NUL-terminated
 // Parse a cell into bytes (no NUL allowed). Returns 0, or -1 with a message in err.
 int table_text_unescape(const char *cell, uint8_t *out, size_t *n, size_t outcap, char *err, size_t errlen);
+
+// Text-engine string (bytes without the END) -> TSV cell as in message columns: markup, a space at
+// either end written as {20}. malloc'd, NULL on out of memory.
+char *table_msg_cell(const uint8_t *s, size_t l);

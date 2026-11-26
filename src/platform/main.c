@@ -115,7 +115,7 @@ int main(int argc, char **argv) {
         snprintf(mods, sizeof mods, "%s/mods", paths_install());
         int nschemas;
         const TableSchema *const *schemas = schemas_all(&nschemas);
-        if (mod_apply_all(mods, schemas, nschemas, g_rom, rom_size, stderr, err, sizeof err) != 0) {
+        if (mod_apply_all(mods, schemas, nschemas, &g_rom, &rom_size, stderr, err, sizeof err) != 0) {
             fprintf(stderr, "Mod error: %s\n", err);
             if (!o->headless) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Ogre Battle: mod error", err, NULL);
             return 1;
