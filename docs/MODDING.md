@@ -166,6 +166,17 @@ A `list` cell holds ids (1..255) as decimal numbers separated by single spaces, 
 `2 4 6 8`. An empty cell is an empty list. All lists of a table share one block of the image, so
 making one list longer needs another to get shorter by at least as much.
 
+### class_sprite (125 rows, one per class)
+
+`sheet`: the battle sprite sheet of the class, as a master block number (0-49 are
+`graphics/battle_sprite_NN.png`; `37` is the Lord, who switches between 37 and 38). The palette
+still comes from `class_palette`. Example, fighters drawn with sheet 20:
+
+```
+id	sheet
+1	20
+```
+
 ### instruments (45 rows)
 
 The sound driver's instruments (row = instrument number + 1, the number used by `instrument NN`

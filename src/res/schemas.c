@@ -270,12 +270,20 @@ static const TableColumn instruments_cols[] = {
 };
 static const TableSchema instruments_schema = { "instruments", 45, instruments_cols, 5 };
 
+// Battle sprite sheet per class: byte table 01:E357 indexed by class id (row id = class); value = master table
+// index of the sheet, loaded by 03:8957 (0x25 = the Lord, whose sheet 37/38 is chosen by $7E:F620). Values 0-49
+// are the battle_sprite_NN sheets; higher values (classes 117+) are master blocks not classified yet.
+static const TableColumn class_sprite_cols[] = {
+    { .name = "sheet", .kind = COL_U8, .offset = 0xE358, .count = 125 },
+};
+static const TableSchema class_sprite_schema = { "class_sprite", 125, class_sprite_cols, 1 };
+
 static const TableSchema *const all[] = {
     &classes_schema, &items_schema, &shops_schema, &encounters_schema, &names_schema, &cities_schema,
     &class_change_schema, &recruit_schema, &messages_schema,
     &pal_battle_ui_schema, &pal_terrain_schema, &pal_tarot_schema, &pal_unit_ramps_schema,
     &class_palette_schema, &pal_unit_sets_schema,
-    &instruments_schema,
+    &instruments_schema, &class_sprite_schema,
 };
 
 const TableSchema *const *schemas_all(int *count) {
