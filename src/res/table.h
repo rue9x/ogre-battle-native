@@ -11,6 +11,7 @@
 typedef enum {
     COL_U8, COL_S8, COL_U16, COL_S16,
     COL_TEXT,   // name stored as 16-bit pointer table + NUL-terminated string block
+    COL_LIST,   // list of ids (bytes 1..255): same storage as COL_TEXT; TSV cell = decimals, space-separated
     COL_INFO,   // read-only annotation written by the installer, ignored when encoding
 } ColKind;
 
@@ -24,7 +25,7 @@ typedef struct TableColumn {
     const uint32_t *offsets; // numeric only, optional: start of the record for each id (count
                              // entries); the entry is at offsets[id - 1] + offset. For record
                              // lists that are not evenly spaced.
-    // text columns only. A pointer p refers to image offset bank_base + (p - 0x8000). The strings
+    // text and list columns only. A pointer p refers to image offset bank_base + (p - 0x8000). The strings
     // occupy [block_start, block_end), packed in id order, each followed by a NUL.
     uint32_t bank_base, block_start, block_end;
     // info columns only (may be NULL = always empty): write the cell text for id.
@@ -54,7 +55,7 @@ int table_decode(const TableSchema *s, const uint8_t *img, size_t size, char **o
 // Encode TSV text into img. fname is used in error messages (file:line: ...).
 //   overlay = 0: a complete table (every id, every column); anything missing is an error.
 //   overlay = 1: a partial table (id plus any columns and rows); only the given cells are
-//                written, empty cells are skipped. Text columns are re-packed from the image's
+//                written, empty cells are skipped. Text and list columns are re-packed from the image's
 //                current strings with the given ones replaced.
 // On error img may be partly modified: apply to a copy if that matters.
 int table_encode(const TableSchema *s, const char *text, const char *fname, uint8_t *img, size_t size,

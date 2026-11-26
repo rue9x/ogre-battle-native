@@ -27,6 +27,7 @@ static int sb_puts(SBuf *b, const char *s) { return sb_add(b, s, strlen(s)); }
 
 static int col_width(ColKind k) { return (k == COL_U16 || k == COL_S16) ? 2 : 1; }
 static int col_signed(ColKind k) { return k == COL_S8 || k == COL_S16; }
+static int col_blob(ColKind k) { return k == COL_TEXT || k == COL_LIST; }
 static int col_numeric(ColKind k) { return k == COL_U8 || k == COL_S8 || k == COL_U16 || k == COL_S16; }
 
 static void seterr(char *err, size_t errlen, const char *fmt, ...) {
@@ -69,7 +70,7 @@ int table_ranges(const TableSchema *s, TableRange *out, int max) {
             } else {
                 for (int k = 0; k < c->count; k++) { r[nr].offset = col_addr(c, k + 1); r[nr++].len = w; }
             }
-        } else if (c->kind == COL_TEXT) {
+        } else if (col_blob(c->kind)) {
             r[nr].offset = c->offset;
             r[nr++].len = (uint32_t)(c->count * 2);
             r[nr].offset = c->block_start;
@@ -201,7 +202,7 @@ int table_decode(const TableSchema *s, const uint8_t *img, size_t size, char **o
     // verify text layout up front
     for (int i = 0; i < s->ncols; i++) {
         const TableColumn *c = &s->cols[i];
-        if (c->kind != COL_TEXT) continue;
+        if (!col_blob(c->kind)) continue;
         uint32_t expect = c->block_start;
         for (int id = 1; id <= c->count; id++) {
             uint32_t st, l;
@@ -233,13 +234,20 @@ int table_decode(const TableSchema *s, const uint8_t *img, size_t size, char **o
                 free(e);
             } else if (id > c->count) {
                 // empty cell
-            } else if (c->kind == COL_TEXT) {
+            } else if (col_blob(c->kind)) {
                 uint32_t st, l;
                 if (text_at(c, img, id, &st, &l, err, errlen, s->name) != 0) goto done;
-                char *e = table_text_escape(img + st, l);
-                if (!e) goto done;
-                sb_puts(&b, e);
-                free(e);
+                if (c->kind == COL_LIST) {
+                    for (uint32_t k = 0; k < l; k++) {
+                        snprintf(num, sizeof num, k ? " %u" : "%u", img[st + k]);
+                        sb_puts(&b, num);
+                    }
+                } else {
+                    char *e = table_text_escape(img + st, l);
+                    if (!e) goto done;
+                    sb_puts(&b, e);
+                    free(e);
+                }
             } else {
                 const uint8_t *p = img + col_addr(c, id);
                 int v;
@@ -280,6 +288,28 @@ static int parse_int(const char *s, long *v) {
         if (r > 1000000) return -1;
     }
     *v = neg ? -r : r;
+    return 0;
+}
+
+// List cell: decimal values 1..255 separated by single spaces. Writes the bytes to out (room for
+// strlen(cell) + 1) and sets *n. Returns 0, or -1 with a message in err.
+static int list_parse(const char *cell, uint8_t *out, size_t *n, char *err, size_t errlen) {
+    size_t k = 0;
+    const char *p = cell;
+    while (*p) {
+        if (k && *p++ != ' ') { seterr(err, errlen, "values must be separated by single spaces"); return -1; }
+        long v = 0;
+        int digits = 0;
+        while (*p >= '0' && *p <= '9') {
+            v = v * 10 + (*p++ - '0');
+            if (v > 1000) v = 1000;
+            digits++;
+        }
+        if (!digits) { seterr(err, errlen, "expected a number in the list"); return -1; }
+        if (v < 1 || v > 255) { seterr(err, errlen, "list value out of range 1..255"); return -1; }
+        out[k++] = (uint8_t)v;
+    }
+    *n = k;
     return 0;
 }
 
@@ -327,7 +357,7 @@ int table_encode(const TableSchema *s, const char *text, const char *fname, uint
                     if (present[ci]) { seterr(err, errlen, "%s:%d: duplicate column '%s'", fname, lineno, q); goto done; }
                     present[ci] = 1;
                     hcol[k] = s->cols[ci].kind == COL_INFO ? -2 : ci;
-                    if (s->cols[ci].kind == COL_TEXT) {
+                    if (col_blob(s->cols[ci].kind)) {
                         tc[ci] = calloc((size_t)s->rows + 1, sizeof **tc);
                         if (!tc[ci]) { seterr(err, errlen, "out of memory"); goto done; }
                     }
@@ -368,11 +398,11 @@ int table_encode(const TableSchema *s, const char *text, const char *fname, uint
             const TableColumn *c = &s->cols[ci];
             const char *cell = cells[k];
             if (!*cell) {
-                if (!overlay && id <= c->count && c->kind != COL_TEXT) {
+                if (!overlay && id <= c->count && !col_blob(c->kind)) {
                     seterr(err, errlen, "%s:%d: id %ld column '%s' needs a value", fname, lineno, id, c->name);
                     goto done;
                 }
-                if (!overlay && id <= c->count && c->kind == COL_TEXT) {   // full table: empty text
+                if (!overlay && id <= c->count && col_blob(c->kind)) {   // full table: empty text/list
                     tc[ci][id].set = 1;
                     tc[ci][id].line = lineno;
                     tc[ci][id].data = malloc(1);
@@ -384,12 +414,13 @@ int table_encode(const TableSchema *s, const char *text, const char *fname, uint
                        c->name, c->count, id);
                 goto done;
             }
-            if (c->kind == COL_TEXT) {
+            if (col_blob(c->kind)) {
                 uint8_t *d = malloc(strlen(cell) + 1);
                 size_t n;
                 char e2[200];
                 if (!d) { seterr(err, errlen, "out of memory"); goto done; }
-                if (table_text_unescape(cell, d, &n, strlen(cell), e2, sizeof e2) != 0) {
+                if ((c->kind == COL_LIST ? list_parse(cell, d, &n, e2, sizeof e2)
+                                         : table_text_unescape(cell, d, &n, strlen(cell), e2, sizeof e2)) != 0) {
                     free(d);
                     seterr(err, errlen, "%s:%d: column '%s': %s", fname, lineno, c->name, e2);
                     goto done;
@@ -428,7 +459,7 @@ int table_encode(const TableSchema *s, const char *text, const char *fname, uint
     // text columns: re-pack the block
     for (int i = 0; i < s->ncols; i++) {
         const TableColumn *c = &s->cols[i];
-        if (c->kind != COL_TEXT || !present[i]) continue;
+        if (!col_blob(c->kind) || !present[i]) continue;
         int any = 0;
         for (int id = 1; id <= c->count; id++) if (tc[i][id].set) any = 1;
         if (!any) continue;

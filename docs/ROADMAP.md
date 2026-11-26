@@ -22,7 +22,7 @@ Status key: **done**, **partial**, **todo**.
 | Item table (names, value, bonuses) as TSV | done |
 | Shops, promotion requirements, neutral encounters | done |
 | City data | done |
-| Promotion targets, recruit data | todo |
+| Promotion targets, recruit data | done (recruit meaning not verified) |
 | Mod loader (`mods/*/mod.ini`, load order, table overlays) | done |
 | Example mods and MODDING.md | done |
 | Tests: pack round-trip, table encode/decode, mod overlay | done |

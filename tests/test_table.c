@@ -151,6 +151,41 @@ int main(void) {
     CHECK(nr == 1 && r[0].offset == 0x2100 && r[0].len == 6);
     CHECK(table_encode(&os, "id\tb\n3\t9\n", "l.tsv", img, N, 1, err, sizeof err) == 0 && img[0x2103] == 9);
 
+    // list columns: same storage as text, cell = decimal values separated by spaces
+    static const TableColumn lcols[] = {
+        { .name = "targets", .kind = COL_LIST, .offset = 0x0100, .count = 3,
+          .bank_base = 0, .block_start = 0x3000, .block_end = 0x3008 },
+    };
+    static const TableSchema ls = { .name = "lists", .rows = 3, .cols = lcols, .ncols = 1 };
+    make_image(img);
+    memset(img + 0x3000, 0, 8);
+    memcpy(img + 0x3000, "\x02\x04\xFF\0\0\x07\0", 7);   // {2,4,255} {} {7}
+    const uint8_t lptr[] = { 0x00, 0xB0, 0x04, 0xB0, 0x05, 0xB0 };
+    memcpy(img + 0x0100, lptr, sizeof lptr);
+    CHECK(table_decode(&ls, img, N, &tsv, &len, err, sizeof err) == 0);
+    CHECK(tsv && !strcmp(tsv, "id\ttargets\n1\t2 4 255\n2\t\n3\t7\n"));
+    memset(img2, 0xEE, N);
+    memset(img2 + 0x3000, 0, 8);
+    CHECK(table_encode(&ls, tsv, "l.tsv", img2, N, 0, err, sizeof err) == 0);
+    CHECK(!memcmp(img2 + 0x3000, img + 0x3000, 8) && !memcmp(img2 + 0x100, lptr, sizeof lptr));
+    free(tsv);
+    nr = table_ranges(&ls, r, 8);
+    CHECK(nr == 2 && r[0].offset == 0x100 && r[0].len == 6 && r[1].offset == 0x3000 && r[1].len == 8);
+    // overlay replaces one row; later lists move, pointers follow
+    memcpy(img2, img, N);
+    CHECK(table_encode(&ls, "id\ttargets\n2\t9\n", "l.tsv", img2, N, 1, err, sizeof err) == 0);
+    CHECK(!memcmp(img2 + 0x3000, "\x02\x04\xFF\0\x09\0\x07\0", 8));
+    CHECK(img2[0x102] == 0x04 && img2[0x104] == 0x06 && img2[0x105] == 0xB0);
+    // value out of range, bad separators, overflow
+    memcpy(img2, img, N);
+    CHECK(table_encode(&ls, "id\ttargets\n1\t2 256\n", "l.tsv", img2, N, 1, err, sizeof err) == -1 &&
+          strstr(err, "l.tsv:2:") && strstr(err, "1..255"));
+    CHECK(table_encode(&ls, "id\ttargets\n1\t0\n", "l.tsv", img2, N, 1, err, sizeof err) == -1 && strstr(err, "1..255"));
+    CHECK(table_encode(&ls, "id\ttargets\n1\t2  4\n", "l.tsv", img2, N, 1, err, sizeof err) == -1);
+    CHECK(table_encode(&ls, "id\ttargets\n1\t2,4\n", "l.tsv", img2, N, 1, err, sizeof err) == -1);
+    CHECK(table_encode(&ls, "id\ttargets\n2\t1 2 3 4\n", "l.tsv", img2, N, 1, err, sizeof err) == -1 &&
+          strstr(err, "does not fit"));
+
     free(img);
     free(img2);
     return g_failures != 0;

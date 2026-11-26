@@ -133,8 +133,27 @@ static const TableSchema cities_schema = {
     "cities", CITY_ROWS, cities_cols, (int)(sizeof cities_cols / sizeof cities_cols[0])
 };
 
+// Class change: per current class, the classes offered by Change Class. The game (02:9988)
+// offers a target only when the character meets that target's req_level / req_cha_min /
+// req_ali_min..req_ali_max in classes.tsv.
+static const TableColumn class_change_cols[] = {
+    { .name = "targets", .kind = COL_LIST, .offset = 0x4AD4C, .count = 101,
+      .bank_base = 0x48000, .block_start = 0x4AE16, .block_end = 0x4AED4 },
+};
+static const TableSchema class_change_schema = { "class_change", 101, class_change_cols, 1 };
+
+// Recruit: per class, a list of classes the game shows as a class-name choice list (02:8960;
+// wiki: "Recruit Info"). Rows 102..104 are used for the Lord classes ($7B..$7D -> class - $15);
+// row 104 is also used for a Witch ($17) with a flag. The meaning of the list is not verified yet.
+static const TableColumn recruit_cols[] = {
+    { .name = "classes", .kind = COL_LIST, .offset = 0x4ABC2, .count = 104,
+      .bank_base = 0x48000, .block_start = 0x4AC92, .block_end = 0x4AD4C },
+};
+static const TableSchema recruit_schema = { "recruit", 104, recruit_cols, 1 };
+
 static const TableSchema *const all[] = {
     &classes_schema, &items_schema, &shops_schema, &encounters_schema, &names_schema, &cities_schema,
+    &class_change_schema, &recruit_schema,
 };
 
 const TableSchema *const *schemas_all(int *count) {

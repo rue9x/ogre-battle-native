@@ -129,6 +129,22 @@ Cities can be changed but not added or removed (each stage's list has a fixed le
 |---|---|---|
 | `name` | text | character names: the pool random units are named from, and named characters |
 
+### class_change (101 rows, one per current class)
+
+| Column | Type | Meaning |
+|---|---|---|
+| `targets` | list | classes offered by Change Class. The game offers a target only when the character meets that target's `req_level`, `req_cha_min` and `req_ali_min`..`req_ali_max` in `classes` |
+
+### recruit (104 rows)
+
+| Column | Type | Meaning |
+|---|---|---|
+| `classes` | list | classes the game shows as a class-name choice list ("Recruit Info" on the SFC Development Wiki). Rows 102..104 are used for the Lord classes, and row 104 also for a Witch. The exact meaning is not verified yet |
+
+A `list` cell holds ids (1..255) as decimal numbers separated by single spaces, for example
+`2 4 6 8`. An empty cell is an empty list. All lists of a table share one block of the image, so
+making one list longer needs another to get shorter by at least as much.
+
 ## Examples
 
 `examples/mods/` in the source tree:
