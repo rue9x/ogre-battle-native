@@ -119,7 +119,7 @@ Cities can be changed but not added or removed (each stage's list has a fixed le
 | `population` | u16 | population |
 | `morale` | u8 | morale |
 | `compatibility` | u8 | compatibility number |
-| `shop` | u8 | shop number, 255 = no shop (how it maps to `shops` rows is not verified yet) |
+| `shop` | u8 | store type per the SFC Development Wiki, 255 = none (its in-game effect is not verified yet) |
 | `town_type` | u8 | town type (raw) |
 | `base` | u8 | base flag (raw) |
 
