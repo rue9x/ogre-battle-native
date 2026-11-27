@@ -60,7 +60,8 @@ Done screens are listed in the README "Mouse" table.
 |---|---|
 | Linux build | done |
 | Windows build (MinGW cross or MSYS2) verified | todo |
-| Packaging and install instructions for both | todo |
+| Linux packaging (`package` target tarball, `tools/check_package.py`, `docs/GETTING_STARTED.md`) | done |
+| Windows packaging and install instructions | on hold (Windows build deferred by owner) |
 
 ## Data references
 

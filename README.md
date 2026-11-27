@@ -8,6 +8,9 @@ No ROM data is in this repository or in the built programs. You install the game
 own ROM with `ogre-install`, and the game runs from that installed data. See
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design.
 
+New to the game? See [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) (install, run, saves, mods, controls).
+Linux release tarball: `cmake --build build --target package`, checked by `tools/check_package.py`.
+
 ## Building
 
 Requirements: CMake >= 3.16, Python 3, a C11 compiler, and SDL2 development files. No ROM is

@@ -34,3 +34,7 @@ add_test(NAME example_mods
 # tools/soak.py helpers (hash-log parsing, divergence and hang detection); no ROM needed.
 add_test(NAME soak_tool
          COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_soak.py ${CMAKE_SOURCE_DIR})
+
+# Package checker self-test (synthetic trees, no ROM).
+add_test(NAME package_check
+         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_package_check.py ${CMAKE_SOURCE_DIR})

@@ -112,6 +112,24 @@ if(WIN32)
   endif()
 endif()
 
+# --- install and package (Linux tarball). Flat layout: ogre and ogre-install share a directory,
+# which is also the install directory the game looks in (data/, user/, mods/ go beside them).
+# Recompiled builds contain ROM-derived code and are never packaged.
+if(OGRE_RECOMP)
+  install(CODE "message(FATAL_ERROR \"OGRE_RECOMP=ON builds contain ROM-derived code and cannot be installed or packaged\")")
+endif()
+install(TARGETS ogre ogre-install RUNTIME DESTINATION .)
+install(FILES README.md LICENSE DESTINATION .)
+install(DIRECTORY docs DESTINATION . FILES_MATCHING PATTERN "*.md")
+install(DIRECTORY examples DESTINATION . PATTERN "__pycache__" EXCLUDE)
+set(CPACK_GENERATOR TGZ)
+set(CPACK_PACKAGE_NAME ogre)
+set(CPACK_PACKAGE_VERSION 0.1.0)
+set(CPACK_PACKAGE_FILE_NAME "ogre-${CPACK_PACKAGE_VERSION}-linux-${CMAKE_SYSTEM_PROCESSOR}")
+set(CPACK_PACKAGE_CHECKSUM SHA256)
+set(CPACK_SOURCE_GENERATOR "")
+include(CPack)
+
 # --- tests
 enable_testing()
 add_subdirectory(tests)

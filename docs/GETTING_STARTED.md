@@ -1,0 +1,90 @@
+# Getting started (Linux)
+
+The game does not contain any Ogre Battle data. You bring your own ROM, and `ogre-install`
+converts it into game data on your disk. The game then runs from that data and never reads the ROM.
+
+## 1. What you need
+
+- Your own *Ogre Battle: The March of the Black Queen* (USA) ROM, `ogre.sfc`: the 12 Mbit dump
+  with CRC32 `ACFDB7B8`. A 512-byte copier header is accepted.
+- Linux x86-64 with SDL2 installed (for example `sudo pacman -S sdl2` or `sudo apt install libsdl2-2.0-0`).
+- The release package `ogre-<version>-linux-<arch>.tar.gz`, or build it yourself (below).
+
+## 2. Install
+
+```sh
+tar xzf ogre-0.1.0-linux-x86_64.tar.gz
+cd ogre-0.1.0-linux-x86_64          # keep ogre, ogre-install and data/ together
+./ogre-install /path/to/ogre.sfc
+```
+
+The installer checks the ROM, writes `data/base/` (the converted game data), creates `user/` and
+`mods/`, and verifies the result against the ROM. Run it again after a new release if the game
+reports an unsupported pack format. `--dest DIR` installs somewhere else; then start the game with
+`--data DIR`.
+
+The package folder holds `ogre`, `ogre-install`, `README.md`, `LICENSE` (GPL-3.0 for this
+program's code only; it grants no rights to the game), `docs/` and `examples/mods/`.
+
+## 3. Run
+
+```sh
+./ogre
+```
+
+Options: `--data DIR` (install directory, default: the executable's directory), `--user DIR`
+(saves and screenshots, default `<install>/user`), `--no-mods` (start without mods).
+Quick check without a window: `./ogre --headless 300`.
+
+## 4. Saves
+
+| What | Where |
+|---|---|
+| In-game saves | `user/ogre.srm` (the same format as emulator `.srm` files; copy one in to import it) |
+| Save state (F5 / F7) | `user/ogre.state` |
+| Screenshots (F12) | `user/` |
+
+## 5. Mods
+
+A mod is a directory in `mods/` with a `mod.ini`. To try one, copy it from `examples/mods/`:
+
+```sh
+cp -r examples/mods/hardy-fighters mods/
+./ogre              # prints "mod: ... applied"
+```
+
+Set `enabled = false` in a mod's `mod.ini`, or delete its directory, to turn it off. `./ogre --no-mods`
+skips all mods for one run. Mods are applied on every start and never change `data/base/`.
+Details: [MODDING.md](MODDING.md).
+
+## 6. Controls
+
+| SNES | Keyboard | Gamepad (by position) |
+|---|---|---|
+| D-pad | Arrow keys | D-pad / left stick |
+| B / A | Z / X | bottom / right face button |
+| Y / X | A / S | left / top face button |
+| L / R | Q / W | LB / RB (or triggers) |
+| Start / Select | Enter / Right Shift (or Backspace) | Start / Back |
+
+Mouse: move to point (the world map cursor follows, hovering selects menu options), left click
+activates, right click cancels (on the map: opens the map menu), middle click shows info, wheel
+changes amounts. The keyboard and pad keep working with the mouse.
+
+Other keys: F5 / F7 save / load state, Tab fast-forward, F11 fullscreen, F12 screenshot, Esc quit.
+Pad shortcuts: Guide+RB / Guide+LB save / load state, Guide+Start fullscreen, hold right-stick
+click for fast-forward.
+
+## Building the package yourself
+
+Needs CMake 3.16+, Python 3, a C compiler and SDL2 development files. Use the default (interpreter)
+build: `-DOGRE_RECOMP=ON` builds contain code made from your ROM and are refused by the packager.
+
+```sh
+cmake -S . -B build
+cmake --build build -j
+cmake --build build --target package      # build/ogre-<version>-linux-<arch>.tar.gz
+python3 tools/check_package.py build/ogre-*.tar.gz   # no ROM data, saves or generated code
+```
+
+`cmake --install build --prefix DIR` installs the same layout into `DIR`.
