@@ -45,9 +45,24 @@ static const struct { const char *name; int op; } NAMED[] = {
     { "show_picture_framed", 0x44 }, { "picture_left", 0x0C }, { "picture_center", 0x0D }, { "picture_right", 0x0E },
     { "picture_framed", 0x0F }, { "say_ext", 0x03 }, { "if_not_stage_flag", 0x21 }, { "hide_left", 0x26 },
     { "hide_center", 0x27 }, { "hide_right", 0x28 }, { "hide_framed", 0x29 }, { "add_chaos_frame", 0x09 },
-    { "if_chaos_frame_below", 0x10 }, { "if_chaos_frame_at_least", 0x11 }, { "if_in_army", 0x1A },
-    { "if_not_in_army", 0x1B }, { "if_goth_below", 0x12 }, { "if_goth_at_least", 0x13 }, { "if_choice_0", 0x2E },
+    { "if_chaos_frame_below", 0x10 }, { "if_chaos_frame_at_least", 0x11 }, { "if_goth_below", 0x12 }, { "if_goth_at_least", 0x13 }, { "if_choice_0", 0x2E },
     { "if_choice_1", 0x2F }, { "if_choice_2", 0x30 },
+    { "if_in_army", 0x1A }, { "if_not_in_army", 0x1B },   // old names of 1A/1B, still accepted
+    { "if_has_item", 0x1A }, { "if_not_has_item", 0x1B },
+    { "take_item", 0x05 }, { "give_item", 0x06 }, { "give_item_99", 0x54 }, { "recruit", 0x07 },
+    { "if_unit_leader", 0x16 }, { "if_not_unit_leader", 0x17 },
+    { "if_choice_zero", 0x18 }, { "if_choice_nonzero", 0x19 },
+    { "if_stage_flag_of", 0x22 }, { "if_not_stage_flag_of", 0x23 },
+    { "if_char_in_unit", 0x2A }, { "if_char_not_in_unit", 0x2B },
+    { "if_char_in_army", 0x2C }, { "if_char_not_in_army", 0x2D },
+    { "fade_palette_left", 0x3D }, { "fade_palette_center", 0x3E }, { "fade_palette_right", 0x3F },
+    { "fade_palette_framed", 0x40 },
+    { "picture_left_pal", 0x45 }, { "picture_center_pal", 0x46 }, { "picture_right_pal", 0x47 },
+    { "picture_framed_pal", 0x48 },
+    { "show_picture_left_pal", 0x49 }, { "show_picture_pal", 0x4A }, { "show_picture_right_pal", 0x4B },
+    { "show_picture_framed_pal", 0x4C },
+    { "show_wide_picture", 0x4D }, { "show_wide_picture_b", 0x4E }, { "hide_wide_picture", 0x4F },
+    { "hide_wide_picture_b", 0x50 }, { "play_scene_song", 0x53 },
 };
 
 static int rd16(const uint8_t *p) { return p[0] | p[1] << 8; }

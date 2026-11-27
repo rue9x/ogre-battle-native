@@ -20,7 +20,7 @@ Found with `--trace-call` (README) and `tools/evtscan.py` (reference walker; run
 Argument layout per opcode (`b` byte, `w` word, `r` branch offset; from the handlers, no handler reads script bytes in
 callees): see `SPEC` in `tools/evtscan.py`. Walking every script from the entry tables below with this layout reaches
 1663 + 50 scripts with no jump into the middle of an instruction, so the lengths are taken as verified. What each
-condition tests is not decoded (examples: `$10` compares `$157C` with its byte argument).
+condition tests is in the table below.
 
 ## Opcode meanings
 
@@ -42,18 +42,42 @@ Event flags are bytes at `7E:8D08 + n` (n = 0..0x2FF); a set flag is 1.
 | `26` / `27` / `28` / `29` | `hide_left` / `hide_center` / `hide_right` / `hide_framed` | remove the picture of slot 0 / 2 / 4 / 6 (the slots of `picture_left` .. `picture_framed`; `05:BD7D`); `4F` / `50` do the same for slots 8 / A | verified (code; the opening hides Warren with `hide_center` before showing picture 40) |
 | `12 w w r` / `13 w w r` | `if_goth_below LO HI L` / `if_goth_at_least LO HI L` | branch when the 32-bit Goth (`$1578`) is below / at least the 32-bit value (low word, high word, hex) | code read |
 | `2E r` / `2F r` / `30 r` | `if_choice_0` / `if_choice_1` / `if_choice_2` | branch when `$1271` is 0 / 1 / 2; `$1271` is written by the text engine (`00:E719`..`00:E96E`), taken to be the answer picked in a dialogue choice | code read, name inferred |
-| `18 r` / `19 r` | `op_18` / `op_19` | branch when `$1271` is zero / non-zero (`18` does the same as `if_choice_0`) | code read |
-| `1C r` / `1D r` | `op_1C` / `op_1D` | branch when `$1630` is zero / non-zero | code read |
-| `32 r` / `33 r` | `op_32` / `op_33` | branch on `$7E:F620` (the flag that picks the Lord's sprite sheet 37/38) | code read |
 | `09 b` | `add_chaos_frame N` | adds signed N to `$157C`, clamped to 0..100 (`05:872F`); `$157C` is 53 in `ogre.state`, so it is taken to be the Chaos Frame (reputation) | code read, name inferred |
 | `10 b r` / `11 b r` | `if_chaos_frame_below N L` / `if_chaos_frame_at_least N L` | branch when `$157C` < N / >= N | code read, name inferred |
-| `1A b r` / `1B b r` | `if_in_army N L` / `if_not_in_army N L` | branch when character N is / is not found by `05:BA49`, which searches the 62 army slots at `$157E` and the 100-entry list at `7E:F5BC` | code read, name inferred |
-| `3D b` .. `40 b` | `op_3D` .. `op_40` | act on the picture in slot 0 / 2 / 4 / 6 (`05:BDC1`); `3E` first plays sound `0A` through `05:AAC3` (sound table `05:AB5A`, SPC command `0C:8157`) | code read |
+| `05 b` / `06 b` | `take_item N` / `give_item N` | `take_item` removes one item N: it lowers the count byte of the first `$157E` slot holding N (a slot is item id, count; 62 slots), else clears N from the 100-entry list at `7E:F5BC` (`05:BA72`). `give_item` adds one item N to the first free `$157E` slot or stack (`05:BAAC` -> `02:8EF1`, sound `$21`, popup set up by `05:C113`). Item ids in the scripts run `$6F-$B8` (quest items, e.g. `$BC-$C7` are all taken at once at `SB2A7`) | verified (game: `give_item 6A` twice then `take_item 6A` leaves `$157E` = `6A 01`) |
+| `54 b` | `give_item_99 N` | the same routine as `give_item` with count 99 (`05:BAB1`); one use, after twelve `take_item` | code read |
+| `1A b r` / `1B b r` | `if_has_item N L` / `if_not_has_item N L` | branch when item N is / is not in `$157E` or in the `7E:F5BC` list (`05:BA49`). Formerly named `if_in_army` / `if_not_in_army`; those names still import | verified (game: true after `give_item`) |
+| `07 b` | `recruit N` | adds the character record N (8 bytes at `05:E7AD + 8*(N-1)`, read by `05:8299`) to the army through `03:EB83` and plays sound `$23` (`05:BF84`). Always followed by `add_chaos_frame 03` in the scripts | verified (game: `recruit 01` puts character `6A` in `$07BA[10]` and unit slot `0A` in `$0E81`; in the opening test the script did not continue past it) |
+| `2A b r` / `2B b r` | `if_char_in_unit N L` / `if_char_not_in_unit N L` | branch when character id N is / is not one of the 5 members of unit `$20` (`$0E81 + 5 * $19CD[$20]`, ids from `$07BA`, `05:BA1A`) | verified (game) |
+| `2C b r` / `2D b r` | `if_char_in_army N L` / `if_char_not_in_army N L` | branch when character id N is / is not among the 100 characters of `$07BA` (`05:BA05`) | verified (game) |
+| `16 b r` / `17 b r` | `if_unit_leader N L` / `if_not_unit_leader N L` | branch when the character id of the first member of unit `$20` (`05:BF30`) equals / differs from N | verified (game: `$07BA[0]` = `50` in `ogre.state`) |
+| `14 r` / `15 r` | `op_14` / `op_15` | branch when `$20` is zero / non-zero; `$20` is the unit the event runs for | verified (game: `$20` = 0 in `ogre.state`) |
+| `18 r` / `19 r` | `if_choice_zero L` / `if_choice_nonzero L` | branch when `$1271` is zero / non-zero (`18` does the same as `if_choice_0`); the answer of the last `op_04` / `op_25` prompt | verified (game: `19` branched with `$1271` = 1) |
+| `1C r` / `1D r` | `op_1C` / `op_1D` | branch when `$1630` is non-zero / zero (read at `05:C3C6`); not named, `$1630` is not understood | verified (game, branch sense) |
+| `22 b r` / `23 b r` | `if_stage_flag_of N L` / `if_not_stage_flag_of N L` | like `20` / `21` for stage N (hex): branch when `$1723 + N` is non-zero / zero | verified (game: poke `$1724` = 1) |
+| `32 r` / `33 r` | `op_32` / `op_33` | branch when `$7E:F620` is zero / non-zero (`F620` picks the Lord's sprite sheet 37/38) | verified (game, branch sense) |
+| `0B b` | `op_0B` | adds signed N to `$0C1A`, clamped to 0..100, like `09` but without the refresh call; used in pairs with `add_chaos_frame` of opposite sign, so `$0C1A` is the second reputation-like value, not identified | verified (game: `$0C1A` 72 -> 77) |
+| `39 b r` / `3A b r` | `op_39` / `op_3A` | branch when `$0C1A` < N / >= N | verified (game) |
+| `3D b` .. `40 b` | `fade_palette_left` / `_center` / `_right` / `_framed` | fade the picture in slot 0 / 2 / 4 / 6 to the palette N over 32 frames (`05:BDC1`; bit 7 of N adds `$48`); `3E` first plays sound `$0A` through `05:AAC3` | verified (game: `fade_palette_center 05` recolours picture `2F`) |
+| `45 b b` .. `48 b b` | `picture_left_pal` / `_center_pal` / `_right_pal` / `_framed_pal` | picture N (first byte) with palette P (second byte) in the slot of `0C`..`0F` (`05:BACB`..) | verified (game: `46 2F 05` shows Warren in palette 5) |
+| `49 b b` .. `4C b b` | `show_picture_left_pal` / `show_picture_pal` / `show_picture_right_pal` / `show_picture_framed_pal` | the same for the slots of `41`..`44` (`05:BB01`..) | verified (game: `4A 2F 05`) |
+| `4D w` / `4E w` | `show_wide_picture` / `show_wide_picture_b` | wide picture in slot 8 / A made of two pictures: the low byte of the word is the first, the high byte the second (`05:BAEE`, `05:BAF7`; slots 8 and A are 16 tiles wide) | verified (game: `4D 470E`) |
+| `4F` / `50` | `hide_wide_picture` / `hide_wide_picture_b` | remove the picture of slot 8 / A (`05:BD8D`, `05:BD91`) | verified (game: `4F`) |
+| `53` | `play_scene_song` | start the scene song: song 12 when `$1667` is set, else the entry of the stage in the table at `05:AAA8` / `05:AB26` (`05:AA52`) | code read, name inferred |
+| `04 b` / `25 b` | `op_04` / `op_25` | open a prompt (`05:C005`: calls `00:DC40`, `05:9E85` with X = N and the stage in A, `00:DC79`); the answer lands in `$1271`. `op_04` is followed by `op_18` / `op_19`, `op_25` repeats `op_04` until `$1270` is not negative and is followed by `if_choice_N` | code read |
+| `08` / `3C` / `38` | `op_08` / `op_3C` / `op_38` | end of script, bit 0 of `$2C` set, plus an action on the unit `$20`: `08` and `3C` call `05:BF4F` / `05:BF3F` (clear its sprite/palette slots, `05:9565`); `38` clears `$19A6`, `$1A45` and sets `$1905` = `$7FFF` for it. Always last in a script | code read |
+| `24` | `op_24` | random item find: `05:C065` rolls 0..9 against a threshold from the level byte `7E:F490`; on success it picks item `8 + rand(92)` and gives it like `give_item` (`05:C01E`). Always follows `op_31` | code read |
 | `31` | `op_31` | calls an `RTS`: no effect | verified (code) |
+| `34 b r` / `35 b r` | `op_34` / `op_35` | call `05:BF5F` (record N as for `recruit`, check `03:EB33`) and branch when the carry result is set / clear. In the tests `35` branched for N = 1, 2, 8 before the recruit | code read |
+| `36 b r` / `37 b r` | `op_36` / `op_37` | branch when `$14C8` >= 2 / < 2 (`$14C8` = 0 in `ogre.state`; stored as `min($14C8, 2)` in `7E:F927`) | code read |
+| `3B` | `op_3B` | clears the picture area: fills `7F:0000..` through `00:A0EC` and `00:8510` (`05:BEB6`) | code read |
+| `51 b` | `op_51` | sets up a unit sprite: palette from `05:95A8` for `$19E1`, graphics `N + 8` through `05:8241` and `00:DEBE` (`05:C672`) | code read |
+| `52` | `op_52` | increments `$1667`, stops the music (`05:AA7F`), plays sound `$1E`, then runs `00:B194`, `06:9F07`, `00:DC6C`, `00:A6D1`, `05:9FED`; comes right before a battle starts in the scripts | code read |
+| `55` / `56` / `57` | `op_55` / `op_56` / `op_57` | scene setup (`05:C6DF`: `00:DC6C`, `00:A6D1`, `00:DDD6`, sets `$2D` = 1) and scene teardown (`05:C6FE` / `05:C702`); `56` and `57` always come as a pair at the end | code read |
 | `5A` | `end_flag` | end of script, sets bit 0 of `$2C` | verified (code) |
 | `5B-5F` | `nop XX` | no effect | verified (code) |
 | `60-FF` | `say N` | show string N = op - `$5F` of the stage's dialogue block | verified (game) |
-| others | `op_XX` | not decoded | |
+| others | `op_XX` | listed above without a name: effect read from the code, name not clear enough | |
 
 The stage-0 opening (`$88E4`): `if_not_flag 214`, `if_flag 215`, `set_flag 215`, `show_picture 2F`, `say 1`, `say 2`, `hide_center`,
 `picture_center 40`, `say 3`, `hide_center`, `show_picture 2F`, `say 4`, `end`.

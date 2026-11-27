@@ -106,6 +106,27 @@ int main(int argc, char **argv) {
     CHECK(events_to_text(b, IMG, &t3, err, sizeof err) == 0 && !strcmp(t2, t3));
     free(b); free(t3);
 
+    // named opcodes: the names import to their opcode and export again; the old if_in_army names still import
+    {
+        static const char *const NM = "    take_item 8F\n    give_item 6A\n    give_item_99 9B\n    recruit 01\n    if_unit_leader 50 Lb\n"
+            "    if_choice_nonzero Lb\n    if_stage_flag_of 01 Lb\n    if_char_in_unit 50 Lb\n    if_char_not_in_army 6A Lb\n"
+            "    if_has_item 77 Lb\n    if_in_army 78 Lb\n    fade_palette_center 05\n    picture_center_pal 2F 05\n"
+            "    show_wide_picture 470E\n    hide_wide_picture\n    play_scene_song\n";
+        char *ne = repl(txt, "    op_08\n", NM);
+        char *x1, *x2;
+        CHECK(apply(base, ne, &b, err) == 0);
+        static const uint8_t nb[] = { 0x05, 0x8F, 0x06, 0x6A, 0x54, 0x9B, 0x07, 0x01 };
+        const uint8_t *q = b + OFF + 0x88E4 + 36;   // after the 36 bytes of SCRIPTS before op_08
+        CHECK(!memcmp(q, nb, 8) && q[8] == 0x16 && q[9] == 0x50 && q[11] == 0x19 && q[13] == 0x22 && q[14] == 0x01);
+        CHECK(events_to_text(b, IMG, &x1, err, sizeof err) == 0);
+        CHECK(strstr(x1, "    take_item 8F\n") && strstr(x1, "    give_item_99 9B\n") && strstr(x1, "    recruit 01\n") &&
+              strstr(x1, "    if_has_item 78 ") && strstr(x1, "    if_char_not_in_army 6A ") &&
+              strstr(x1, "    picture_center_pal 2F 05\n") && strstr(x1, "    show_wide_picture 470E\n") &&
+              strstr(x1, "    play_scene_song\n") && !strstr(x1, "if_in_army"));
+        CHECK(apply(base, x1, &c, err) == 0 && !memcmp(c, b, IMG));
+        CHECK(events_to_text(c, IMG, &x2, err, sizeof err) == 0 && !strcmp(x1, x2));
+        free(c); free(x1); free(x2); free(b); free(ne);
+    }
     // edit: change a say
     char *e = repl(txt, "say 160", "say 7");
     CHECK(apply(base, e, &b, err) == 0 && b[OFF + 0x890B] == 0x5F + 7 && b[OFF + 0x88E4] == 0x1F);
