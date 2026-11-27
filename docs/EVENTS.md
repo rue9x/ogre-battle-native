@@ -95,6 +95,29 @@ The stage-0 opening (`$88E4`): `if_not_flag 214`, `if_flag 215`, `set_flag 215`,
 The scripts of the first four tables occupy `$88E4-$B94F` (5 bytes unused). The first stage's opening dialogue is the
 `07:8782` script of stage 0 (`$88E4`), which shows strings 1-4 of dialogue block 117.
 
+## Campaign: stage names and titles (bank `$11`)
+
+Stage names are the `stage_names` mod table (30 NUL-terminated ASCII strings at file `0x8EBB6-0x8EDC0`, 523 bytes,
+pointer table at `0x8EB7A`, first pointer `$EBB6`; "The Castle of Warren" first, "Dragon's Haven" last). The scene card
+routine `05:B4FD` shows one of them when a stage starts if the flag `$1723+stage` is set (or the stage is 29).
+
+Just before them are the scene titles, the `scene_titles` mod table (30 strings at file `0x8EA17-0x8EB79`, 355 bytes,
+pointer table `0x8E9DB`, first pointer `$EA17`). The scene card shows "SCENE n " plus the title while the stage flag is
+clear. They are scene-card texts, not ending titles. The world-map scroll label is sprites, not text (see CAMPAIGN.md).
+
+| # | Title | # | Title | # | Title |
+|---|---|---|---|---|---|
+| 0 | Beginning | 10 | Snow Fields | 20 | Separation |
+| 1 | Rally | 11 | Thunderstorm | 21 | Grail |
+| 2 | Revolution | 12 | The Wizard | 22 | The End Nears |
+| 3 | Advance | 13 | The Prince | 23 | Ogre Battle |
+| 4 | Full Moon | 14 | White Nights | 24 | The Black God |
+| 5 | Glass Pumpkin | 15 | Imprisonment | 25 | The Paladin |
+| 6 | Days Long Gone | 16 | The Cloud City | 26 | The Lost Knight |
+| 7 | The Black Knight | 17 | The Empire | 27 | The Dragon Rider |
+| 8 | Legend | 18 | The Assassin | 28 | Angel |
+| 9 | Crimes | 19 | Final Paradise | 29 | Dragon's Haven |
+
 ## Next steps (for a mod format)
 
 Export all scripts of `$88E4-$B94F` and `$B97C-$BD43` as one labelled listing per region. Reassembling it into the same

@@ -355,6 +355,25 @@ static const TableColumn stage_links_cols[] = {
     { .name = "entry", .kind = COL_U8, .offset = 0x23691, .count = 40 },
 };
 static const TableSchema stage_links_schema = { "stage_links", 40, stage_links_cols, 1 };
+// Stage names: 30 strings packed in stage order in bank 11, shown on the stage-start scene card once the stage's
+// flag $1723+stage is set (05:B4FD).
+static const TableColumn stage_names_cols[] = {
+    { .name = "name", .kind = COL_TEXT, .offset = 0x8EB7A, .count = 30,
+      .bank_base = 0x88000, .block_start = 0x8EBB6, .block_end = 0x8EDC1 },
+};
+static const TableSchema stage_names_schema = {
+    "stage_names", 30, stage_names_cols, (int)(sizeof stage_names_cols / sizeof stage_names_cols[0])
+};
+
+// Scene titles: 30 strings in front of the stage names, shown on the scene card ("SCENE n <title>") while the
+// stage's flag $1723+stage is clear (05:B4FD).
+static const TableColumn scene_titles_cols[] = {
+    { .name = "title", .kind = COL_TEXT, .offset = 0x8E9DB, .count = 30,
+      .bank_base = 0x88000, .block_start = 0x8EA17, .block_end = 0x8EB7A },
+};
+static const TableSchema scene_titles_schema = {
+    "scene_titles", 30, scene_titles_cols, (int)(sizeof scene_titles_cols / sizeof scene_titles_cols[0])
+};
 
 static const TableSchema *const all[] = {
     &classes_schema, &items_schema, &shops_schema, &encounters_schema, &names_schema, &cities_schema,
@@ -362,7 +381,7 @@ static const TableSchema *const all[] = {
     &pal_battle_ui_schema, &pal_terrain_schema, &pal_tarot_schema, &pal_unit_ramps_schema,
     &class_palette_schema, &pal_unit_sets_schema, &pal_mode7_schema, &pal_effect_schema,
     &instruments_schema, &class_sprite_schema, &terrain_speed_schema,
-    &locations_schema, &stage_links_schema,
+    &locations_schema, &stage_links_schema, &stage_names_schema, &scene_titles_schema,
 };
 
 const TableSchema *const *schemas_all(int *count) {

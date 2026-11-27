@@ -231,6 +231,29 @@ id	entry
 
 See `docs/CAMPAIGN.md` for the decoded list.
 
+### stage_names (30 rows, one per stage)
+
+The stage names, shown on the black scene card when a stage starts once the stage has been
+played before (and always for stage 29). One column, `name` (text). The names are packed in a
+fixed 523-byte block (including the NUL after each name), so a longer name only fits if other
+names are shorter. The label on the world-map scroll is sprites, not this text. Example:
+
+```
+id	name
+1	The Castle of Rue
+```
+
+### scene_titles (30 rows, one per stage)
+
+The title on the scene card ("SCENE n" plus the title) the first time a stage starts, for example
+"Beginning" for stage 0. One column, `title` (text), packed in a fixed 355-byte block (same rules
+as `stage_names`). Example:
+
+```
+id	title
+1	A New Dawn
+```
+
 ### instruments (45 rows)
 
 The sound driver's instruments (row = instrument number + 1, the number used by `instrument NN`
