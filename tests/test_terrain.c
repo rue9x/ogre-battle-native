@@ -47,11 +47,13 @@ int main(void) {
     CHECK(terrain_write_pack(root, img, size, err, sizeof err) == 0);
     snprintf(p, sizeof p, "%s/maps/terrain.tsv", root);
     uint8_t *t; size_t tl;
-    CHECK(fs_read_file(p, &t, &tl) == 0 && !strncmp((char *)t, "id\tq0\tq1\tq2\tq3\n", 15));
+    CHECK(fs_read_file(p, &t, &tl) == 0 && t[0] == '#');
+    CHECK(strstr((char *)t, "\n#   3 plains\n") && strstr((char *)t, "\n#   26 site area"));   // names in the header
+    CHECK(strstr((char *)t, "\nid\tq0\tq1\tq2\tq3\n"));
     CHECK(strstr((char *)t, "\n9\t1\t1\t1\t1\n"));   // pool tile 8: 8 % 7 = 1
     int rows = 0;
     for (char *c = (char *)t; (c = strchr(c, '\n')); c++) rows++;
-    CHECK(rows == 769);
+    CHECK(rows == 769 + 29);   // 29 comment lines
     // unchanged table applied back: image stays byte-identical
     char *txt = strdup((char *)t);
     int ar = terrain_apply(&img, &size, txt, "same.tsv", err, sizeof err);

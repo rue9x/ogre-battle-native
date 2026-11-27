@@ -243,6 +243,14 @@ static uint8_t *terrain_load(const uint8_t *img, size_t size, char *err, size_t 
     return d;
 }
 
+// Names of the terrain values 0..26 (docs/GRAPHICS.md 3.9 grades each one); written as a comment header of terrain.tsv.
+static const char *const terrain_names[27] = {
+    "light water", "dark water", "shoals", "plains", "snowfield", "forest", "snowy forest", "ruins", "marsh",
+    "mountain", "mountain base", "snowy mountain", "volcano", "cliff", "desert", "road", "snowy road",
+    "sky (no ground)", "wall", "town", "headquarters", "headquarters gate", "walled town (pink roofs)",
+    "walled town gate", "walled site (orange roofs)", "walled site gate", "site area (patched at run time)",
+};
+
 int terrain_write_pack(const char *pack_dir, const uint8_t *img, size_t size, char *err, size_t errlen) {
     char dir[1300], path[1400];
     snprintf(dir, sizeof dir, "%s/maps", pack_dir);
@@ -255,7 +263,15 @@ int terrain_write_pack(const char *pack_dir, const uint8_t *img, size_t size, ch
     if (table_decode(&terrain_schema, d, TERRAIN_BYTES, &tsv, &tl, err, errlen) == 0) {
         snprintf(path, sizeof path, "%s/terrain.tsv", dir);
         FILE *f = fopen(path, "wb");
-        if (f && fwrite(tsv, 1, tl, f) == tl && fclose(f) == 0) rc = 0;
+        int ok = f != NULL;
+        if (ok) {
+            fputs("# Terrain value of each quarter (4x4 part) of the 768 Mode 7 pool tiles; id = pool tile + 1.\n"
+                  "# Values (docs/GRAPHICS.md 3.9 has the evidence):\n", f);
+            for (int v = 0; v < 27; v++) fprintf(f, "#   %d %s\n", v, terrain_names[v]);
+            ok = fwrite(tsv, 1, tl, f) == tl;
+            if (fclose(f) != 0) ok = 0;
+        }
+        if (ok) rc = 0;
         else seterr(err, errlen, "cannot write %s", path);
         free(tsv);
     }

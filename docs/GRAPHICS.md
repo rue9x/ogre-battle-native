@@ -220,15 +220,58 @@ Terrain: `00:D330` (X, Y = map position) reads the tile number from the map copy
 returns `7F:C000[tile*4 + quarter]` (quarter = which 4x4 part of the 8x8 tile). `7F:C000` (256 tiles x 4) is assembled
 per stage from the pool terrain table, LZ block `0x10811F` (3072 bytes = 768 pool tiles x 4), with the same half-row
 records as the characters (verified: stage 0's `7F:C000` = pool rows `rec[]` of that block). Loaded by `00:CFA3`
-(`LDX #$811F` / `LDA #$21`: word at file `0x4FA4`, bank at `0x4FA7`). Terrain values: 0-26, all used; their names (plain,
-forest, water, ...) are not mapped yet. So movement follows the tile numbers in a stage map.
+(`LDX #$811F` / `LDA #$21`: word at file `0x4FA4`, bank at `0x4FA7`). Terrain values: 0-26, all used (named in the table below). So movement follows the tile numbers in a stage map.
+
+Terrain value table (OGRE-47). Evidence: `tools/terrain_sheet.py ROM out.png` writes a contact sheet from your own ROM, one row per
+value with the most used pool tiles that carry it (Mode 7 palette set 0, the 4x4 quarter that has the value outlined in
+red, the number of map cells over the 30 stages, the stage it is used on most); `--overlay STAGE` draws one stage map next to
+the same map coloured by terrain value. The picture is made at run time and is not committed. Grades: **verified (game)** =
+a game table agrees with the name (the `terrain_speed` rows of the movement types in 3.9 / MODDING.md, the `encounters`
+table, or the code that reads the value); **verified (visual)** = the tiles show it and nothing in the game data contradicts
+it; **guess** = neither settles it. Names follow the `encounters` list in MODDING.md for 0-19.
+
+| Value | Name | Grade | Evidence |
+|---|---|---|---|
+| 0 | light water | verified (game) | blue water near coasts; MERMAID/NIXIE (type 7) are fastest here (1504), walkers slow (896) |
+| 1 | dark water | verified (game) | the open sea (2957 of the 4096 cells of stage 0); OCTOPUS, KRAKEN and MERMAID encounters; KRAKEN type 8 fastest (1504) |
+| 2 | shoals | verified (visual) | sand and rock showing in the water; same speed as water for walkers, faster than water only for ZOMBIE (1472) |
+| 3 | plains | verified (visual) | grass; walkers 1408-1440, close to the best ground speed |
+| 4 | snowfield | verified (game) | white ground; type 5 (ICEGIANT, MUSE, metal dragons) is fastest here (1472) |
+| 5 | forest | verified (game) | trees; GHOST, FAERIE, PIXIE, dragon encounters; walkers fast (1408-1472) |
+| 6 | snowy forest | verified (game) | trees with snow; ICEGIANT and GOLD dragon encounters; type 5 fast (1440) |
+| 7 | ruins | verified (game) | broken stone on grass; WRAITH, ZOMBIE, ROCKGOLEM encounters |
+| 8 | marsh | verified (game) | grass with pools; ZOMBIE (type 6) fastest (1472) while walkers are slow (896); WRAITH, PHANTOM encounters |
+| 9 | mountain | verified (game) | brown peaks; RED dragon, CERBERUS, HELLHOUND encounters; humans slow (1152), fire types (type 4) fast (1440) |
+| 10 | mountain base | verified (visual) | grey rocky slopes at the foot of peaks; the name "base" is a guess, the tiles look like foothills |
+| 11 | snowy mountain | verified (game) | dark slate peaks with snow; ICEGIANT, SILVER dragon encounters; type 5 fast (1440) |
+| 12 | volcano | verified (game) | red and orange crater tiles (stages 7, 8, 20, 25 only); fire types (type 4) are fast (1440, others 896); FIREGIANT and SALAMAND encounters |
+| 13 | cliff | verified (visual) | dark ridge lines and grey rock edges; walkers slow (896) |
+| 14 | desert | verified (visual) | sand; type 5 (ice) slow (896), fire types 1216 |
+| 15 | road | verified (game) | tracks; the best or near-best ground speed for the walking types (humans 1472, others 1152-1472 against 896-1440 elsewhere) |
+| 16 | snowy road | verified (game) | tracks in snow; type 5 fastest (1504) |
+| 17 | sky (no ground) | verified (game) | black cells outside the island (palette colour 0); walkers read 0 (impassable); only flyers appear on it as encounters (WYRM, GRYPHON, EAGLEMAN, CHERUBIM) |
+| 18 | wall | verified (game) | fences, castle walls and gates; every walker reads 256 (blocked, 00:D49C), flyers type 1 read 896 |
+| 19 | town | verified (visual) | houses on grass or snow (up to 1076 quarters on one stage) |
+| 20 | headquarters | verified (visual) | the large grey castle, two per stage |
+| 21 | headquarters gate | verified (game) | one quarter at the castle door; `00:DA2E` (the location scan) lists the first positions of value 21 as locations 0 and 1: the two headquarters (matches the two `cities` rows per stage with `town_type` and `base` both 255) |
+| 22 | walled town (pink roofs) | guess | small walled castle with pink roofs; 15 quarters per building, in every stage |
+| 23 | walled town gate | verified (game) | one quarter at the door of a value-22 building; the scan lists these as locations after the headquarters (index + 2, array `$1A95/$1B0D`) |
+| 24 | walled site (orange roofs) | guess | small walled place with orange roofs; absent on stages 15, 16, 28 |
+| 25 | walled site gate | verified (game) | the door of a value-24 building; the scan lists these in a third array (`$1ABD/$1B35`, count `$1604`) |
+| 26 | site area | guess | plain ground in 4x4-quarter blocks (stage 0: three, on lone islands); the scan `00:DAC7` finds the corners of each block and stores a rectangle (`$1AE5..`), the block is where a location graphic is patched at run time (the 2x2 town graphic noted above) |
+
+Two things that look like terrain but are not driven by this table: the box that shows the terrain name under the Lord ("PLAINS")
+on the stage map reads a text index from `$19A5` per unit group through `02:853A` (names at `06:8000`: HIGH SKY, LOW SKY,
+PLAINS, FOREST, MOUNTAIN, SNOW, MARSH, SHALLOW, WATER, SLOW), and it did not change when every value-3 quarter was retyped
+(OGRE-47 test). Values 20-25 are not terrain a unit moves over in the usual way: `00:D4BD` clamps 20 and up to 19, so
+walkers treat them like towns. Which set of cells a move order accepts does follow this table: with the plains quarters
+of stage 0 retyped to 17 the order "MOVE" answers "Sorry! This unit cannot move there." (example mod `blocked-shore`).
 
 Movement speed: `00:D4BD` takes the terrain value at a position (`00:D32F`; values 20 and up are clamped to 19) and
 the unit's movement type (`movement` column of `classes`, 0-9), and reads a u16 from `07:D661` (file `0x3D661`):
 40 bytes per movement type, 20 terrain values. Types 0-1 (large and small flyers) have nearly flat rows; ground types
 read 0 at terrain 17 (impassable). Terrain values 20-25 (`$14-$19`) are location kinds: `00:B3D6` sends them to three
-handlers (`00:BA28` for 20-21, `00:BA75` for 22-23, `00:BAC7` for 24-25; presumably towns, temples and headquarters,
-not checked). Mods edit the speeds as the `terrain_speed` table. The one-shot walk `00:D49C` (21 sub-steps of `0x5E0`) stops when `00:D4BD` returns `0x100`, the value for terrain `$FF`, so a table value of exactly 256 also blocks; 0 removed a unit in a test. The per-frame mover `00:D3B9` was not seen running from `ogre.state`, so the effect of other speed values is not measured yet.
+handlers (`00:BA28` for 20-21: the two headquarters, `00:BA75` for 22-23, `00:BAC7` for 24-25; see the table). Mods edit the speeds as the `terrain_speed` table. The one-shot walk `00:D49C` (21 sub-steps of `0x5E0`) stops when `00:D4BD` returns `0x100`, the value for terrain `$FF`, so a table value of exactly 256 also blocks; 0 removed a unit in a test. The per-frame mover `00:D3B9` was not seen running from `ogre.state`, so the effect of other speed values is not measured yet.
 
 The first stage starts from the world-map scroll: cancel the menu with B, the cursor is on Castle of Warren, confirm.
 

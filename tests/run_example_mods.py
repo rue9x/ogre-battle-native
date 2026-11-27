@@ -2,6 +2,7 @@
 """Check the example mods. Usage: run_example_mods.py <repo-root> <ogre-exe> [install-dir]
 
 Always: every mod.ini names files that exist (after running any gen.py) and has a README.md.
+Mods with a gen.py that reads the install (pond) are only generated when an install is given.
 With an install dir (a real install of the user's own ROM, e.g. OGRE_TEST_INSTALL): link the
 data into a temp dir, apply each example alone and run 300 frames headless. The log must say
 "applied" and show no error. Without an install the second part is skipped. No ROM is needed.
@@ -12,7 +13,8 @@ root, exe = sys.argv[1], sys.argv[2]
 install = sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] else None
 mods_dir = os.path.join(root, "examples", "mods")
 fail = 0
-GEN_OUT = {"synth-horn": "horn.wav", "own-intro-tiles": "tiles.png"}
+GEN_OUT = {"synth-horn": "horn.wav", "own-intro-tiles": "tiles.png", "pond": "map.tsv"}
+NEEDS_INSTALL = {"pond"}   # gen.py reads the user's own install (a stage map file must be complete)
 
 
 def err(msg):
@@ -22,17 +24,22 @@ def err(msg):
 
 
 def prepare(name, dst):
+    skip = None
     shutil.copytree(os.path.join(mods_dir, name), dst)
     gen = os.path.join(dst, "gen.py")
     if os.path.exists(gen):
-        r = subprocess.run([sys.executable, "-I", gen, GEN_OUT[name]], cwd=dst, capture_output=True, text=True)
-        if r.returncode:
-            err("%s: gen.py failed: %s" % (name, r.stderr))
+        if name in NEEDS_INSTALL and not install:
+            skip = GEN_OUT[name]   # no install to read: the generated file is not checked
+        else:
+            args = [GEN_OUT[name]] + ([install] if name in NEEDS_INSTALL else [])
+            r = subprocess.run([sys.executable, "-I", gen] + args, cwd=dst, capture_output=True, text=True)
+            if r.returncode:
+                err("%s: gen.py failed: %s" % (name, r.stderr))
     ini = configparser.RawConfigParser(strict=False)
     ini.read(os.path.join(dst, "mod.ini"))
     for sec in ini.sections():
         f = ini.get(sec, "file", fallback=None)
-        if f and not os.path.exists(os.path.join(dst, f)):
+        if f and f != skip and not os.path.exists(os.path.join(dst, f)):
             err("%s: [%s] file %s missing" % (name, sec, f))
     if not os.path.exists(os.path.join(dst, "README.md")):
         err("%s: README.md missing" % name)

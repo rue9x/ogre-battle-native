@@ -225,8 +225,7 @@ game also uses for blocked ground. Movement types: 0 COCKATRIS GRYPHON WYRM WYVE
 (small flyers); 2 most humans and golems (FIGHTER, KNIGHT, WIZARD, LORD, ...); 3 AMAZON NINJA
 VALKYRIE TIGERMAN VAMPYRE PUMPKIN; 4 CERBERUS FIREGIANT HELLHOUND RED dragon ROCKGOLEM SALAMAND
 WEREWOLF; 5 ICEGIANT MUSE GOLD, SILVER and PLATINUM dragons; 6 ZOMBIE; 7 MERMAID NIXIE;
-8 KRAKEN OCTOPUS; 9 VAMPYRE. Which tiles use which terrain value is not mapped yet (see
-Terrain). Example, a slower fighter on terrain 0:
+8 KRAKEN OCTOPUS; 9 VAMPYRE. The names of the terrain values are in the Terrain section. Example, a slower fighter on terrain 0:
 
 ```
 id	t0
@@ -483,16 +482,20 @@ stage = 0
 ```
 
 The file must have the same width and height as the exported one. Tile numbers are the game's
-graphics for that stage (see the preview to pick one). Whether movement and terrain effects
-follow edited tiles is not checked yet (docs/GRAPHICS.md 3.9).
+graphics for that stage (see the preview to pick one). Movement follows the terrain of the tile
+you put in a cell (see Terrain). Example: `examples/mods/pond` cuts a pond into stage 0; its
+`gen.py` writes the complete map from your own install.
 
 ### Terrain
 
 Movement terrain follows the Mode 7 tile under a map cell. The game reads a terrain byte for each
 of the four 4x4 quarters of every 8x8 tile, from a table of 768 pool tiles. The installer exports
 it as `data/base/maps/terrain.tsv`: row = pool tile number + 1 (`id`), columns `q0`..`q3`, decimal
-0..255. Which value means which terrain is not documented yet; copy values from tiles that already
-behave the way you want. The pool tile of a map cell is its tile number looked up through the
+0..255. The export starts with comment lines naming the values 0..26 (0 light water, 1 dark water,
+2 shoals, 3 plains, 4 snowfield, 5 forest, 6 snowy forest, 7 ruins, 8 marsh, 9 mountain, 10 mountain
+base, 11 snowy mountain, 12 volcano, 13 cliff, 14 desert, 15 road, 16 snowy road, 17 sky = impassable
+for walkers, 18 wall = blocked, 19 town, 20-26 buildings and location markers: leave those alone);
+docs/GRAPHICS.md 3.9 grades each name. Values 0..19 are what `terrain_speed` reads. The pool tile of a map cell is its tile number looked up through the
 stage's record, so pool tiles 384..399 are the first 16 tiles of stage 0. A mod lists the cells it
 changes:
 
@@ -633,6 +636,8 @@ loop = 512      ; optional: loop start in samples, a multiple of 16
 - `wizard-as-fighter`: class 108 uses Fighter's palette and class data (`class_remap`).
 - `stage-song`: stage 0 plays the music of type 2 stages (`stage_music_type`).
 - `slow-marsh`: movement type 2 is slow on terrain 0 and 1 (`terrain_speed`).
+- `blocked-shore`: stage 0's meadow and coast tiles get terrain 17 (`[terrain]`); the Lord cannot be sent onto them.
+- `pond`: a pond on stage 0's map (`[stage_map]`); `gen.py` reads your install and writes the complete map file.
 - `sharp-attack`: instrument 8 gets a sharper attack (`instruments`).
 - `palette-tweaks`: small changes in `pal_terrain`, `pal_battle_ui`, `pal_tarot`, `pal_unit_sets`, `pal_mode7`, `pal_effect` and `[bust_palettes]`.
 - `synth-horn`: `[sample]` replacement; `gen.py` synthesizes the WAV.
