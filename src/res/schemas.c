@@ -18,7 +18,11 @@ static const TableColumn classes_cols[] = {
     NUM("cha", COL_U8, 0x1F396, 125),
     NUM("ali", COL_U8, 0x1F413, 125),
     NUM("luk", COL_U8, 0x1F490, 125),
-    NUM("attack_counts", COL_U8, 0x1F50D, 101),   // packed front/back attack counts, kept raw
+    // Attack count byte (03:F50D + class - 1): high nibble = attacks per battle for a unit in the front row, low
+    // nibble = back row (03:EF5C); also the spell level of the level lists (spell_level, docs/BATTLE.md section 6).
+    // Two bit fields of one byte (read as a word, the next entry's byte is kept).
+    { .name = "front_count", .kind = COL_BITS, .offset = 0x1F50D, .count = 101, .stride = 1, .shift = 4, .width = 4 },
+    { .name = "back_count", .kind = COL_BITS, .offset = 0x1F50D, .count = 101, .stride = 1, .shift = 0, .width = 4 },
     NUM("attack_front", COL_U8, 0x1F572, 101),    // attack codes
     NUM("attack_back", COL_U8, 0x1F5D7, 101),
     NUM("compatibility", COL_U8, 0x1F63C, 101),
@@ -516,6 +520,55 @@ static const TableColumn effect_handler_cols[] = {
     NUM("code", COL_U8, 0x1AACD, 18), NUM("handler", COL_U16, 0x1AB05, 18), NUM("flag", COL_U8, 0xE16B, 18),
 };
 static const TableSchema effect_handler_schema = { "effect_handler", 18, effect_handler_cols, 3 };
+// random_spell_count / random_spell: the 9 random spell lists at 03:901E (pointer table, kept raw), each a count byte then
+// that many attack codes, packed back to back at 03:9030..9054. The game picks list[rand(count)] (03:8F6D). Lists 1..7 are
+// reached by the attack codes 0xC4..0xCA (list = code - 0xC3), lists 8 and 9 by 0xD1..0xD4. The count can only shrink: the
+// lists do not move, so a count above the original length reads the next list's bytes.
+static const uint32_t rspell_list_offs[9] = {
+    0x19030, 0x19033, 0x1903C, 0x1903F, 0x19042, 0x19045, 0x1904B, 0x1904F, 0x19052,
+};
+static const uint32_t rspell_item_offs[28] = {
+    0x19031, 0x19032, 0x19034, 0x19035, 0x19036, 0x19037, 0x19038, 0x19039, 0x1903A, 0x1903B, 0x1903D, 0x1903E, 0x19040, 0x19041,
+    0x19043, 0x19044, 0x19046, 0x19047, 0x19048, 0x19049, 0x1904A, 0x1904C, 0x1904D, 0x1904E, 0x19050, 0x19051, 0x19053, 0x19054,
+};
+static const uint8_t rspell_len[9] = { 2, 8, 2, 2, 2, 5, 3, 2, 2 };
+static const TableColumn random_spell_count_cols[] = {
+    { .name = "count", .kind = COL_U8, .offset = 0, .count = 9, .offsets = rspell_list_offs },
+};
+static const TableSchema random_spell_count_schema = { "random_spell_count", 9, random_spell_count_cols, 1 };
+static void rspell_list(const uint8_t *img, size_t size, int id, char *out, size_t outlen) {
+    (void)img; (void)size;
+    int n = 0;
+    for (int l = 0; l < 9; l++) { n += rspell_len[l]; if (id <= n) { snprintf(out, outlen, "%d", l + 1); return; } }
+}
+static void rspell_pick(const uint8_t *img, size_t size, int id, char *out, size_t outlen) {
+    (void)img; (void)size;
+    int n = 0;
+    for (int l = 0; l < 9; l++) { if (id <= n + rspell_len[l]) { snprintf(out, outlen, "%d", id - n); return; } n += rspell_len[l]; }
+}
+static const TableColumn random_spell_cols[] = {
+    { .name = "list", .kind = COL_INFO, .info = rspell_list },
+    { .name = "pick", .kind = COL_INFO, .info = rspell_pick },
+    { .name = "code", .kind = COL_U8, .offset = 0, .count = 28, .offsets = rspell_item_offs },
+};
+static const TableSchema random_spell_schema = { "random_spell", 28, random_spell_cols, 3 };
+// spell_level: the 6 level lists at 03:9055 (pointer table, kept raw), 5 + 5 * 3 codes back to back at 03:9061..9074. Attack
+// codes 0xCB..0xD0 (group = code - 0xCA) use list[count - 1] where count = the attacker's remaining attacks (03:8F96, the
+// $F996 slot of a unit, see classes front_count / back_count): the first attack of a unit uses its full count as level.
+static void slevel_group(const uint8_t *img, size_t size, int id, char *out, size_t outlen) {
+    (void)img; (void)size;
+    snprintf(out, outlen, "%d", id <= 5 ? 1 : 2 + (id - 6) / 3);
+}
+static void slevel_level(const uint8_t *img, size_t size, int id, char *out, size_t outlen) {
+    (void)img; (void)size;
+    snprintf(out, outlen, "%d", id <= 5 ? id : 1 + (id - 6) % 3);
+}
+static const TableColumn spell_level_cols[] = {
+    { .name = "group", .kind = COL_INFO, .info = slevel_group },
+    { .name = "level", .kind = COL_INFO, .info = slevel_level },
+    NUM("code", COL_U8, 0x19061, 20),
+};
+static const TableSchema spell_level_schema = { "spell_level", 20, spell_level_cols, 3 };
 
 // Music tables (docs/AUDIO.md section 3). Pairs are (upload id, head): upload id - 4 = song number, head = 1-based phrase
 // list of that song; upload id 0xFF in scene_music = keep the current song (head is then used on it).
@@ -563,6 +616,7 @@ static const TableSchema *const all[] = {
     &music_menu_schema, &scene_music_schema, &stage_music_type_schema, &music_type_entry_schema,
     &attack_element_schema, &target_order_schema, &target_pattern_schema, &damage_base_schema,
     &attack_effect_schema, &effect_kind_schema, &effect_handler_schema,
+    &random_spell_count_schema, &random_spell_schema, &spell_level_schema,
 };
 
 const TableSchema *const *schemas_all(int *count) {

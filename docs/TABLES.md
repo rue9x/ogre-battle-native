@@ -71,7 +71,7 @@ Contiguous, back to back, no padding. The hp column is `u16` (250 bytes); the re
 | agi / agi_per_level | 03:F1D2 / F24F | 125 / 101 |
 | int / int_per_level | 03:F2B4 / F331 | 125 / 101 |
 | cha, ali, luk | 03:F396, F413, F490 | 125 each |
-| attack_counts, attack_front, attack_back | 03:F50D, F572, F5D7 | 101 each |
+| attack counts (`front_count` / `back_count`, one byte), attack_front, attack_back | 03:F50D, F572, F5D7 | 101 each |
 | compatibility | 03:F63C | 101 |
 | res_physical, fire, cold, lightning, black, white | 03:F6A1, F706, F76B, F7D0, F835, F89A | 101 each |
 
@@ -409,7 +409,7 @@ changes which attack shows which name; keep the list order tied to the name orde
 
 ## Battle tables (OGRE-51)
 
-`attack_element`, `target_order`, `target_pattern`, `damage_base`, `attack_effect`, `effect_kind` and `effect_handler` are documented in [BATTLE.md](BATTLE.md) (layout, readers, grades).
+`attack_element`, `target_order`, `target_pattern`, `damage_base`, `attack_effect`, `effect_kind`, `effect_handler`, `random_spell_count`, `random_spell` and `spell_level` (OGRE-59: file offsets `0x19030..0x19054` and `0x19061..0x19074`; the pointer tables `03:901E` and `03:9055` stay raw) are documented in [BATTLE.md](BATTLE.md) (layout, readers, grades).
 
 ## Class id bounds survey (OGRE-49)
 

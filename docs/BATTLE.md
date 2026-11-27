@@ -1,4 +1,4 @@
-# Battle: attacks, spells and abilities (OGRE-51)
+# Battle: attacks, spells and abilities (OGRE-51, OGRE-59)
 
 How the battle code turns a class's attack code into targets, damage and an effect animation, and which parts are
 table data that mods can change. Grades: **verified (game)** = seen in a run (`ogre.state`, first stage-0 battle,
@@ -12,7 +12,7 @@ writers of the HP words, and WRAM dumps at several frames. Low RAM is mirrored i
 
 ## 1. Where an attack code comes from
 
-`classes` columns `attack_front` / `attack_back` hold one code per class (`attack_counts` is kept raw). `03:8AB1` (verified
+`classes` columns `attack_front` / `attack_back` hold one code per class (`front_count` / `back_count` hold the attack counts, section 6). `03:8AB1` (verified
 game: reads `03:F5EE`, `03:F626` for the Lord and class 24): `$F9AA,slot` is the battlefield position 0..14; position `< 5`
 reads `attack_front` (`03:F571 + class`), otherwise `attack_back`. The code is stored in `$7E:F93A`. Attacker slot `$F939`,
 class `$F938`, side `$F934` (`$FF` player, `$00` enemy), battle mode `$F92E` (0 in all runs).
@@ -22,15 +22,16 @@ Code classes (verified code, `03:8AFF..8BE4`):
 | Code | Meaning | Grade |
 |---|---|---|
 | `0x00..0x1F` | weapon attack, target pattern `target_pattern` rows 1..15 | verified (game): fighters use code 0x10 |
-| `0x20..0x3F` | magic; `code & 0x1F` < 4: picks the element the target resists least (`03:8EEA..8F5A`); 4..10: random pick from the lists at `03:901E`; 11..16: list at `03:9055` indexed by `$F996` | verified (code); 0x2C verified (game): the enemy Wizard casts it (damage 33) |
-| `0x40..0x5F` | physical-type special, pattern `03:90BB` | verified (code) |
+| `0x20..0x5F` | spell or special with a fixed code; targets from `03:90BB` (rows 16..20, all positions); no pick, the code is the spell | verified (code); 0x2C verified (game): the enemy Wizard casts it (damage 33) |
 | `0x60..0x9F` | magic with fixed targets (all 10 positions via `03:8CE3`) | verified (game): ICECLOUD 0x66 |
-| `0xA0..0xC0` | abilities: Tarot-like and support effects, own phases (`03:A8B9`, `03:AAAB`) | verified (code), meaning of single codes guess |
+| `0xA0..0xBF`, `0xE0..0xFF` | bit 5 set: low 5 bits < 6 = ability phase (`03:8BE5`, jump table `03:8BF3`: Tarot-like and support effects, own phases `03:A8B9`, `03:AAAB`); = 6 fixed targets; above 6 a normal attack with pattern `03:90BB` | verified (code), meaning of single codes guess |
+| `0xC0..0xDF` | spell group: not a spell itself. `03:8EEA` turns it into a concrete code, then the code is run again (`03:8BA5`). By the low 5 bits: 0..3 the element the target resists least; 4..10 a random list (section 7); 11..16 a level list (section 6); 17.. the lists 8 and 9 (section 7) | verified (game): classes 82..98 (`0xC5..0xD4`) draw their spells from the lists, and a mod changing a list changed the codes cast; verified (code) for the rest |
 
 Bits of a code: bit 5 (`0x20`) = magic (uses `$F8A1` magic power, else `$F879` physical power, `03:BD35..BD4E`; verified
 code); bits 2-4 = element `$F93B` = `(code >> 2) & 7` (`03:8B1F..8B41`); verified (game): code 0x66 gives `$F93B` = 1, 0x2C
-gives 3, 0x10 gives 4. Codes `0xA3..0xB0` set `$F93B` by hand (4, 2 or 3). Bits 0-1 (level) are not read by the damage code
-(guess: only the name list and the effect list see them). There is no per-code power or hit-count table.
+gives 3, 0x10 gives 4. Codes `0xA3..0xB0` set `$F93B` by hand (4, 2 or 3). Bits 0-1 are not read by the damage code
+(guess: only the name list and the effect list see them). There is no per-code power or hit-count table; the hit count
+is a per-class value (section 6).
 
 ## 2. Targets: `target_order`, `target_pattern`
 
@@ -48,9 +49,16 @@ Codes 0x60..0x9F use fixed `03:8CE3` (start 3, count 10) in code, not the table 
 `03:C0D3`: `X = [03:8FF8 + 2 * element]` when `$F934 != 0`, `+ 0x1A` bytes when `$F934` = 0 (`03:C0BA..C0D3`), then the byte
 `[X + class]` is the target's resistance and multiplies the damage (`03:C0DE..C0F2`, percent). Words 0..5 (side
 `$F934 != 0`): `03:F705 03:F76A 03:F7CF 03:F834 03:F6A0 03:F899` = fire, cold, lightning, black, physical, white columns
-of `classes` (base - 1, class ids start at 1). Words 13..18 (the other side) are the same columns shifted
-(`03:F685 F6E9 F74D F7B1 F621 F815`, i.e. column base minus 0x1C..0x20): their use was not traced (guess: columns with
-an extra offset for the other side's class ids). Words 6..12 (`F899 F620 F684 F6E8 F74C F7B0 F814`): unused in the runs.
+of `classes` (base - 1, class ids start at 1). Words 13..18 (side `$F934` = 0, the enemy attacking a player unit) are not class columns: `03:C059..C068` sets the
+resistance lookup bank `$12` to `$7E` and the index to the player unit id (`$0E81`), so the byte read is
+`7E:[word + unit id]`: the per-unit resistance arrays of the player army in WRAM (100 bytes each, filled at unit creation
+from the class columns): `F685` fire, `F6E9` cold, `F74D` lightning, `F7B1` black, `F621` physical, `F815` white. Verified
+(game): the Lord (unit 0, black 25, fire 32) hit by the enemy Wizard's 0x2C: row 17 (the black word of this side; id 17
+in the TSV) set to `F685` changes the Lord's HP 80 -> 47 into 80 -> 50 (damage 33 -> 30: a higher resistance value
+means a higher defence term). Words 6..12 are never used: the element is 3 bits, so elements 6 and 7 of the first side
+would read words 6 and 7 (`F899`, `F620`; no class uses an element above 5), indices 8..12 can not be reached, and
+elements 6 and 7 of the other side would read words 19 and 20, which are the start of the random list pointer table
+(section 7). The table export has 19 rows (words 0..18).
 Verified (game): row 5 (physical, the fighters' code 0x10) changed to fire (`F705`): enemy Wizard (physical 20, fire 32)
 HP after the round 75 -> 80; to `F769` 83. ICECLOUD itself did no HP change in this battle (no write to the HP words), so
 cold was not demonstrated.
@@ -64,15 +72,32 @@ Flow (verified code, `03:BD19..C27B`): `03:C1D5` base `$02 = damage_base.by_mode
 (`03:BCD9`, `01:E194` by movement type), minus `|$F8B5 - $F926| / 5`, plus `rand(8)+1`; per target `03:C06A..C189`: minus the
 target's defence terms, times the element resistance, `+ damage_base.by_status[$F901[unit]]` (`03:C153`), minimum 1,
 code 0x13 = 0, 0xA3 x1.5, then applied. Verified (game): `damage_base` row 1 (`by_mode[0]`) = 30: Lord HP 47 -> 17, enemy
-75 -> 45 (all attacks get +30 in the base). `by_status` was not changed in a run (grade: verified code).
+75 -> 45 (all attacks get +30 in the base). `by_status` is read with `$F901[unit]`:
+`03:C13B..C153` takes the unit id `$F93D` (player unit; `$F934` = 0, the enemy attacks) or `$F93E` (`$F934` != 0) and
+adds `by_status[$F901[id]]` to the defence term `$04` (4 = 4 less damage, -4 = 4 more). Verified (game): `--hold16`
+of `$F901` = 0/1/2/3 for unit 0 (the Lord) gives Lord HP 47, 51, 47, 43 after the enemy Wizard's hit and enemy HP 75, 79, 75,
+71, which fits the words 0, 4, 0, -4. `$F901` is one byte per unit id; the value is set at unit creation (`03:EB95`, from
+field `$0F` of the unit record, called by `05:826D`, `05:9184`, `05:BF8A`, `04:F810`), from the formation menu (`02:8658`,
+`$1271 & $1F`) and cleared at `02:C0D7`. The word table has 4 entries; a value above 3 reads the bytes after it (code).
+Other readers (`03:8075`, `03:BCF3`, `03:BD06`, `03:88AA`, `03:8936`, `03:8DA3`) use the same byte for other decisions
+(setting the byte of unit 25 to 1 changed which player unit the Wizard hit), so it is a general per-unit status. What
+states 1 and 3 are called in the game (defence bonus / penalty): guess.
 
 ## 5. Effect animation
 
 | Table | Layout | Grade |
 |---|---|---|
-| `attack_effect` | list `03:954B` (67 codes, FF end), kind `03:958F`, `01:E0E5`, `01:E128`. `03:93B8` scans the list for `$F93A`; entry index X -> `$1CEF`, kind -> `$1CF2` (bit 7 of `E128[X]` adds 1 on the player side) | list scan and reads verified (game); meaning of `anim_arg` (`E0E5`, passed to `04:D5AC` with Y=0x30, a sound or sprite parameter) and `anim_flags` low bits: guess |
-| `effect_kind` | 91 records x 7 bytes at `03:95D2` (u16, u16, u8, u8, u8) selected by `kind & 0x7F` (`03:9406..947E`); `b2` x 3 indexes the 3-byte pointer table `00:FC28`, `w1` etc. go to the graphics loader | verified (code); field meanings guess; extent 91 (max kind 0x5A) |
+| `attack_effect` | list `03:954B` (67 codes, FF end), kind `03:958F`, `01:E0E5`, `01:E128`. `03:93B8` scans the list for `$F93A`; entry index X -> `$1CEF`, kind -> `$1CF2` (bit 7 of `E128[X]` adds 1 on the enemy side, `$F934` = 0) | list scan and reads verified (game); `anim_arg` and `anim_flags`: see below |
+| `effect_kind` | 91 records x 7 bytes at `03:95D2` (u16, u16, u8, u8, u8) selected by `kind & 0x7F` (`03:9406..947E`); `b2` x 3 indexes the 3-byte pointer table `00:FC28` (LZ graphics decoded to `7F:0000`), `b4` (low 7 bits, if non-zero) x 3 indexes `00:FCDC` (a second graphics block decoded first), `w0`, `w1`, `b3` go to the graphics loader (`03:94A1..94FF`) | verified (code): `b2`, `b4` as indexes. Verified (game, row 75 = ICECLOUD, screenshots frame 1050): `b2` 46 -> 47 draws other graphics; `b4` 149 -> 0 or 150, `w0` 4118 -> 8214 or 4128, `w1` 352 -> 0 or 1024 each change the animation (other shapes and places); `b3` 64 -> 67 did not (it goes to `$79`). Exact meaning of `w0` (two bytes; zero = no second sprite block), `w1` (source offset in `7F`, or a size) and `b3`: guess; extent 91 (max kind 0x5A) |
 | `effect_handler` | 18 codes at `03:AACD` (FF end) -> index `$1D11` -> `JMP (03:AB05,X)`; `01:E16B` flag (0 ends the phase early, `03:AAED`) | verified (game): swapping row 11 (ICECLOUD, code 102, `03:B10A`) for row 2's handler (`03:AC00`) removes the ice animation (screenshots `frame 1100`) |
+
+`anim_arg` (`01:E0E5`) is an effect palette number: `04:D5AC` takes `04:DFAD + 32 * anim_arg` (`pal_effect` row `anim_arg + 1`,
+GRAPHICS.md 3.6) and copies the 16 colours to CGRAM colours `0x30..0x3F` (`$1D03` = `0x30`, BG palette 3). Verified (game):
+`anim_arg` of row 54 (ICECLOUD) 4 -> 20 changes CGRAM bytes 96..127 and the state hash from frame 957 (the effect handler's own palette
+hides it in the screenshots). `anim_flags` (`01:E128`): bit 7 = kind + 1 for an enemy attacker. Verified (game): row 27 (code 44, the Wizard) with flags 128
+changes the animation from frame 1886; a player attacker with flags 128 showed no screen change. Bits 0..1 (`& 3`, `03:9532..953B`): 0 none, 1..3 start the
+screen warp `n` (`03:A4F9`: 448 bytes of per-line data, the source from the words at `00:FC21`, into `7F:7C80`, flag `$50` bit 2). Verified (game): row 54 flags 1, 2, 3
+each warp the ICECLOUD crystals differently (screenshots frame 1050); that the data is an HDMA wobble of a scroll register: guess.
 
 Spell palette: the 7 callers of `03:B2E2` (`03:AC24 ADA8 AE4B B006 B0DF B116 B1C2`) each load a palette number into `A` and
 call `04:D5C4` right before; the number is an immediate in the handler, so `pal_effect` (GRAPHICS.md 3.6) is chosen by
@@ -83,9 +108,51 @@ Other code lists seen (not exported): `03:AA20` 13 codes (`03:A8B9`) with a byte
 `03:A593` code list (`03:A5AD`, handler `03:A671`); `03:937E` list (digits, `S T , - M`: a text/number list for the
 FF branch of the name lookup); `01:E3F3[class]` timer (`03:A89F`); `01:E1xx` tables read at `03:93D3`, `03:94F5`.
 
-## 6. What is not decoded
+## 6. Attack counts and spell levels: `front_count`, `back_count`, `spell_level`
 
-* A per-code spell level, hit count and MP-like cost: none found; `attack_counts` (packed) was not decoded.
-* The side-B words of `attack_element`, `by_status` semantics (`$F901`), `$F8B5`/`$F926`, `anim_arg`, `effect_kind` fields.
-* Banks of lists at `03:901E` / `03:9055` (random spell groups): documented above, not exported.
+`classes` byte `03:F50C + class` (the old raw `attack_counts` column) is split into `front_count` (high nibble) and `back_count` (low nibble). It is the
+number of attacks a unit makes in a battle. `03:EF5C` (called from `03:D4FA`, `03:EBFF`, `02:C0AE`, `02:E834`, `04:BC2E` whenever a unit is placed or
+created) writes it into the high nibble of `$0DCD,unit` (low nibble = battlefield position `$F9AA`): the front nibble if the position is < 5, else the
+back nibble. Verified (game): cold boot, new-game route to the organise screen (frame 9500): `$0DCD` of the units is `18 26 20 24 22` (Lord back 1, fighters
+front 2); a mod with front_count 5 (class 1), 3 (class 19) and back_count 6 (class 79) gives `68 36 50 54 52`. At battle start `03:82FE..8333` copies
+the nibble to `$F996,slot` (attacks left of the slot) and adds it to `$F941` (total). Each attack of that unit (`03:C9BC`) decrements `$F996,slot`; at 0 it
+sets flag `$40` of `$F982,slot` and decrements `$F941` (`03:C9CA..C9EE`, verified code). Verified (game, `ogre.state`, 4000 frames): `--hold16` of the
+fighters' `$0DCD` from 0x20.. to 0x10.. gives 7 attack codes instead of 9 and the enemy keeps its 102 HP (35 in the unmodified run); raising two units to
+count 3 gives 10 attacks and enemy HP 27. A mod-to-battle run needs a battle from a new game (not reached): the two halves were checked separately.
+
+The count is also the spell level: group codes `0xCB..0xD0` (`03:8F96`) index the six level lists at `03:9055` (pointer table, kept raw) with
+`$F996 - 1` of the attacker slot, so a unit's first attack uses its full count and its last attack level 1. `spell_level` (20 rows) holds the lists back to
+back at `03:9061..9074`: group 1 (`0xCB`) 5 entries `AD 10 10 10 71`, groups 2..6 3 entries each (`0xCC` `10 10 6E`, `0xCD` `AC 10 10`, `0xCE` `AF 0C 0C`,
+`0xCF` `B0 0C 0C`, `0xD0` `6D 0C 0C`). A count above the list length reads the next list's bytes. Verified (game): unit 0 poked to class 88 (back code
+`0xCC`) and count 3: first attack code 0x6E; a mod with `spell_level` row 8 (group 2, level 3) = 102 gives 0x66 in the same slot. Codes `0xD3` / `0xD4`: when
+`$F996` = 1, `$F931` bit 7 is clear and `$095E | $095F` bit 0 is clear the code becomes `0xAB`, otherwise lists 8 / 9 (verified code, not run).
+
+## 7. Random spell lists: `random_spell_count`, `random_spell`
+
+`03:8F6D`: codes `0xC4..0xCA` (low 5 bits 4..10) index the pointer table at `03:901E` with `low5 - 4`; `0xD1`, `0xD2` index 7 and 8
+(`code - 0xCA`), `0xD3`, `0xD4` index 7 and 8 again (`code - 2 - 0xCA`). A list is `count, code, code, ...`; the game picks `list[1 + rand(count)]`
+(`03:E569` = `00:8510`) and runs that code. The nine lists are packed at `03:9030..9054` (the pointer table `03:901E` is kept raw):
+
+| List | Code | Entries | Used by (class) |
+|---|---|---|---|
+| 1 | `0xC4` | `42 A8` | 45 back |
+| 2 | `0xC5` | `62 66 68 6E 70 75 90 AE` | 82 WISE MAN |
+| 3 | `0xC6` | `42 A3` | 83 DIABLO |
+| 4 | `0xC7` | `45 AA` | 84 DIABLO, 86 QUEEN front |
+| 5 | `0xC8` | `14 A4` | 85 DIABLO |
+| 6 | `0xC9` | `60 64 68 6C 71` | 86 back, 87 front |
+| 7 | `0xCA` | `2C 6C 6D` | 88..90, 93, 94 |
+| 8 | `0xD1`, `0xD3` | `00 62` | 91 GEMINI |
+| 9 | `0xD2`, `0xD4` | `08 90` | 92 GEMINI |
+
+Verified (game, `$085A` poked to class 82 for three fighters): the units cast 0x62 0x6E 0x75 0x75 0x62 (all in list 2); a mod with all of list 2 = 16 makes
+them cast only 0x10. Class 83 (list 3): 0x42 is cast; with list 3 = 16 16 it is not, and the enemy's HP after 3000 frames differs (73 with the mod, 65 without). The
+count can only shrink (the lists do not move). An entry may be any code, also a group code (the code is run again).
+
+## 8. What is not decoded
+
+* A per-code MP-like cost: none exists in the battle code (no resource is spent).
+* The names of `$F901` states 1 and 3 and the source of the unit record field `$0F`; `$F8B5` / `$F926`.
+* `effect_kind` `w0`, `w1`, `b3` exact meaning; the content of the warp data of `anim_flags` bits 0..1.
+* The turn scheduler (who attacks next); only the counters it uses are known.
 * New attack codes: a code the lists do not name has no name (`attack_names` FF branch) and no effect.

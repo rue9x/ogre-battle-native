@@ -350,6 +350,45 @@ int main(void) {
         free(im2);
     }
 
+    // battle tables (OGRE-59): sizes, byte-exact round trip of the list tables, nibble columns of the attack counts
+    {
+        const char *names[] = { "random_spell_count", "random_spell", "spell_level" };
+        const int rows[] = { 9, 28, 20 };
+        size_t big = 0x180000;
+        uint8_t *im = malloc(big), *im2 = malloc(big);
+        for (size_t i = 0; i < big; i++) im[i] = (uint8_t)(i * 2654435761u >> 13);
+        for (int k = 0; k < 3; k++) {
+            const TableSchema *m = schema_find(names[k]);
+            CHECK(m && m->rows == rows[k]);
+            if (!m) continue;
+            char *txt = NULL; size_t tl = 0;
+            CHECK(table_decode(m, im, big, &txt, &tl, err, sizeof err) == 0);
+            memcpy(im2, im, big);
+            CHECK(txt && table_encode(m, txt, "m.tsv", im2, big, 0, err, sizeof err) == 0);
+            CHECK(!memcmp(im, im2, big));
+            free(txt);
+        }
+        // random_spell: row 3 is item 1 of list 2 (count byte at 0x19033, item at 0x19034); only that byte changes
+        memcpy(im2, im, big);
+        CHECK(table_encode(schema_find("random_spell"), "id\tcode\n3\t16\n", "r.tsv", im2, big, 1, err, sizeof err) == 0);
+        CHECK(im2[0x19034] == 16 && im2[0x19033] == im[0x19033] && im2[0x19035] == im[0x19035]);
+        CHECK(table_encode(schema_find("random_spell_count"), "id\tcount\n2\t4\n", "r.tsv", im2, big, 1, err, sizeof err) == 0 &&
+              im2[0x19033] == 4);
+        // classes: front_count / back_count are the nibbles of the byte at 0x1F50D + class - 1 and keep each other
+        const TableSchema *cs = schema_find("classes");
+        CHECK(cs);
+        memcpy(im2, im, big);
+        CHECK(cs && table_encode(cs, "id\tfront_count\n3\t9\n", "c.tsv", im2, big, 1, err, sizeof err) == 0);
+        CHECK(im2[0x1F50F] == (uint8_t)((im[0x1F50F] & 0x0F) | 0x90) && im2[0x1F50E] == im[0x1F50E] && im2[0x1F510] == im[0x1F510]);
+        CHECK(cs && table_encode(cs, "id\tback_count\n3\t5\n", "c.tsv", im2, big, 1, err, sizeof err) == 0 && im2[0x1F50F] == 0x95);
+        CHECK(cs && table_encode(cs, "id\tfront_count\n3\t16\n", "c.tsv", im2, big, 1, err, sizeof err) == -1);
+        // the last class (101) also leaves the next byte (attack_front of class 1) alone
+        CHECK(cs && table_encode(cs, "id\tback_count\n101\t7\n", "c.tsv", im2, big, 1, err, sizeof err) == 0 &&
+              im2[0x1F571] == (uint8_t)((im[0x1F571] & 0xF0) | 7) && im2[0x1F572] == im[0x1F572]);
+        free(im);
+        free(im2);
+    }
+
     free(img);
     free(img2);
     return g_failures != 0;

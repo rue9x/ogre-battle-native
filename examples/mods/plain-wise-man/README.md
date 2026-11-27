@@ -1,0 +1,1 @@
+Plain Wise Man: `random_spell` rows 3..10 (list 2, attack code 0xC5, used by class 82 WISE MAN) are all 16 (the weapon attack). In the first battle of ogre.state with `$085A` of three fighters poked to class 82 (`--hold16 1:85C=21074 --hold16 1:85E=594`), the unmodified game casts 0x62, 0x6E, 0x75, 0x75, 0x62 (read `$F93A`), this mod only 0x10. No game data is included.

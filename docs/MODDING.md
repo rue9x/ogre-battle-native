@@ -106,7 +106,7 @@ Rows above 125 are new classes, see "New classes" (after the items table).
 | `str`, `agi`, `int` | u8 | 125 | base strength, agility, intelligence |
 | `str_per_level`, `agi_per_level`, `int_per_level` | u8 | 101 | gain per level |
 | `cha`, `ali`, `luk` | u8 | 125 | base charisma, alignment, luck |
-| `attack_counts` | u8 | 101 | number of attacks in front and back row, packed (raw value) |
+| `front_count`, `back_count` | 0..15 | 101 | attacks per battle in the front row (high nibble of the byte at `03:F50D`) and the back row (low nibble); also the spell level of `spell_level` (BATTLE.md section 6) |
 | `attack_front`, `attack_back` | u8 | 101 | attack code used in the front and back row |
 | `compatibility` | u8 | 101 | compatibility number |
 | `res_physical`, `res_fire`, `res_cold`, `res_lightning`, `res_black`, `res_white` | u8 | 101 | resistances |
@@ -291,6 +291,9 @@ numbers are decimal; the meaning of each field and how it was verified is in BAT
 | `attack_effect` | 67 | `code`, `kind`, `anim_arg`, `anim_flags` | attack code to effect record |
 | `effect_kind` | 91 | `w0`, `w1`, `b2`, `b3`, `b4` | 7-byte effect records (graphics source, sizes; fields not all decoded) |
 | `effect_handler` | 18 | `code`, `handler`, `flag` | attack code to the effect phase routine (bank 03 address); the spell palette is chosen inside the routine |
+| `random_spell_count` | 9 | `count` | number of codes in each random spell list (only smaller than the original) |
+| `random_spell` | 28 | `list`, `pick`, `code` | the codes of the nine random lists (attack codes `0xC4..0xCA`, `0xD1..0xD4`); a unit of such a class casts one at random (`list`, `pick` are labels) |
+| `spell_level` | 20 | `group`, `level`, `code` | the six level lists (attack codes `0xCB..0xD0`): the code a unit casts for its remaining attack count (`front_count` / `back_count`) |
 
 ### attack_names (54 rows)
 
@@ -745,6 +748,8 @@ loop = 512      ; optional: loop start in samples, a multiple of 16
 - `plain-icecloud`: ICECLOUD without its ice animation (`effect_handler`).
 - `wizard-as-fighter`: class 108 uses Fighter's palette and class data (`class_remap`).
 - `new-class`: adds class 126, ZOLA, with its own stats and palette on the Fighter's data (`classes`).
+- `triple-strike`: Fighters attack three times in the front row (`classes` front_count).
+- `plain-wise-man`: the Wise Man casts only the plain attack (`random_spell`).
 - `stage-song`: stage 0 plays the music of type 2 stages (`stage_music_type`).
 - `slow-marsh`: movement type 2 is slow on terrain 0 and 1 (`terrain_speed`).
 - `blocked-shore`: stage 0's meadow and coast tiles get terrain 17 (`[terrain]`); the Lord cannot be sent onto them.
