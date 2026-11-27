@@ -43,6 +43,8 @@ int itemov_try(uint32_t a, uint8_t *out);
 extern int g_classov_on;
 void classov_install(void);         // after the mods are applied
 int classov_text_try(uint32_t a, uint8_t *out);
+// Ending selection rules (src/core/endov.c): replaces the selector 05:B932 when a mod has [endings].
+void endov_install(void);           // after the mods are applied
 
 #ifdef OGRE_WATCH
 extern uint32_t g_watch_lo, g_watch_hi;

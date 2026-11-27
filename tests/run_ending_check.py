@@ -7,8 +7,12 @@ the end of stage 24 (or 29) with --hold16 pokes (the boss slots $0EFE/$0EFF empt
 class ids in $07BA, Chaos Frame $157C, Lord alignment $0C1A, Lord charisma $F42C, sprite flag $F620) and reads the
 script that 05:C132 runs for the ending (--trace-call). The expected script is the entry of the table `special`:
 ending number n -> the n-th script of 07:B950 (events listing). Each run is about 10 s.
+
+Three passes (OGRE-60): the original selector (--no-mods); the exported default rules (<install>/data/base/campaign/
+endings.tsv) as a mod, which runs the native selector hook and must give the same 13 results; and a mod that moves
+the top score threshold from 125 to 250, which must change case 0 (score 125) from number 6 to number 8.
 """
-import re, subprocess, sys
+import os, re, shutil, subprocess, sys, tempfile
 
 exe, inst, state = sys.argv[1:4]
 # number -> script address (the unchanged game; `special n` of events.txt)
@@ -18,8 +22,8 @@ ITEMS3 = [186, 187, 7]
 ITEMSALL = list(range(186, 200)) + [7]
 
 
-def run(stage, items=(), classes=(), pokes=()):
-    a = [exe, "--data", inst, "--no-sram", "--no-mods", "--headless", "6500", "--load-state", state, "--auto-dismiss",
+def run(stage, items=(), classes=(), pokes=(), data=None):
+    a = [exe, "--data", data or inst, "--no-sram"] + ([] if data else ["--no-mods"]) + ["--headless", "6500", "--load-state", state, "--auto-dismiss",
          "--hold16", "0-6500:EFE=65535", "--hold16", "0-1800:15FC=%d" % stage, "--trace-call", "05:C132"]
     for k, i in enumerate(items):
         a += ["--hold16", "0:%X=%d" % (0x157E + 2 * k, i + 256)]
@@ -48,10 +52,42 @@ CASES = [
     ("125+, all 15 key items, classes 99 and 103", 0, 24, ITEMSALL, (0x63, 0x67), ()),
     ("stage 29", 12, 29, (), (), ()),
 ]
+
+
+def make_install(rules_text):
+    """A scratch install: the pack of `inst` and one mod with these ending rules."""
+    d = tempfile.mkdtemp(prefix="ogre_endcheck_")
+    os.symlink(os.path.join(os.path.abspath(inst), "data"), os.path.join(d, "data"))
+    m = os.path.join(d, "mods", "ending-rules")
+    os.makedirs(m)
+    open(os.path.join(m, "mod.ini"), "w").write("[mod]\nname = ending rules check\n\n[endings]\nfile = endings.tsv\n")
+    open(os.path.join(m, "endings.tsv"), "w").write(rules_text)
+    return d
+
+
+default_rules = open(os.path.join(inst, "data", "base", "campaign", "endings.tsv")).read()
+# the top band at 250 instead of 125 (only the score_min cells hold 125)
+def move(l):
+    c = l.split("\t")
+    if not l.startswith(("#", "keys", "ending")) and len(c) > 2 and c[2] == "125":
+        c[2] = "250"
+    return "\t".join(c)
+
+
+moved = "\n".join(move(l) for l in default_rules.split("\n"))
 fail = 0
-for name, n, stage, items, classes, pokes in CASES:
-    got = run(stage, items, classes, pokes)
-    ok = got == SCRIPT[n]
-    print("%-48s number %2d script %s %s" % (name, n, "%04X" % got if got else "none", "ok" if ok else "FAIL (want %04X)" % SCRIPT[n]))
-    fail += not ok
+passes = [("original", None, {}), ("default rules as mod", make_install(default_rules), {}),
+          ("threshold 250", make_install(moved), {0: 8})]
+for pname, data, change in passes:
+    for ci, (name, n, stage, items, classes, pokes) in enumerate(CASES):
+        if change and ci not in change:
+            continue
+        want = change.get(ci, n)
+        got = run(stage, items, classes, pokes, data)
+        ok = got == SCRIPT[want]
+        print("%-22s %-46s number %2d script %s %s" % (pname, name, want, "%04X" % got if got else "none",
+              "ok" if ok else "FAIL (want %04X)" % SCRIPT[want]))
+        fail += not ok
+    if data:
+        shutil.rmtree(data)
 sys.exit(1 if fail else 0)

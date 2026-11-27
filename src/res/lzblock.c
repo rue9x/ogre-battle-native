@@ -29,6 +29,7 @@ static int audio_offset(const uint8_t *img, size_t size, int i, size_t *off) {
 }
 
 const size_t LZB_BUST_PAL_SITES[LZB_BUST_PAL_SITE_COUNT] = { 0x2BB82, 0x2BE1C };
+const size_t LZB_CREDITS_SITES[LZB_CREDITS_SITE_COUNT] = { 0x2C873 };
 
 // Split site: word at w, bank byte at b.
 static int split_offset(const uint8_t *img, size_t size, size_t w, size_t b, size_t *off) {
@@ -42,6 +43,7 @@ static int split_offset(const uint8_t *img, size_t size, size_t w, size_t b, siz
 // Every known list of code pointer sites; expansion_next must see their blocks.
 static const struct { const size_t *sites; int n; } site_registry[] = {
     { LZB_BUST_PAL_SITES, LZB_BUST_PAL_SITE_COUNT },
+    { LZB_CREDITS_SITES, LZB_CREDITS_SITE_COUNT },
 };
 
 static int site_ptr(const uint8_t *img, size_t size, size_t q, size_t *off) {

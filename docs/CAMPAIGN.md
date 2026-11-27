@@ -208,8 +208,14 @@ verified (game); the pages of number 6 seen in screenshots.
   (game), that the song plays is a guess), LZ blocks `2F:8C74` (512 bytes, a palette) to `7F:0000`, `2F:8D84` (11648 bytes) to
   `7F:4000`, `2F:840E` (8192 bytes) to `7F:0000` then VRAM `$3000`, and the credits loop `05:C897..C91F` (lines end with `$F0`).
   The staff roll over the castle picture shows e.g. "OGRE BATTLE 'THE MARCH OF THE BLACK QUEEN'" and "CHARACTER AND TAROT CARD
-  DESIGNED BY ACKY YOSHIDA". verified (game, screenshots). The credits text is not plain ASCII in the ROM (letter searches found
-  nothing); in WRAM it is rows of tile words (tile, attribute `$20`) at `7F:4000`, so it is not exposed as text. gap.
+  DESIGNED BY ACKY YOSHIDA". verified (game, screenshots). The credits text is not ASCII in the ROM: the LZ block `2F:8D84`
+  (file `0x178D84`, 11648 bytes) holds 182 rows of 32 tile words, the picture of `7F:4000`. Each text line is two rows:
+  the glyph tile (word `$20xx`) above and tile + `$10` below. Letters: tiles `$01..$0F` = B..P, `$20..$2A` = Q..Z then A
+  (verified in the rolls "OGRE BATTLE", "ACKY YOSHIDA"); the apostrophe is `$203F` in the upper row only, the period
+  `$203F` in the lower row only (guess from the rolls "S.TETSUKA"); a word `$00F0` in column 0 of an upper row
+  ends a page. Background words are `$1400` (castle part) or 0. Rows that are not letter pairs (Japanese staff names, the
+  Quest/Imagineer logo at rows 154+) are graphics; the block is loaded by the inline pointer at `05:C873`
+  (file `0x2C873`), so a bigger block can move. verified (code, block dump).
 - What happens after the credits was not followed.
 
 ### 4.4 Data and what mods can change
@@ -218,8 +224,11 @@ verified (game); the pages of number 6 seen in screenshots.
 |---|---|---|
 | ending scripts (13 used) and the table `special` (n -> script) | region B `07:B97C-BD43`, table `07:B950` | `data/base/events/events.txt` (`special n LABEL`); a mod may point any `special n` at any script (`tables` partial form) |
 | ending text, blocks 149 and 150 | dialogue blocks 149 / 150 | `data/base/dialogue/149.tsv`, `150.tsv` (`[dialogue] block = 150`) |
-| selector thresholds, ids, results (`05:B90D..B9F2`) | code immediates | **not exposed** (not a table; a recompiled build would not see an edit). A mod changes which scene a result shows through the table `special`; changing the condition needs a hook (not done) |
-| credits | LZ blocks `2F:8C74`, `2F:8D84`, `2F:840E` | not exposed |
+| selector thresholds, ids, results (`05:B90D..B9F2`) | code immediates | `[endings]` mod section (OGRE-60): a native hook on `05:B932` walks the rule list `data/base/campaign/endings.tsv` (docs/MODDING.md "Ending rules"). The default list is the flattened form of 4.2 (13 rules, first match wins); with no `[endings]` the original code runs |
+| credits text | LZ block `2F:8D84` (rows of tile words) | `data/base/campaign/credits.txt`, `[credits]` mod section (docs/MODDING.md "Credits"); applied to the image, no hook. The palette block `2F:8C74` and the picture block `2F:840E` are not exposed |
+
+Example mod `examples/mods/ending-rules`: the top band needs score 200 (so the test state, 125, shows number 8 instead
+of 6) and the credits lines "OGRE BATTLE REMIX" and "THE MOD CREW" (screenshots in the OGRE-60 report).
 
 Example mod `examples/mods/ending-twist`: new title and closing line for block 150, and `special 8 SBC48` (the "hero is killed"
 result shows the "hero leaves" scene). No export changed, so an unchanged install stays byte-identical.
@@ -227,7 +236,7 @@ result shows the "hero leaves" scene). No export changed, so an unchanged instal
 ### 4.5 Open
 
 - The meaning of `$0EFE/$0EFF` and `$F620`, and the use of `05:C75D`.
-- The credits text and graphics layout; how the game leaves the credits.
+- The Japanese staff lines and the logo of the credits (tile graphics, not exported as text); how the game leaves the credits.
 - Whether stage 24 (title "The Black God") is the normal last story stage: it is the stage whose clear starts the ending.
 
 ### 4.6 How it was checked
@@ -236,7 +245,8 @@ result shows the "hero leaves" scene). No export changed, so an unchanged instal
 `--hold16 0-6500:EFE=65535 --hold16 0-1800:15FC=24` forces the end of stage 24 (the `$15FC` hold stops before `05:B8D6`, so
 the script runs with its own `$20/$21`); items are written into `$157E`, class ids into `$07BA` slots 90.., and `$157C`, `$0C1A`,
 `$F42C`, `$F620` are held. `tests/run_ending_check.py` runs the 13 cases and compares the script `05:C132` runs
-(`--trace-call`); CTest registers it when `OGRE_TEST_INSTALL` and `OGRE_TEST_STATE` are set. Screenshots (scratch only): title
+(`--trace-call`), three times: the original selector, the exported default rules as a mod (the native hook), and a mod
+with the top band at score 250 (the first case, score 125, gives number 8 instead of 6); CTest registers it when `OGRE_TEST_INSTALL` and `OGRE_TEST_STATE` are set. Screenshots (scratch only): title
 card and bust pages of number 6, the sunset epilogue, the credits, and the same pages with `ending-twist` (title "A Kingdom
 at Peace", closing line "And so the kingdom was born, and the hero walked away.", number 8 showing the number-6 scene).
 

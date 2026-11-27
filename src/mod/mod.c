@@ -12,6 +12,8 @@
 #include "res/events.h"
 #include "res/itemext.h"
 #include "res/classext.h"
+#include "res/endrules.h"
+#include "res/credits.h"
 
 static int parse_bool(const char *v, int *out) {
     if (!strcmp(v, "true") || !strcmp(v, "yes") || !strcmp(v, "1")) { *out = 1; return 0; }
@@ -97,7 +99,7 @@ static const TableSchema *find_schema(const TableSchema *const *schemas, int n, 
     return NULL;
 }
 
-// Apply the [table], [dialogue], [graphics], [bust_palettes], [stage_map], [terrain], [sample], [song], [sfx] and [events] sections of one mod.
+// Apply the [table], [dialogue], [graphics], [bust_palettes], [stage_map], [terrain], [sample], [song], [sfx] and [events], [endings] and [credits] sections of one mod.
 static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *const *schemas, int nschemas,
                      uint8_t **img, size_t *size, char *err, size_t errlen) {
     char path_buf[1200], ini_path[300];
@@ -109,7 +111,7 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
     for (int i = 0; i < ini.nsections && rc == 0; i++) {
         const IniSection *s = &ini.sections[i];
         if (!strcmp(s->name, "mod") || !*s->name) continue;
-        enum { TABLE, DIALOGUE, GRAPHICS, SAMPLE, SONG, EVENTS, BUSTPAL, STAGEMAP, TERRAIN, SFX } kind;
+        enum { TABLE, DIALOGUE, GRAPHICS, SAMPLE, SONG, EVENTS, BUSTPAL, STAGEMAP, TERRAIN, SFX, ENDINGS, CREDITS } kind;
         const char *key;   // the second required key
         if (!strcmp(s->name, "table")) kind = TABLE, key = "schema";
         else if (!strcmp(s->name, "dialogue")) kind = DIALOGUE, key = "block";
@@ -121,6 +123,8 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
         else if (!strcmp(s->name, "stage_map")) kind = STAGEMAP, key = "stage";
         else if (!strcmp(s->name, "terrain")) kind = TERRAIN, key = "file";
         else if (!strcmp(s->name, "sfx")) kind = SFX, key = "file";
+        else if (!strcmp(s->name, "endings")) kind = ENDINGS, key = "file";
+        else if (!strcmp(s->name, "credits")) kind = CREDITS, key = "file";
         else {
             snprintf(err, errlen, "%s:%d: unknown section [%s]", ini_path, s->line, s->name);
             rc = -1;
@@ -128,7 +132,7 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
         }
         const char *file = ini_get(s, "file"), *val = ini_get(s, key);
         if (!file || !val) {
-            if (kind == EVENTS || kind == BUSTPAL || kind == TERRAIN || kind == SFX) snprintf(err, errlen, "%s:%d: [%s] needs 'file'", ini_path, s->line, s->name);
+            if (kind == EVENTS || kind == BUSTPAL || kind == TERRAIN || kind == SFX || kind == ENDINGS || kind == CREDITS) snprintf(err, errlen, "%s:%d: [%s] needs 'file'", ini_path, s->line, s->name);
             else snprintf(err, errlen, "%s:%d: [%s] needs 'file' and '%s'", ini_path, s->line, s->name, key);
             rc = -1;
             break;
@@ -207,6 +211,12 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
         } else if (kind == TERRAIN) {
             rc = strlen((char *)text) != len ? (snprintf(err, errlen, "%s: contains a NUL byte", label), -1)
                                              : terrain_apply(img, size, (char *)text, label, err, errlen);
+        } else if (kind == ENDINGS) {
+            rc = strlen((char *)text) != len ? (snprintf(err, errlen, "%s: contains a NUL byte", label), -1)
+                                             : endrules_parse((char *)text, label, &g_endrules, err, errlen);
+        } else if (kind == CREDITS) {
+            rc = strlen((char *)text) != len ? (snprintf(err, errlen, "%s: contains a NUL byte", label), -1)
+                                             : credits_apply(img, size, (char *)text, label, err, errlen);
         } else if (kind == BUSTPAL) {
             rc = strlen((char *)text) != len ? (snprintf(err, errlen, "%s: contains a NUL byte", label), -1)
                                              : gfx_apply_bust_palettes(img, size, (char *)text, label, err, errlen);
@@ -246,6 +256,7 @@ int mod_apply_all(const char *mods_dir, const TableSchema *const *schemas, int n
     int n;
     itemext_reset();
     classext_reset();
+    endrules_reset();
     if (mod_list(mods_dir, &mods, &n, err, errlen) != 0) return -1;
     int rc = 0;
     for (int i = 0; i < n; i++) {

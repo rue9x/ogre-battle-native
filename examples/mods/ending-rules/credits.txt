@@ -1,0 +1,3 @@
+# Credits (docs/MODDING.md "Credits"): row<TAB>col<TAB>text. Only the lines that change are listed.
+0	7	OGRE BATTLE REMIX
+10	10	THE MOD CREW

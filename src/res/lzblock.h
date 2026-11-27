@@ -26,6 +26,9 @@
 // The bust palette block (file 0x131ED7) is loaded by JSL $00DEE6 with inline arguments, at 05:BB7E and 05:BE18.
 #define LZB_BUST_PAL_SITE_COUNT 2
 extern const size_t LZB_BUST_PAL_SITES[LZB_BUST_PAL_SITE_COUNT];
+// The credits text block (2F:8D84) is loaded by JSL $00DEE6 at 05:C86F with the inline pointer at file 0x2C873 (OGRE-60).
+#define LZB_CREDITS_SITE_COUNT 1
+extern const size_t LZB_CREDITS_SITES[LZB_CREDITS_SITE_COUNT];
 
 // Split pointer site: the 16-bit address word (>= 0x8000) at one file offset and the bank byte at another
 // (bit 7 of the bank byte is kept when relocating). The terrain pool block is loaded that way, see below.

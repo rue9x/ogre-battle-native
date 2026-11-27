@@ -57,6 +57,12 @@ name = s02              ; a section name from data/base/audio/samples.ini
 [terrain]               ; terrain types per map tile (see "Terrain")
 file = terrain.tsv
 
+[endings]               ; which ending plays (see "Ending rules")
+file = endings.tsv
+
+[credits]               ; the staff roll text (see "Credits")
+file = credits.txt
+
 [bust_palettes]         ; portrait colours (see "Graphics")
 file = busts.tsv
 
@@ -669,6 +675,73 @@ town 0 0 my_scene
 
 `examples/mods/opening-scene` is a partial mod.
 
+## Ending rules
+
+The game picks the ending (a number 0..12, the n-th entry of the table `special` of the events listing) when the
+last story stage is cleared. It scores `key items held + Lord alignment + Chaos Frame` (an 8-bit sum) and then tests
+the score, a few classes in the army, the Lord's charisma and sprite flag (docs/CAMPAIGN.md section 4.2). A mod
+replaces those tests with an ordered rule list: the first rule whose conditions all hold gives the ending. The
+installer exports the original list as `data/base/campaign/endings.tsv`; copy it into your mod and edit it.
+
+```ini
+[endings]
+file = endings.tsv
+```
+
+```
+# comments start with #
+keys	186,187,188,189,190,191,192,193,194,195,196,197,198,199,7
+ending	stage	score_min	score_max	items	classes	sprite	cha_min	cha_max
+12	29
+0		125		186,187,188,189,190,191,192,193,194,195,196,197,198,199,7	103,99
+6		125
+8		50
+11
+```
+
+- `keys` (optional, before the header): the item ids that count 1 each in the score; default is the 15 key items (186
+  GRAIL, 187 ARMBAND, 188..199 the twelve gems, 7 BRUNHILD). Up to 32 ids.
+- The header names the columns; only `ending` is required and the order is free. An empty cell, or one left out at
+  the end of a line, means no condition.
+- `ending`: result 0..21. Which scene it shows is the table `special` (`[events]`, `special n LABEL`); numbers
+  0..4 use dialogue block 149 and 5 and up block 150.
+- `stage`: the stage `$15FC` must equal this (the original uses 29, the last stage, for ending 12).
+- `score_min`, `score_max`: inclusive score range, 0..255. `cha_min`, `cha_max`: range of the Lord's charisma.
+- `items`: every listed item must be held (in the item slots or carried by a unit), up to 16 ids.
+- `classes`: a unit of every listed class id must be in the army, up to 16 ids (class ids, 1..254).
+- `sprite`: 0 = the Lord's sprite-sheet flag is 0, 1 = it is not 0.
+- The last rule must have no conditions, so that one rule always matches. At most 64 rules.
+
+The file replaces the whole list (rules are evaluated top to bottom, so order matters). A later mod's `[endings]`
+replaces an earlier one. Without `[endings]` the original code runs and nothing changes; with it, a native hook
+replaces the selector. The unmodified list gives the original result in all 13 cases of `tests/run_ending_check.py`.
+An error names the file and line.
+
+## Credits
+
+The staff roll after the ending is text on 32-tile-wide rows; each line of text is two rows (a tile and the tile
+$10 higher below it). The installer exports every line it can express as `data/base/campaign/credits.txt`, one line
+per pair of rows: row, column, text, separated by tabs.
+
+```ini
+[credits]
+file = credits.txt
+```
+
+```
+# row <TAB> col <TAB> text
+0	7	OGRE BATTLE REMIX
+10	10	THE MOD CREW
+```
+
+- `row` is the upper row of the pair (even, as exported). `col` is 1..31 (column 0 holds the page marker).
+- Text: letters A-Z (lower case is turned into upper case), space, `'` and `.`. `{HHHH}` is a raw tile word (the
+  tile above; the tile below is that plus $10), used by the export for the rare other glyph.
+- A listed row is replaced whole; rows the mod does not list keep their text. A blank pair can take a new line
+  (rows 154 and up are the logo; pairs the export marks "not text" are graphics and Japanese lines and are refused).
+- The text must fit the 32 columns. The scroll speed and page breaks are not changed. If the new text compresses
+  worse than the old, the block is moved to the 2 MB area automatically.
+
 ## Songs
 
 The installer exports the 20 songs as `data/base/audio/songs/song_NN.txt`, a text listing of the
@@ -739,6 +812,7 @@ loop = 512      ; optional: loop start in samples, a multiple of 16
 - `tutorial-chat`: rewrites two tutorial lines of dialogue block 117 (own text).
 - `fort-warren`: relabels the first world-map location as FORT WARREN.
 - `opening-scene`: partial events file that replaces the opening script of stage 0.
+- `ending-rules`: the top ending band needs score 200 (`[endings]`) and two credits lines change (`[credits]`).
 - `ending-twist`: new title and closing line in ending block 150, and `special 8` (the "hero is killed" ending) runs the "hero leaves" script (docs/CAMPAIGN.md section 4).
 - `recolor-fighters`: pink Fighter with another sprite sheet (`class_palette`, `class_sprite`, `pal_unit_ramps`).
 - `rename-icecloud`: the Lord's ICECLOUD shows as GLACIER in the battle name box (`attack_names`).

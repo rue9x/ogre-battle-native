@@ -11,6 +11,8 @@
 #include "res/events.h"
 #include "res/gfx.h"
 #include "res/stagemap.h"
+#include "res/endrules.h"
+#include "res/credits.h"
 #include "res/image.h"
 #include "res/pack.h"
 #include "res/rom.h"
@@ -89,7 +91,9 @@ int main(int argc, char **argv) {
         audio_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
         music_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
         sfx_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
-        events_write_pack(tmp, rom, rom_size, err, sizeof err) != 0) {
+        events_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
+        endrules_write_pack(tmp, err, sizeof err) != 0 ||
+        credits_write_pack(tmp, rom, rom_size, err, sizeof err) != 0) {
         fprintf(stderr, "error: %s\n", err);
         fs_rmtree(tmp);
         finish(1, interactive);

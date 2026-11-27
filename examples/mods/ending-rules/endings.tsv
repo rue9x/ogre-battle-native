@@ -1,0 +1,18 @@
+# Ending rules (docs/MODDING.md "Ending rules"): the default rules, but the top band starts at a score of 200.
+# The test route of docs/CAMPAIGN.md 4.6 scores less than 200, so the hero gets the 50..124 endings (general or killed)
+# until the score is raised: hold more key items or a higher Chaos Frame.
+keys	186,187,188,189,190,191,192,193,194,195,196,197,198,199,7
+ending	stage	score_min	score_max	items	classes	sprite	cha_min	cha_max
+12	29							
+0		200		186,187,188,189,190,191,192,193,194,195,196,197,198,199,7	103,99			
+1		200		186,187,7		0		
+2		200		186,187,7				
+3		200			103	0		
+5		200				0		
+4		200			99			
+6		200						
+7		50			99			
+8		50						
+9					125			
+10							50	
+11								
