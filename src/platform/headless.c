@@ -115,7 +115,7 @@ int headless_run(const Options *o) {
             }
         g_joy[0] = script_buttons(f);
         for (int k = 0; k < o->npokes; k++)
-            if (o->pokes[k].f == f) { g_wram[o->pokes[k].a] = o->pokes[k].v & 0xff; g_wram[o->pokes[k].a + 1] = o->pokes[k].v >> 8; }
+            if (o->pokes[k].f == f || (o->pokes[k].hold && f > o->pokes[k].f && f <= o->pokes[k].last)) { g_wram[o->pokes[k].a] = o->pokes[k].v & 0xff; g_wram[o->pokes[k].a + 1] = o->pokes[k].v >> 8; }
         if (o->auto_dismiss) {
             // press A while a text box (solid white border line) is on screen
             int box = 0;

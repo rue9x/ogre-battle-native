@@ -49,7 +49,7 @@ Event flags are bytes at `7E:8D08 + n` (n = 0..0x2FF); a set flag is 1.
 | `1A b r` / `1B b r` | `if_has_item N L` / `if_not_has_item N L` | branch when item N is / is not in `$157E` or in the `7E:F5BC` list (`05:BA49`). Formerly named `if_in_army` / `if_not_in_army`; those names still import | verified (game: true after `give_item`) |
 | `07 b` | `recruit N` | adds the character record N (8 bytes at `05:E7AD + 8*(N-1)`, read by `05:8299`) to the army through `03:EB83` and plays sound `$23` (`05:BF84`). Always followed by `add_chaos_frame 03` in the scripts | verified (game: `recruit 01` puts character `6A` in `$07BA[10]` and unit slot `0A` in `$0E81`; in the opening test the script did not continue past it) |
 | `2A b r` / `2B b r` | `if_char_in_unit N L` / `if_char_not_in_unit N L` | branch when character id N is / is not one of the 5 members of unit `$20` (`$0E81 + 5 * $19CD[$20]`, ids from `$07BA`, `05:BA1A`) | verified (game) |
-| `2C b r` / `2D b r` | `if_char_in_army N L` / `if_char_not_in_army N L` | branch when character id N is / is not among the 100 characters of `$07BA` (`05:BA05`) | verified (game) |
+| `2C b r` / `2D b r` | `if_char_in_army N L` / `if_char_not_in_army N L` | branch when character id N is / is not among the 100 characters of `$07BA` (`05:BA05`); the id is the unit's class id (row id of `classes.tsv`, e.g. `6A` = 106 KNIGHT) | verified (game) |
 | `16 b r` / `17 b r` | `if_unit_leader N L` / `if_not_unit_leader N L` | branch when the character id of the first member of unit `$20` (`05:BF30`) equals / differs from N | verified (game: `$07BA[0]` = `50` in `ogre.state`) |
 | `14 r` / `15 r` | `op_14` / `op_15` | branch when `$20` is zero / non-zero; `$20` is the unit the event runs for | verified (game: `$20` = 0 in `ogre.state`) |
 | `18 r` / `19 r` | `if_choice_zero L` / `if_choice_nonzero L` | branch when `$1271` is zero / non-zero (`18` does the same as `if_choice_0`); the answer of the last `op_04` / `op_25` prompt | verified (game: `19` branched with `$1271` = 1) |
@@ -73,7 +73,7 @@ Event flags are bytes at `7E:8D08 + n` (n = 0..0x2FF); a set flag is 1.
 | `3B` | `op_3B` | clears the picture area: fills `7F:0000..` through `00:A0EC` and `00:8510` (`05:BEB6`) | code read |
 | `51 b` | `op_51` | sets up a unit sprite: palette from `05:95A8` for `$19E1`, graphics `N + 8` through `05:8241` and `00:DEBE` (`05:C672`) | code read |
 | `52` | `op_52` | increments `$1667`, stops the music (`05:AA7F`), plays sound `$1E`, then runs `00:B194`, `06:9F07`, `00:DC6C`, `00:A6D1`, `05:9FED`; comes right before a battle starts in the scripts | code read |
-| `55` / `56` / `57` | `op_55` / `op_56` / `op_57` | scene setup (`05:C6DF`: `00:DC6C`, `00:A6D1`, `00:DDD6`, sets `$2D` = 1) and scene teardown (`05:C6FE` / `05:C702`); `56` and `57` always come as a pair at the end | code read |
+| `55` / `56` / `57` | `op_55` / `op_56` / `op_57` | scene setup (`05:C6DF`: `00:DC6C`, `00:A6D1`, `00:DDD6`, sets `$2D` = 1) and scene teardown (`05:C6FE` / `05:C702`); `56` and `57` always come as a pair at the end. Only the 13 ending scripts use them: `56` runs the credits (`05:C832`, ending song `scene_music` 23); see CAMPAIGN.md section 4 | verified (game: credits shown) |
 | `5A` | `end_flag` | end of script, sets bit 0 of `$2C` | verified (code) |
 | `5B-5F` | `nop XX` | no effect | verified (code) |
 | `60-FF` | `say N` | show string N = op - `$5F` of the stage's dialogue block | verified (game) |

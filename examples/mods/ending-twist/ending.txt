@@ -1,0 +1,5 @@
+; Partial events file: only table entries. The ending is picked by 05:B932 (docs/CAMPAIGN.md section 4) as a number
+; 0..12; this table says which script runs for each number. Number 8 (score 50..124, no recruited Tristan) normally
+; runs SBC9C ("the hero is killed"); it now runs SBC48 ("the hero leaves"), the scene of number 6.
+tables
+special 8 SBC48

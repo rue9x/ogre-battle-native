@@ -245,6 +245,7 @@ Headless test tools:
 - `--auto-dismiss`: press A whenever a text box is on screen.
 - `--force-class SLOT=CLASS`: (testing) unit slot SLOT is created with class id CLASS, e.g. a class a mod adds.
 - `--poke16 F:ADDR=VALUE`: write a 16-bit WRAM value at frame F (for reverse engineering).
+- `--hold16 F[-G]:ADDR=VALUE`: like `--poke16`, but the value is written again every frame from frame F to G (default: the end).
 - `--oam-dump F`: print the sprites and per-line background state at frame F.
 - `--dump-ppu F:file`: write the PPU state at frame F (VRAM, CGRAM, OAM, then registers, in save-state order).
 - `--trace-call BB:AAAA`: print the registers each time the game enters that routine (up to 8; e.g. `00:9893`, the LZ decoder).

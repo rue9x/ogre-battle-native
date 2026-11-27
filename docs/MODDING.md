@@ -715,6 +715,7 @@ loop = 512      ; optional: loop start in samples, a multiple of 16
 - `tutorial-chat`: rewrites two tutorial lines of dialogue block 117 (own text).
 - `fort-warren`: relabels the first world-map location as FORT WARREN.
 - `opening-scene`: partial events file that replaces the opening script of stage 0.
+- `ending-twist`: new title and closing line in ending block 150, and `special 8` (the "hero is killed" ending) runs the "hero leaves" script (docs/CAMPAIGN.md section 4).
 - `recolor-fighters`: pink Fighter with another sprite sheet (`class_palette`, `class_sprite`, `pal_unit_ramps`).
 - `rename-icecloud`: the Lord's ICECLOUD shows as GLACIER in the battle name box (`attack_names`).
 - `weak-physical`: physical attacks use the fire resistance column (`attack_element`).

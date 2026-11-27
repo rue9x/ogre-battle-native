@@ -38,3 +38,14 @@ add_test(NAME soak_tool
 # Package checker self-test (synthetic trees, no ROM).
 add_test(NAME package_check
          COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_package_check.py ${CMAKE_SOURCE_DIR})
+
+# Ending selection (docs/CAMPAIGN.md section 4): needs an install and the user's save state ogre.state (neither is in
+# the repo): cmake -B build -DOGRE_TEST_INSTALL=... -DOGRE_TEST_STATE=/path/ogre.state (or env OGRE_TEST_STATE).
+if(NOT OGRE_TEST_STATE AND DEFINED ENV{OGRE_TEST_STATE})
+  set(OGRE_TEST_STATE "$ENV{OGRE_TEST_STATE}")
+endif()
+if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
+  add_test(NAME ending_selection
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_ending_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE})
+endif()

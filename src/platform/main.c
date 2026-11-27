@@ -91,9 +91,18 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--diag")) { extern int g_diag; g_diag = 1; }
         else if (!strcmp(argv[i], "--no-sram")) o->no_sram = 1;
         else if (!strcmp(argv[i], "--no-mods")) o->no_mods = 1;
-        else if (!strcmp(argv[i], "--poke16") && i + 1 < argc && o->npokes < 16) {
+        else if (!strcmp(argv[i], "--poke16") && i + 1 < argc && o->npokes < 64) {
             // F:ADDR=VALUE (hex address, decimal value): debug write to WRAM at frame F
             sscanf(argv[++i], "%d:%x=%d", &o->pokes[o->npokes].f, &o->pokes[o->npokes].a, &o->pokes[o->npokes].v); o->npokes++;
+        }
+        else if (!strcmp(argv[i], "--hold16") && i + 1 < argc && o->npokes < 64) {
+            // F[-G]:ADDR=VALUE like --poke16, but written again every frame from F to G (default: to the end), for a
+            // value the game keeps changing
+            int f, g = 0x7fffffff; unsigned a; int v;
+            const char *t = argv[++i];
+            if (sscanf(t, "%d-%d:%x=%d", &f, &g, &a, &v) != 4 && sscanf(t, "%d:%x=%d", &f, &a, &v) != 3) continue;
+            o->pokes[o->npokes].f = f; o->pokes[o->npokes].a = a; o->pokes[o->npokes].v = v;
+            o->pokes[o->npokes].hold = 1; o->pokes[o->npokes++].last = g;
         }
         else if (!strcmp(argv[i], "--auto-dismiss")) o->auto_dismiss = 1;
 #ifdef OGRE_WATCH

@@ -160,8 +160,9 @@ stage text: 0D, 00, 14, 10).
 
 ### Open questions
 
-- Which event or stage selects which block number and string id (callers of `05:9E85`) is not mapped; the loading
-  routine itself is described above.
+- Which event or stage selects which block number and string id (callers of `05:9E85`) is mapped for the stage scripts
+  (block `117 + $15FC`) and the endings (blocks 149 / 150, `docs/CAMPAIGN.md` section 4); other callers (`05:9C28`, prompts)
+  are not mapped. The loading routine itself is described above.
 - Meaning of tile `$7F` (printed at ends of lines and after "Oh"/"So") is not confirmed.
 - Exact roles of `$1243`, `$1269`, `$126D`, and of `SELECT` (13) results are inferred, not run.
 - Entry 151 (`0x170508`, 78 bytes) and the blocks after entry 152 have not been classified.

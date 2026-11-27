@@ -180,8 +180,9 @@ may be a guess, **guess** = scene inferred. Song = upload id - 4.
 | 19 | 23 | Go-Go March (13) | stage type 6 stages (2, 3, 13, 20) | verified (game) |
 
 `scene_music` 23 (`18 81`) plays upload 24 (the `$1E00` sequence data replacement, section 1) with head `$81`; it is
-called by `05:C849` right after the `05:C832` check (`05:C6FE`, event opcode 56): the end of the game, guess. Not
-reached in game. `scene_music` 13 (`FF 08`) and 25 (`17 01`, the type 6 entry) complete the table; entry 13 has no
+called by `05:C849` right after the `05:C832` check (`05:C6FE`, event opcode 56): the credits after every ending
+(docs/CAMPAIGN.md section 4.3). The call with A = `$17` is verified (game, `--trace-call 05:AA7F`, stage 24 forced to its ending);
+that the song is audible is a guess. `scene_music` 13 (`FF 08`) and 25 (`17 01`, the type 6 entry) complete the table; entry 13 has no
 caller found.
 
 Export (installer): `data/base/audio/songs/song_NN.txt` (text listing of the song, see MODDING.md) and `songs.ini`.

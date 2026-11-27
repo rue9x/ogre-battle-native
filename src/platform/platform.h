@@ -9,7 +9,7 @@ typedef struct {
     int trace_frame, oam_frame;
     FILE *wav;
     const char *dump_wram, *load_state;
-    struct { int f; unsigned a; int v; } pokes[16];
+    struct { int f; unsigned a; int v; int hold, last; } pokes[64];   // hold: written every frame from f to last (inclusive)
     int npokes;
     struct { int f, x, y, r; } clicks[4096];   // r: 0 left click, 1 right click, 2 move only
     int nclicks;

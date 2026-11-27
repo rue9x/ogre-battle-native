@@ -129,20 +129,122 @@ The uppercase label ("CASTLE OF WARREN", and "EDIT UNITS" in the menu) does not 
   "CASTLE OF WARREN" is `$84 $80 $10A $A6 $88 $6C $E6 $6C $CC $102 $C2 $10C` = C A ST L E _ OF _ W AR R EN. There are no glyphs for digits or most other pairs, so only names that can be built from these pieces are possible unless the sheet PNG is edited too.
 - Exposed as table `location_labels` (31 rows, the same rows as `locations`): column `label` is the raw list (`@X tile:dx tile:dx ... tile`, tiles hex, advances decimal); column `text` is a read-only rendering ("CASTLE OF WARREN"). The 31 lists share a fixed block of 0x5AB bytes (`01:D27F..D82A`), so a longer name must be paid for by shorter ones; the pointers (`01:D15F`) stay in the raw image and the encoder keeps the stored order. Example mod: `examples/mods/fort-warren` ("FORT WARREN"). An unchanged install is byte-identical (verified: the rebuilt image equals the ROM, and 120 frames from `worldmap.state` give identical state hashes before and after).
 
-## 4. Endings
+## 4. Endings (OGRE-55)
 
-Unverified; nothing here was seen running. What the code and data say:
+An ending is one of 13 numbered scenes (script + dialogue block). Which one plays depends on the stage cleared, a
+score and a few units and items. Grades: **verified (game)** = seen running (headless, forced state, section 4.6),
+**verified (code)** = read in the disassembly, **guess**. `JSR $1199` calls carry a 3-byte inline target, so
+`tools/disasm.py` prints the bytes after them as bogus code; use the target.
 
-- The text blocks 149 and 150 (`The New Kingdom of Zenobia ...`, `docs/TEXT.md`) are ending texts, so there are several. Loader `05:9E85` (A = block - 117, i.e. 32 and 33); the callers that name those blocks were not found (the loader is also entered through the `$1199` trampoline).
-- Inputs named by the task and event opcodes: the Chaos Frame `$157C` (0-100; added by event opcode `09`, tested by `10/11`, `05:C2CD`, `05:C2E2`), alignment, and recruited characters (`if_in_army`, `05:BA49`). The results routine near `05:CBF7` and `05:CC2E` prints `$157C` among the army figures.
-- The late stages 24-28 are only reached through the conditional links above; these are the likely ending branches. Their reading (stage-clear -> ending) is unverified.
-- To verify: a state at the end of stage 23/24/29 and `--trace-call 05:9E85`, or a ROM watch of `00:FF13` / `00:FF16` (the pointers of blocks 149 / 150, `00:FEB3 + 3*(block-117)`).
+### 4.1 Trigger and flow
+
+1. The stage-clear test `05:9E4A` (called from the per-unit loop at `05:9087`) calls `05:9E27`: the stage is not over when
+   `$0EFE` is not `$FF` and `$095E & $81 == $80`, or `$0EFF` is not `$FF` and `$095F & $81 == $80`. Otherwise
+   `05:A4D5` runs. verified (code). Forced with `$0EFE/$0EFF = $FF`: `05:A4D5` ran. verified (game). What the two slots are
+   (the enemy leader / boss units) is a guess.
+2. `05:A4D5` sets the stage flag `$1723 + stage` and shows the results (army figures, Goth). At `05:A524` the stage `$15FC`
+   is tested: **24 (`$18`) or 29 (`$1D`)** set `$76 = $62` and call `05:C776`; every other stage goes on to the world map.
+   verified (code); verified (game) for stage 24 (`05:C776` entered) and for 29 (number 12 below).
+3. `05:C776` runs `05:993B`, then: stage 29 goes straight to `05:B8D6`; stage 24 first plays the special scene `05:C792`
+   (stage forced to 6, song 22, see `docs/AUDIO.md` 3a), restores `$15FC` and calls `05:A15A`, then `05:B8D6`. verified (code)
+4. `05:B8D6` (the "special scripts"): `05:B9FE`, then the selector `05:B932` returns the ending number n (0..12), kept in
+   `$1668`. The script is the word at `07:B950 + 2n` (table `special` of the events listing, 22 entries). `$15FC` is saved and
+   set to `$20` for n < 5 or `$21` for n >= 5 (compare `CPY #$0A` on `2n`), `05:C132` runs the script and `$15FC` is
+   restored. The text engine loads dialogue block `117 + $15FC`: **block 149 for n = 0..4, block 150 for n = 5..12**.
+   verified (code); verified (game): n = 0 loaded `$20`, n = 6 loaded `$21` (`--trace-call 05:9E85`). The 9 entries
+   `special 13..21` all point at the empty script `SBD43`; `05:B932` never returns above 12. verified (code)
+5. Each script starts with `say 1` (the title card, "The New Kingdom of Zenobia"), shows the epilogue pages for the
+   recruited units, then `op_55` (`05:C6DF`, scene set-up) ... `op_56` (`05:C6FE`, ends in `05:C832`) `op_57`. verified (code).
+   Scripts 0..12 are the only users of `op_55/56/57` (13 of each in the listing). verified (code, listing)
+
+### 4.2 The selector `05:B932` (all 13 results verified (game))
+
+Inputs, all in WRAM unless noted:
+
+| Input | Where | Meaning |
+|---|---|---|
+| stage | `$15FC` | 29 gives number 12 at once (`05:B935`) |
+| key items | 15 ids: `$BA` `$BB` (186 GRAIL, 187 ARMBAND), `$BC..$C7` (188..199 the twelve gems GARNET..TURQUOISE), `$07` (BRUNHILD) | counted by `05:B90D` through `05:BA49` (an item in the 62 slots at `$157E` or in the 100-entry list `7E:F5BC`); item 200 ("ALL GEM") is not counted |
+| `$157C` | Chaos Frame (reputation), 0..100 | see `docs/EVENTS.md` opcode 09 |
+| `$0C1A` | alignment of the Lord (unit slot 0), 0..100 | written with the unit stats at `03:ECDB..` (cha `7E:F42C`, ali `$0C1A`, luk `7E:F490`) and changed by event opcode `0B`; the name is a code read |
+| `$F42C` | charisma of the Lord (slot 0) | the `>= $32` test at `05:B9C3`; the name is a code read |
+| `$F620` | the Lord's sprite-sheet flag (0 or not; picks sheet 37 / 38; event opcodes `32/33`) | the `BNE` at `05:B978` / `05:B984`; what the two values mean (Lord / Lady?) is a guess |
+| class ids | `$07BA`, 100 unit slots; `05:BA05` finds a unit whose **class id** is X | the "characters" of the event opcodes `2C/2D` are class ids (the named units are the classes 102..122, row ids of `classes.tsv`) |
+
+`score = (number of the 15 key items held) + $0C1A + $157C`, an 8-bit add (`CLC / ADC`, no clamp).
+
+| n | Condition (tested in this order) | Script | Block | Scene |
+|---|---|---|---|---|
+| 12 | stage 29 | `SBD3B` | 150 | "Dragon's Haven was protected by you ... To live in the Light, or to live in the dark. Only you may decide!" |
+| 0 | score >= 125, all 15 key items, class `$67` (103 VALKYRIE, Rauny by the text) and class `$63` (99 GENERAL, Tristan by the text) in the army | `SB97C` | 149 | the full epilogue: toast, then one page per surviving pair (Lans/Warren `$6A/$6C`, Gilbert/Canopus `$6D/$70`, Yushis/Fogel `$6E/$65`, Slust/Fenril `$7B/$7C`, Debonair group), Tristan and Rauny crowned, the hero leaves for Rodisti |
+| 1 | score >= 125, not n = 0, items `$BA` `$BB` `$07` all held, `$F620 == 0` | `SBA7D` | 149 | Tristan king, Rauny queen; the hero speaks to the people |
+| 2 | same, `$F620 != 0` | `SBB1E` | 149 | the same epilogue as 1 (variant with `op_32` text) |
+| 3 | score >= 125, the three items not all held, `$F620 == 0`, class `$67` present | `SBBBF` | 149 | Rauny takes the throne; the hero and Rauny (Tristan leaves with Lans for Rodisti) |
+| 4 | same but `$F620 != 0`, class `$63` present | `SBBEB` | 149 | Tristan and Rauny's wedding; the hero stays at Tristan's side |
+| 5 | `$F620 == 0`, class `$67` absent | `SBC12` | 150 | "hero leaves" (Tristan offers the throne; the hero leaves for other lands) |
+| 6 | `$F620 != 0`, class `$63` absent | `SBC48` | 150 | the same "hero leaves" scene with different pictures |
+| 7 | 50 <= score < 125, class `$63` present | `SBC7E` | 150 | the hero becomes general of Tristan's army |
+| 8 | 50 <= score < 125, class `$63` absent | `SBC9C` | 150 | Tristan has the hero killed ("Forgive me") |
+| 9 | score < 50, class `$7D` (125 DEVIL, the Lord's dark class) present | `SBCCD` | 150 | Galf takes the hero's body: "the horror of the Ogre Battle" |
+| 10 | score < 50, no `$7D`, `$F42C >= 50` | `SBCFF` | 150 | the hero declares the "Black Empire" |
+| 11 | score < 50, no `$7D`, `$F42C < 50` | `SBD24` | 150 | Tristan's liberation army destroys the hero's empire a year later |
+
+The all-items test is `05:B9CD` (items `$BC..$C7`, then `05:B9E0`: `$BA`, `$BB`, `$07`); the score route is `05:B947-B94F`:
+`>= $7D` (125) high, `>= $32` (50) middle, else low. The ids and thresholds are immediates at `05:B90F-B9F2` (`$BA`, `$C8`,
+`$07`, `$7D`, `$32`, `$67`, `$63`, `$7D`, `$32`, `$BC`). The class names of `$63`, `$67`, `$7D` are verified (rows of
+`classes.tsv`); that they are Tristan, Rauny and the dark Lord is a guess from the dialogue.
+Scenes by number: verified (code, the scripts in the listing). Reaching each number with a forced state (4.6): all 13
+verified (game); the pages of number 6 seen in screenshots.
+
+### 4.3 What an ending shows
+
+- Title card `say 1`, then the pages of the script on the night-blue map backdrop, busts through the usual picture opcodes.
+  `{VAR 00}` is the Lord's name. verified (game, number 6).
+- After `op_55` (`05:C6DF`) the backdrop changes (sunset castle in the shots) and the closing lines ("And thus a new kingdom was
+  born ...") are shown. `05:C75D` reads the number (0 for n < 7, 1 for 7, 8, 12, 2 for 9, 10, 11); what `05:C6F3` does with the
+  result is **not traced** (guess: the epilogue picture / palette variant).
+- `op_56` calls `05:C832`: a test of `00:FFF0` (`$FE` would restart through `00:8000`; the ROM has `$FF`), then the credits
+  scene: `05:AA7F` with A = `$17` (= `scene_music` 23 = upload 24, the ending song, `docs/AUDIO.md` 3a; the call is verified
+  (game), that the song plays is a guess), LZ blocks `2F:8C74` (512 bytes, a palette) to `7F:0000`, `2F:8D84` (11648 bytes) to
+  `7F:4000`, `2F:840E` (8192 bytes) to `7F:0000` then VRAM `$3000`, and the credits loop `05:C897..C91F` (lines end with `$F0`).
+  The staff roll over the castle picture shows e.g. "OGRE BATTLE 'THE MARCH OF THE BLACK QUEEN'" and "CHARACTER AND TAROT CARD
+  DESIGNED BY ACKY YOSHIDA". verified (game, screenshots). The credits text is not plain ASCII in the ROM (letter searches found
+  nothing); in WRAM it is rows of tile words (tile, attribute `$20`) at `7F:4000`, so it is not exposed as text. gap.
+- What happens after the credits was not followed.
+
+### 4.4 Data and what mods can change
+
+| Data | Where | Exposed |
+|---|---|---|
+| ending scripts (13 used) and the table `special` (n -> script) | region B `07:B97C-BD43`, table `07:B950` | `data/base/events/events.txt` (`special n LABEL`); a mod may point any `special n` at any script (`tables` partial form) |
+| ending text, blocks 149 and 150 | dialogue blocks 149 / 150 | `data/base/dialogue/149.tsv`, `150.tsv` (`[dialogue] block = 150`) |
+| selector thresholds, ids, results (`05:B90D..B9F2`) | code immediates | **not exposed** (not a table; a recompiled build would not see an edit). A mod changes which scene a result shows through the table `special`; changing the condition needs a hook (not done) |
+| credits | LZ blocks `2F:8C74`, `2F:8D84`, `2F:840E` | not exposed |
+
+Example mod `examples/mods/ending-twist`: new title and closing line for block 150, and `special 8 SBC48` (the "hero is killed"
+result shows the "hero leaves" scene). No export changed, so an unchanged install stays byte-identical.
+
+### 4.5 Open
+
+- The meaning of `$0EFE/$0EFF` and `$F620`, and the use of `05:C75D`.
+- The credits text and graphics layout; how the game leaves the credits.
+- Whether stage 24 (title "The Black God") is the normal last story stage: it is the stage whose clear starts the ending.
+
+### 4.6 How it was checked
+
+`ogre.state` (stage 0 map, army and items of the new game) with `--auto-dismiss` and `--hold16` (README) pokes:
+`--hold16 0-6500:EFE=65535 --hold16 0-1800:15FC=24` forces the end of stage 24 (the `$15FC` hold stops before `05:B8D6`, so
+the script runs with its own `$20/$21`); items are written into `$157E`, class ids into `$07BA` slots 90.., and `$157C`, `$0C1A`,
+`$F42C`, `$F620` are held. `tests/run_ending_check.py` runs the 13 cases and compares the script `05:C132` runs
+(`--trace-call`); CTest registers it when `OGRE_TEST_INSTALL` and `OGRE_TEST_STATE` are set. Screenshots (scratch only): title
+card and bust pages of number 6, the sunset epilogue, the credits, and the same pages with `ending-twist` (title "A Kingdom
+at Peace", closing line "And so the kingdom was born, and the hero walked away.", number 8 showing the number-6 scene).
 
 ## 5. Open items
 
 1. Who writes the seven flags `$1741..$1747` and what each means.
 2. Scene number source ("SCENE n").
-3. Ending selector and the endings' scripts.
+3. (done, section 4) Ending selector and the endings' scripts. Open: the credits text, `$0EFE/$0EFF`, `$F620`.
 4. (done) The per-location label sprites: table `location_labels`. Open: the labels of frames 42-44 and 50-52, and a way to add glyphs.
 5. The event opcodes 20/21/22/23 use the same `$1723 + stage` flags (see `docs/EVENTS.md`).
 
