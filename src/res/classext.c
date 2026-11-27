@@ -61,7 +61,36 @@ static int parse_num(const char *s, long *v, int hex) {
     return 0;
 }
 
-enum { C_ID, C_NAME, C_HP, C_STAT0, C_BASE = C_STAT0 + NSTAT, C_KIND, C_PAL, C_FLAGS, C_COUNT };
+static const char *const grow_names[4] = { "hp_per_level", "str_per_level", "agi_per_level", "int_per_level" };
+static const char *const res_names[6] = { "res_physical", "res_fire", "res_cold", "res_lightning", "res_black", "res_white" };
+static const char *const req_names[4] = { "req_level", "req_ali_min", "req_ali_max", "req_cha_min" };
+
+enum { C_ID, C_NAME, C_HP, C_STAT0, C_BASE = C_STAT0 + NSTAT, C_KIND, C_PAL, C_FLAGS, C_FROM, C_GROW0, C_RES0 = C_GROW0 + 4,
+       C_REQ0 = C_RES0 + 6, C_COUNT = C_REQ0 + 4 };
+
+// Columns that only exist for new classes: cut out of the text that table_encode sees.
+static int is_cut(const int *col, int k) {
+    return k == col[C_BASE] || k == col[C_KIND] || k == col[C_PAL] || k == col[C_FLAGS] || k == col[C_FROM];
+}
+
+// A cell of class ids (1..101) separated by spaces, as a bit set.
+static int parse_id_list(const char *s, uint8_t bits[13], char *msg, size_t msglen) {
+    memset(bits, 0, 13);
+    const char *p = s;
+    while (*p) {
+        while (*p == ' ') p++;
+        if (!*p) break;
+        long v = 0;
+        int nd = 0;
+        for (; *p >= '0' && *p <= '9'; p++, nd++) { v = v * 10 + (*p - '0'); if (v > 1000) break; }
+        if (!nd || (*p && *p != ' ') || v < 1 || v > 101) {
+            snprintf(msg, msglen, "'%s' is not a list of class ids 1..101 separated by spaces", s);
+            return -1;
+        }
+        bits[v >> 3] |= (uint8_t)(1 << (v & 7));
+    }
+    return 0;
+}
 
 int classext_split(const char *text, const char *label, char **out, char *err, size_t errlen) {
     char *buf = strdup(text);
@@ -105,10 +134,13 @@ int classext_split(const char *text, const char *label, char **out, char *err, s
                 else if (!strcmp(cells[k], "name_kind")) col[C_KIND] = k;
                 else if (!strcmp(cells[k], "palette")) col[C_PAL] = k;
                 else if (!strcmp(cells[k], "flags")) col[C_FLAGS] = k;
+                else if (!strcmp(cells[k], "change_from")) col[C_FROM] = k;
+                for (int g = 0; g < 4; g++) { if (!strcmp(cells[k], grow_names[g])) col[C_GROW0 + g] = k; if (!strcmp(cells[k], req_names[g])) col[C_REQ0 + g] = k; }
+                for (int g = 0; g < 6; g++) if (!strcmp(cells[k], res_names[g])) col[C_RES0 + g] = k;
                 for (int s = 0; s < NSTAT; s++) if (!strcmp(cells[k], stat_names[s])) col[C_STAT0 + s] = k;
             }
             for (int k = 0, first = 1; k < nc; k++) {
-                if (k == col[C_BASE] || k == col[C_KIND] || k == col[C_PAL] || k == col[C_FLAGS]) continue;
+                if (is_cut(col, k)) continue;
                 if (!first) buf_add(&o, "\t", 1);
                 buf_add(&o, cells[k], strlen(cells[k]));
                 first = 0;
@@ -156,12 +188,17 @@ int classext_split(const char *text, const char *label, char **out, char *err, s
                 for (int s = 0; s < NSTAT; s++) x->stat[s][ix] = 0;
                 x->name_kind[ix] = CLASSEXT_KIND_DEFAULT;
                 x->has_palette[ix] = 0;
+                for (int g = 0; g < 4; g++) { x->has_grow[g][ix] = 0; x->grow[g][ix] = 0; x->req[g][ix] = 0; }
+                for (int g = 0; g < 6; g++) { x->has_res[g][ix] = 0; x->res[g][ix] = 0; }
+                x->req[2][ix] = 255;          // req_ali_max: any alignment
+                memset(x->change_from[ix], 0, sizeof x->change_from[ix]);
             }
             // every other column belongs to base_class
             for (int k = 0; k < nc; k++) {
-                int known = k == col[C_ID] || k == col[C_NAME] || k == col[C_HP] || k == col[C_BASE] || k == col[C_KIND] ||
-                            k == col[C_PAL] || k == col[C_FLAGS];
+                int known = k == col[C_ID] || k == col[C_NAME] || k == col[C_HP] || is_cut(col, k);
                 for (int s = 0; s < NSTAT; s++) known |= k == col[C_STAT0 + s];
+                for (int g = 0; g < 4; g++) known |= k == col[C_GROW0 + g] || k == col[C_REQ0 + g];
+                for (int g = 0; g < 6; g++) known |= k == col[C_RES0 + g];
                 if (!known && *cells[k]) {
                     seterr(err, errlen, "%s:%d: column '%s' does not exist for new classes (ids %d..%d): a new class takes it from its base_class",
                            label, lineno, hnames[k], CLASSEXT_FIRST, CLASSEXT_LAST);
@@ -224,6 +261,24 @@ int classext_split(const char *text, const char *label, char **out, char *err, s
                 x->palette[ix] = (uint16_t)v;
                 x->has_palette[ix] = 1;
             }
+            for (int g = 0; g < 4 + 4 + 6; g++) {      // growth, requirements, resistances: u8 columns
+                int c = g < 4 ? col[C_GROW0 + g] : g < 8 ? col[C_REQ0 + g - 4] : col[C_RES0 + g - 8];
+                const char *nm = g < 4 ? grow_names[g] : g < 8 ? req_names[g - 4] : res_names[g - 8];
+                if (c < 0 || !*cells[c]) continue;
+                long v;
+                if (parse_num(cells[c], &v, 0) != 0) { seterr(err, errlen, "%s:%d: column '%s': '%s' is not a number", label, lineno, nm, cells[c]); goto done; }
+                if (v > 255) { seterr(err, errlen, "%s:%d: column '%s': %ld is out of range 0..255", label, lineno, nm, v); goto done; }
+                if (g < 4) { x->grow[g][ix] = (uint8_t)v; x->has_grow[g][ix] = 1; }
+                else if (g < 8) x->req[g - 4][ix] = (uint8_t)v;
+                else { x->res[g - 8][ix] = (uint8_t)v; x->has_res[g - 8][ix] = 1; }
+            }
+            if (col[C_FROM] >= 0 && *cells[col[C_FROM]]) {
+                char msg[200];
+                if (parse_id_list(cells[col[C_FROM]], x->change_from[ix], msg, sizeof msg) != 0) {
+                    seterr(err, errlen, "%s:%d: column 'change_from': %s", label, lineno, msg);
+                    goto done;
+                }
+            }
             if (col[C_FLAGS] >= 0 && *cells[col[C_FLAGS]]) {
                 long v;
                 if (parse_num(cells[col[C_FLAGS]], &v, 0) != 0 || v != 0) {
@@ -237,14 +292,14 @@ int classext_split(const char *text, const char *label, char **out, char *err, s
             continue;
         }
         for (int k = 0; k < nc; k++) {
-            if ((k == col[C_BASE] || k == col[C_KIND] || k == col[C_PAL] || k == col[C_FLAGS]) && *cells[k]) {
+            if (is_cut(col, k) && *cells[k]) {
                 seterr(err, errlen, "%s:%d: column '%s' only exists for new classes (ids %d..%d)", label, lineno, hnames[k],
                        CLASSEXT_FIRST, CLASSEXT_LAST);
                 goto done;
             }
         }
         for (int k = 0, first = 1; k < nc; k++) {
-            if (k == col[C_BASE] || k == col[C_KIND] || k == col[C_PAL] || k == col[C_FLAGS]) continue;
+            if (is_cut(col, k)) continue;
             if (!first) buf_add(&o, "\t", 1);
             buf_add(&o, cells[k], strlen(cells[k]));
             first = 0;
@@ -297,4 +352,8 @@ int classext_text(const ClassExt *x, uint32_t a, uint8_t *out) {
     if (a < CLASSEXT_TEXT_BASE || a >= CLASSEXT_TEXT_BASE + (uint32_t)x->text_used) return 0;
     *out = x->text[a - CLASSEXT_TEXT_BASE];
     return 1;
+}
+
+int classext_req_ok(const ClassExt *x, int i, uint32_t level, uint32_t ali, uint32_t cha) {
+    return level >= x->req[0][i] && cha >= x->req[3][i] && ali >= x->req[1][i] && ali <= x->req[2][i];
 }

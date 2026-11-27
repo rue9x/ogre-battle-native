@@ -15,6 +15,15 @@
 //   02:897C   recruit list row (09:ABC2 + 2 * row): the base class's row
 //   03:85A7   battle unit palette (01:E523 + 2 * (class - 1)): the mod's palette word, when it has one
 //
+// Phase 2 (OGRE-56):
+//   name pointer readers (11:BA2F + 2 * (id - 1), 8-bit index): class lists, the Change Class screens, the status label
+//   02:9988 / 02:DDB6 / 09:9619   Change Class list builders: requirement rows of a new class (09:AED4..)
+//   02:9982 / 02:DDAF / 09:9610   end of those lists: the new classes that list the unit's class in change_from
+//   02:9A0C / 02:DE46             the FF93 table check of the chosen class (by id - 1)
+//   02:9A5C / 02:DE6F             Change Class commit: $085A = base_class, $07BA = the new id
+//   04:BAC9 .. BB2E              level-up: own growth per level
+//   04:BB80 / 04:BB88            resistances copied per slot (and at creation, in 03:ECDB): own values
+//
 // The name text is served at 11:6000..11:7FFF (see snes.c mmio_read), which is unmapped on the cartridge.
 #include <stdio.h>
 #include "cpu.h"
@@ -67,12 +76,29 @@ static int hook_stats(void) {
     return 1;
 }
 
+// Resistances of a unit slot (7E:F621 + 100 * kind + slot) from the mod row where it has its own, else the base
+// class's (03:F6A0.. + effective class). Kinds: physical, fire, cold, lightning, black, white.
+static const uint16_t res_base[6] = { 0xF6A0, 0xF705, 0xF76A, 0xF7CF, 0xF834, 0xF899 };
+static int apply_resist(uint32_t slot) {
+    int i = classext_index(cx(), g_wram[0x7BA + slot]);
+    if (i < 0) return 0;
+    int any = 0;
+    for (int g = 0; g < 6; g++) any |= cx()->has_res[g][i];
+    if (!any) return 0;
+    for (int g = 0; g < 6; g++) {
+        uint8_t v = cx()->has_res[g][i] ? cx()->res[g][i] : rd8(0x030000u + res_base[g] + g_wram[0x85A + slot]);
+        g_wram[0xF621 + 100 * g + slot] = v;
+    }
+    return 1;
+}
+
 // 03:ECDB (m1 x1): units in slots < 100 run the straight-line code of the effective class's tables (cha, ali, luk,
 // resistances, 03:ECDB..ED5E) and fall through into 03:ED60 without a block entry. For a new class run that code and
 // then the stats hook.
 static int hook_stats_early(void) {
     if (classext_index(cx(), g_wram[0x7BA + (cpu.x & 0xff)]) < 0) return 0;
     for (int k = 0; k < 200 && cpu.pc != 0xED60; k++) interp_one();
+    apply_resist(cpu.x & 0xff);
     return hook_stats();
 }
 
@@ -135,6 +161,208 @@ static int hook_palette(void) {
     return 1;
 }
 
+// ---------------------------------------------------------------- phase 2 (OGRE-56)
+// Hooks that need part of a block run first use interp_one(), which is the same code in the recompiled build and in
+// --interp, so both give the same state.
+
+// Run the block's instructions until pc is reached. 1 when the block ended before that.
+static int run_to(uint16_t pc) {
+    for (int k = 0; k < 400; k++) {
+        if (cpu.pc == pc) return 0;
+        if (interp_one()) return 1;
+    }
+    return 1;
+}
+static void finish_block(void) {
+    for (int k = 0; k < 4000; k++) if (interp_one()) return;
+}
+
+// A name pointer reader "DEC / ASL / TAX / REP #$20 / LDA long 11:BA2F,X": A = class id at the DEC. For a new class
+// load the pointer into its name text instead, leave X and the carry as the 8-bit (or 16-bit) ASL would, continue after
+// the LDA.
+static int name_site(uint16_t dec_pc, uint16_t after_pc, int asl16) {
+    if (run_to(dec_pc)) return 1;
+    int i = classext_index(cx(), cpu.a & 0xff);
+    if (i < 0) { finish_block(); return 1; }
+    uint32_t v = (cpu.a & 0xff) - 1;
+    cpu.fc = asl16 ? 0 : (v >> 7) & 1;
+    cpu.x = (uint16_t)((asl16 ? 0 : (cpu.a & 0xff00)) | ((v * 2) & 0xff));
+    cpu.fm = 0;
+    cpu.a = cx()->ptr[i];
+    NZ16(cpu.a);
+    cpu.pc = after_pc;
+    return 1;
+}
+static int hk_name_872B(void) { return name_site(0x872C, 0x8735, 0); }
+static int hk_name_87E7(void) { return name_site(0x87E8, 0x87F1, 0); }
+static int hk_name_89DB(void) { return name_site(0x89DC, 0x89E5, 0); }
+static int hk_name_99DB(void) { return name_site(0x99E5, 0x99EE, 0); }
+static int hk_name_DE01(void) { return name_site(0xDE0B, 0xDE14, 0); }
+static int hk_name_9D68(void) { return name_site(0x9D6C, 0x9D75, 1); }
+static int hk_name_A803(void) { return name_site(0xA80A, 0xA814, 0); }
+
+// The class label of a unit (status screen and unit list): the name of its raw class when that is a new class. The
+// original reads the effective class $085A,X; the slot is X at the LDA.
+static int label_site(uint16_t lda_pc, uint16_t ptr_pc) {
+    if (run_to(lda_pc)) return 1;
+    uint32_t slot = cpu.x & 0xff;
+    if (run_to(ptr_pc)) return 1;
+    int i = classext_index(cx(), g_wram[0x7BA + slot]);
+    if (i < 0) { finish_block(); return 1; }
+    cpu.fm = 0;
+    cpu.a = cx()->ptr[i];
+    NZ16(cpu.a);
+    cpu.pc = ptr_pc + 4;
+    return 1;
+}
+static int hk_label_B93E(void) { return label_site(0xB954, 0xB95E); }
+static int hk_label_D198(void) { return label_site(0xD1AF, 0xD1B7); }
+
+static inline uint8_t dp8(uint32_t n) { return g_wram[(cpu.d + n) & 0x1ffff]; }
+
+// Change Class list builders: the candidate routine is entered with A = a class id from the list (PHX, STA $1A, then
+// compares the unit's level $14, charisma $18, alignment $16 with the rows of 09:AED4..). A new class has its rows in
+// the mod: add it to $0390,Y when the unit meets them and return (the routine's RTS is at rts_pc).
+static int req_site(uint16_t rts_pc) {
+    int i = classext_index(cx(), cpu.a & 0xff);
+    if (i < 0) return 0;
+    if (classext_req_ok(cx(), i, dp8(0x14), dp8(0x16), dp8(0x18))) {
+        g_wram[(0x390 + cpu.y) & 0x1fff] = (uint8_t)cpu.a;
+        cpu.y++;
+    }
+    cpu.pc = rts_pc;
+    return 1;
+}
+static int hk_req_9988(void) { return req_site(0x99B4); }
+static int hk_req_DDB6(void) { return req_site(0xDDE2); }
+static int hk_req_9619(void) { return req_site(0x9645); }
+
+// Ends of the candidate lists ($0390,Y = 0 comes next): the new classes that name the unit's class in change_from.
+// The original block then runs with the longer list.
+static int list_end(void) {
+    uint32_t slot = g_wram[0x38A];
+    uint32_t eff = g_wram[0x85A + slot];
+    if (eff < 1 || eff > 101) return 0;
+    for (int i = 0; i < cx()->n; i++) {
+        if (!(cx()->change_from[i][eff >> 3] & (1 << (eff & 7)))) continue;
+        uint8_t id = (uint8_t)(CLASSEXT_FIRST + i);
+        int have = 0;
+        for (uint32_t k = 0; k < (cpu.y & 0xffff); k++) have |= g_wram[(0x390 + k) & 0x1fff] == id;
+        if (have || (cpu.y & 0xffff) >= 22) continue;
+        if (!classext_req_ok(cx(), i, dp8(0x14), dp8(0x16), dp8(0x18))) continue;
+        g_wram[(0x390 + cpu.y) & 0x1fff] = id;
+        cpu.y++;
+    }
+    return 0;
+}
+
+// 02:9A0C / 02:DE46: `LDA $038B / DEC / TAX / LDA $FF93,X / BNE`: a byte per class id - 1 that blocks the change for
+// some units. A new class has the one of its base class.
+static int ff93_site(void) {
+    int i = classext_index(cx(), g_wram[0x38B]);
+    if (i < 0) return 0;
+    uint32_t base = cx()->base_class[i];
+    cpu.x = (uint16_t)(base - 1);
+    cpu.a = rd8(((uint32_t)cpu.db << 16) + 0xFF93 + (base - 1));
+    NZ8(cpu.a);
+    cpu.pc = 0;     // set by the caller
+    return 1;
+}
+static int hk_ff93_9A0C(void) { if (!ff93_site()) return 0; cpu.pc = 0x9A15; return 1; }
+static int hk_ff93_DE46(void) { if (!ff93_site()) return 0; cpu.pc = 0xDE4F; return 1; }
+
+// 02:9A5C / 02:DE6F: the commit `LDA $038A / TAX / LDA $038B / STA $085A,X`. The unit's effective class is
+// base_class for a new class and the id itself for a regular one; $07BA (raw class) is set to the new id, and a unit
+// leaving a new class gets the new regular class there too (the hooks above read $07BA).
+static int commit_site(uint16_t next_pc) {
+    uint32_t slot = g_wram[0x38A];
+    uint32_t id = g_wram[0x38B];
+    int i = classext_index(cx(), id);
+    if (i < 0 && classext_index(cx(), g_wram[0x7BA + slot]) < 0) return 0;
+    g_wram[0x85A + slot] = i < 0 ? (uint8_t)id : cx()->base_class[i];
+    g_wram[0x7BA + slot] = (uint8_t)id;
+    cpu.a = id;
+    cpu.x = (uint16_t)slot;
+    NZ8(id);
+    cpu.pc = next_pc;
+    return 1;
+}
+static int hk_commit_9A5C(void) { return commit_site(0x9A67); }
+static int hk_commit_DE6F(void) { return commit_site(0xDE7A); }
+
+// Level-up growth: JSR $BB47 (random 0..) then `CLC / ADC $F08A,Y` (hp) and the three stats; Y = the effective class.
+// With the mod row's own value the hook adds that instead and continues after the ADC.
+static int grow_site(int g, int hp, uint16_t after_pc) {
+    uint32_t slot = cpu.x & 0xffff;
+    if (hp) slot >>= 1;
+    if (slot >= 100) return 0;
+    int i = classext_index(cx(), g_wram[0x7BA + slot]);
+    if (i < 0 || !cx()->has_grow[g][i]) return 0;
+    cpu.fc = 0;
+    adc8(cx()->grow[g][i]);
+    cpu.pc = after_pc;
+    return 1;
+}
+static int hk_grow_hp(void) { return grow_site(0, 1, 0xBACD); }
+static int hk_grow_str(void) { return grow_site(1, 0, 0xBB0C); }
+static int hk_grow_agi(void) { return grow_site(2, 0, 0xBB1F); }
+static int hk_grow_int(void) { return grow_site(3, 0, 0xBB32); }
+
+// 04:BB80 / 04:BB88: one pass of the loop that copies the six resistance columns of the effective class to every unit
+// slot (X = slot). For a new class with own resistances write them and go on at the loop's INX (04:BBB6).
+static int res_loop(int started) {
+    uint32_t slot = cpu.x & 0xff;
+    int i = classext_index(cx(), g_wram[0x7BA + slot]);
+    if (i >= 0 && apply_resist(slot)) {
+        cpu.y = g_wram[0x85A + slot];
+        cpu.a = g_wram[0xF815 + slot];
+        NZ8(cpu.a);
+        cpu.pc = 0xBBB6;
+        return 1;
+    }
+    if (started) finish_block();
+    return started;
+}
+static int hk_res_BB88(void) { return res_loop(0); }
+static int hk_res_BB80(void) {
+    if (run_to(0xBB88)) return 1;
+    return res_loop(1);
+}
+
+static void register_phase2(void) {
+#define H(b, a, m, x, fn) hook_register(HOOK_KEY(b, a, m, x), fn, #fn)
+    H(2, 0x872B, 1, 0, hk_name_872B);
+    H(2, 0x87E7, 1, 0, hk_name_87E7);
+    H(2, 0x89DB, 1, 0, hk_name_89DB);
+    H(2, 0x99DB, 1, 0, hk_name_99DB);
+    H(2, 0xDE01, 1, 0, hk_name_DE01);
+    H(6, 0x9D68, 1, 1, hk_name_9D68);
+    H(6, 0x9D68, 1, 0, hk_name_9D68);
+    H(6, 0xA803, 1, 1, hk_name_A803);
+    H(6, 0xA803, 1, 0, hk_name_A803);
+    H(2, 0xB93E, 1, 0, hk_label_B93E);
+    H(2, 0xD198, 1, 0, hk_label_D198);
+    H(2, 0x9988, 1, 0, hk_req_9988);
+    H(2, 0xDDB6, 1, 0, hk_req_DDB6);
+    H(9, 0x9619, 1, 0, hk_req_9619);
+    H(2, 0x9982, 1, 0, list_end);
+    H(2, 0xDDAF, 1, 0, list_end);
+    H(9, 0x9610, 1, 0, list_end);
+    H(2, 0x9A0C, 1, 0, hk_ff93_9A0C);
+    H(2, 0xDE46, 1, 0, hk_ff93_DE46);
+    H(2, 0x9A5C, 1, 0, hk_commit_9A5C);
+    H(2, 0xDE6F, 1, 0, hk_commit_DE6F);
+    for (int x = 0; x < 2; x++) {
+        H(4, 0xBAC9, 1, x, hk_grow_hp);
+        H(4, 0xBB08, 1, x, hk_grow_str);
+        H(4, 0xBB1B, 1, x, hk_grow_agi);
+        H(4, 0xBB2E, 1, x, hk_grow_int);
+    }
+    H(4, 0xBB88, 1, 1, hk_res_BB88);
+    H(4, 0xBB80, 1, 0, hk_res_BB80);
+#undef H
+}
+
 void classov_install(void) {
     g_classov_on = 0;
     if (!g_classext.n) return;
@@ -146,6 +374,7 @@ void classov_install(void) {
     hook_register(HOOK_KEY(3, 0xEE8C, 0, 0), hook_name_ptr, "class_name_ptr");
     hook_register(HOOK_KEY(2, 0x897C, 1, 0), hook_recruit, "class_recruit");
     hook_register(HOOK_KEY(3, 0x85A7, 1, 0), hook_palette, "class_palette");
+    register_phase2();
 }
 
 // Name text at bank 11 (and its 91 mirror), 6000..7FFF; used by mmio_read.

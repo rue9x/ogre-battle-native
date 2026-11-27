@@ -18,9 +18,9 @@ int main(void) {
     mem_init();
     char err[200], *rest;
     classext_reset();
-    CHECK(classext_split("id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tpalette\n"
-                         "126\tZOLA\t300\t50\t51\t52\t53\t54\t55\t12\t0x0421\n"
-                         "127\tBO\t99\t1\t2\t3\t4\t5\t6\t2\t\n", "t.tsv", &rest, err, sizeof err) == 0);
+    CHECK(classext_split("id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tpalette\tchange_from\treq_level\treq_ali_min\treq_ali_max\treq_cha_min\thp_per_level\tres_fire\n"
+                         "126\tZOLA\t300\t50\t51\t52\t53\t54\t55\t12\t0x0421\t5 6\t3\t10\t90\t20\t7\t99\n"
+                         "127\tBO\t99\t1\t2\t3\t4\t5\t6\t2\t\t\t\t\t\t\t\t\n", "t.tsv", &rest, err, sizeof err) == 0);
     free(rest);
     CHECK(classext_finalize(&g_classext, err, sizeof err) == 0);
 
@@ -91,6 +91,47 @@ int main(void) {
     CHECK(run(3, 0x85A7, 1, 0) == 0);
     g_wram[0x1F2] = 0x85; g_wram[0x7BA + 7] = 127; cpu.x = 7;   // class 127 has no palette
     CHECK(run(3, 0x85A7, 1, 0) == 0);
+
+    // Change Class requirement rows (A = candidate id, level $14, alignment $16, charisma $18 in the direct page)
+    cpu.d = 0; cpu.fm = 1; cpu.fx = 0;
+    g_wram[0x14] = 3; g_wram[0x16] = 50; g_wram[0x18] = 20;
+    cpu.a = 126; cpu.y = 2;
+    CHECK(run(2, 0x9988, 1, 0) == 1 && cpu.pc == 0x99B4 && cpu.y == 3 && g_wram[0x392] == 126);
+    g_wram[0x14] = 2;                    // level below req_level 3
+    cpu.a = 126; cpu.y = 2;
+    CHECK(run(2, 0xDDB6, 1, 0) == 1 && cpu.pc == 0xDDE2 && cpu.y == 2);
+    g_wram[0x14] = 3; g_wram[0x18] = 19; // charisma below 20
+    cpu.a = 126; cpu.y = 2;
+    CHECK(run(9, 0x9619, 1, 0) == 1 && cpu.pc == 0x9645 && cpu.y == 2);
+    cpu.a = 55;
+    CHECK(run(2, 0x9988, 1, 0) == 0);    // a regular class is left to the original
+    // list end: change_from adds a class for a unit of class 5 (slot in $038A)
+    g_wram[0x38A] = 9; g_wram[0x85A + 9] = 5; g_wram[0x18] = 20; g_wram[0x390] = 3;
+    cpu.y = 1;
+    CHECK(run(2, 0x9982, 1, 0) == 0 && cpu.y == 2 && g_wram[0x391] == 126);
+    cpu.y = 2;                           // already in the list: no second entry
+    CHECK(run(2, 0x9982, 1, 0) == 0 && cpu.y == 2);
+    g_wram[0x85A + 9] = 7;               // class 7 is in nobody's change_from
+    cpu.y = 1;
+    CHECK(run(9, 0x9610, 1, 0) == 0 && cpu.y == 1);
+    // commit: the chosen class goes to $085A as base_class and to $07BA as the id
+    g_wram[0x38A] = 9; g_wram[0x38B] = 126;
+    CHECK(run(2, 0x9A5C, 1, 0) == 1 && cpu.pc == 0x9A67 && g_wram[0x85A + 9] == 12 && g_wram[0x7BA + 9] == 126);
+    g_wram[0x38B] = 4;                   // leaving a new class for a regular one
+    CHECK(run(2, 0xDE6F, 1, 0) == 1 && cpu.pc == 0xDE7A && g_wram[0x85A + 9] == 4 && g_wram[0x7BA + 9] == 4);
+    g_wram[0x7BA + 9] = 3; g_wram[0x38B] = 4;   // regular to regular: the original
+    CHECK(run(2, 0x9A5C, 1, 0) == 0);
+    // own growth: hp_per_level of class 126 is 7, str has none
+    g_wram[0x7BA + 4] = 126;
+    cpu.x = 8; cpu.a = 2; cpu.fc = 1; cpu.fm = 1;       // hp: X = 2 * slot, A = random part
+    CHECK(run(4, 0xBAC9, 1, 1) == 1 && (cpu.a & 0xff) == 9 && cpu.pc == 0xBACD && !cpu.fc);
+    cpu.x = 4; cpu.a = 2;
+    CHECK(run(4, 0xBB08, 1, 1) == 0);
+    // own resistance: fire 99, the rest of the base class from the ROM (zeros here)
+    g_wram[0x7BA + 4] = 126; g_wram[0x85A + 4] = 12; cpu.x = 4;
+    CHECK(run(4, 0xBB88, 1, 1) == 1 && cpu.pc == 0xBBB6 && g_wram[0xF685 + 4] == 99 && g_wram[0xF621 + 4] == 0);
+    g_wram[0x7BA + 5] = 127; cpu.x = 5;  // class 127 has no own resistance: the original loop runs
+    CHECK(run(4, 0xBB88, 1, 1) == 0);
     free(g_rom);
     return g_failures != 0;
 }

@@ -27,6 +27,13 @@ typedef struct {
     uint8_t name_kind[CLASSEXT_MAX];      // 0..2 random name pools of the game, 4 own name
     uint8_t has_palette[CLASSEXT_MAX];
     uint16_t palette[CLASSEXT_MAX];       // like a class_palette word: ramp_a << 10 | ramp_b << 5 | set
+    // phase 2 (OGRE-56): optional own data; a column left empty keeps the base class's value
+    uint8_t grow[4][CLASSEXT_MAX];        // hp_per_level, str_per_level, agi_per_level, int_per_level
+    uint8_t has_grow[4][CLASSEXT_MAX];
+    uint8_t res[6][CLASSEXT_MAX];         // res_physical, res_fire, res_cold, res_lightning, res_black, res_white
+    uint8_t has_res[6][CLASSEXT_MAX];
+    uint8_t req[4][CLASSEXT_MAX];         // req_level, req_ali_min, req_ali_max, req_cha_min (Change Class into this class)
+    uint8_t change_from[CLASSEXT_MAX][13];// bit n: Change Class of a unit of regular class n (1..101) offers this class
     char src[CLASSEXT_MAX][96];           // file:line of the row, for messages
     // built by classext_finalize
     uint16_t ptr[CLASSEXT_MAX];           // name pointer (bank 11 address)
@@ -40,7 +47,7 @@ void classext_reset(void);
 
 // Split the classes TSV of a mod: rows with id above 125 are stored in g_classext (merged over earlier mods),
 // everything else is returned in *out (malloc'd) for table_encode with the same line numbers. The columns
-// base_class, name_kind, palette and flags are consumed here. A new row (id not defined yet) needs name, hp, str,
+// base_class, name_kind, palette, flags and change_from are consumed here. A new row (id not defined yet) needs name, hp, str,
 // agi, int, cha, ali, luk and base_class; the other class columns do not exist for new classes (they come from
 // base_class) and a value in one is an error. Errors name label:line.
 int classext_split(const char *text, const char *label, char **out, char *err, size_t errlen);
@@ -48,6 +55,8 @@ int classext_split(const char *text, const char *label, char **out, char *err, s
 // After all mods: ids must be consecutive from 126, pack names and pointers. Errors name the row.
 int classext_finalize(ClassExt *x, char *err, size_t errlen);
 
+// Engine side. Does a unit with this level, alignment and charisma meet the Change Class requirements of new class i?
+int classext_req_ok(const ClassExt *x, int i, uint32_t level, uint32_t ali, uint32_t cha);
 // Engine side. Index of a defined new class id, or -1.
 int classext_index(const ClassExt *x, uint32_t id);
 // Name text window: byte at bank-11 address a (6000..7FFF), or 0 when no name is there.

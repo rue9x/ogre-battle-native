@@ -140,19 +140,33 @@ sheet) is the one of its **base class**, a regular class 1..101. Rules:
 - Optional columns: `name_kind` (default 4: the class has its own fixed `name`; 0, 1 or 2 pick a random name from the
   game's pools like classes 1..81, then `name` is not shown), `palette` (a battle palette word: `ramp_a * 1024 +
   ramp_b * 32 + set`, decimal or `0x` hex; without it the unit uses the base class's colours) and `flags` (reserved, only 0).
-- The columns `base_class`, `name_kind`, `palette` and `flags` only exist for new classes. Every other class column
-  (`hp_per_level`, `movement`, ...) has no value for a new class: a value in it is an error. A partial row of an existing
-  new class (empty cells are skipped) from a later mod changes single cells.
+- Change Class (OGRE-56): `change_from` is a list of regular class ids (1..101, separated by spaces, like the lists of
+  `class_change`): the Change Class screen of a character of one of those classes offers the new class. It also works the
+  other way: a new id can stand in a `class_change` `targets` list (the 174 bytes of lists are shared, see below; not tried in game). The
+  class is offered when the character meets the requirement columns of the new row: `req_level`, `req_ali_min`,
+  `req_ali_max`, `req_cha_min` (defaults 0, 0, 255, 0: always). After the change the character's raw class is the new id
+  (it has the new name, base class tables and own data) and a character leaving a new class for a regular one is a plain
+  member of that class again. A character of a new class is offered the `class_change` list of its base class.
+- Own data (OGRE-56): `hp_per_level`, `str_per_level`, `agi_per_level`, `int_per_level` (level-up gain; an empty cell keeps
+  the base class's) and `res_physical`, `res_fire`, `res_cold`, `res_lightning`, `res_black`, `res_white` (an empty cell
+  keeps the base class's; the other five of a class with any own value are copied from the base class). Cost, weight,
+  movement, attacks, compatibility and leader flag are always the base class's.
+- The class name is shown in the class list of Change Class, its confirm text and the class label of the status screen
+  (and of the unit list); the name of the unit (name kind 4) is the same text.
+- The columns `base_class`, `name_kind`, `palette`, `flags` and `change_from` only exist for new classes. Every other
+  class column that is not named above (`movement`, `cost`, ...) has no value for a new class: a value in it is an error.
+  A partial row of an existing new class (empty cells are skipped) from a later mod changes single cells.
 - Ids must be consecutive from 126 over all mods (a gap is an error); an id above 254 is an error. `name` is 1..12 bytes
-  (the longest name in the game has 9), same `{XX}` escapes as other names; it is the unit's name. The class label
-  shown with it (the status screen's FIGHTER) is the base class's.
-- Where the game creates units of a class from a table (stage rosters, `encounters`, character records, change
-  class lists), the new id is a byte like any other: the creation routine handles it. Which of these tables accept ids
-  above 125 is not tested yet. For testing, `ogre --force-class SLOT=CLASS` creates the unit of slot SLOT with that class
-  (README "Test flags"). Tested: a unit of the new class shows its name and stats on the status screen and the new palette
-  in battle.
-- Not available yet: class lists and the class viewer, Change Class into a new class, own growth, resistances or
-  movement (docs/TABLES.md "Class overlay").
+  (the longest name in the game has 9), same `{XX}` escapes as other names.
+- Where the game creates units of a class from a table, the new id is a byte like any other: the creation routine handles
+  it. The `characters` table (18 records of the `recruit N` event opcode, `class` is the class id byte) can name a new
+  class; encounters take it in `class1`..`class3`. Both are only checked in the code (the creation routine takes the same
+  path as for `--force-class SLOT=CLASS`, see README "Test flags"), not in a running stage. Stage rosters of the enemy
+  armies are not decoded yet, so a mod cannot name a class there.
+- Tested in game: a unit created with the class shows its name and stats and the new palette in battle; Change Class
+  offers and applies it (`examples/mods/new-class`); own resistances are in the unit's resistance arrays.
+- Not available: own movement, cost, weight, attacks or sprite sheet, the class viewer of the unit info screen in battle
+  (`01:F592`, still shows the base class), a class in stage rosters.
 
 #### New items (ids 201..254)
 
@@ -191,6 +205,13 @@ Neutral monsters met while moving on the stage map. Three per stage.
 | `level1` .. `level3` | u8 | level |
 | `class1` .. `class3` | u8 | class id (from `classes`) |
 
+### characters (18 rows, the `recruit N` records)
+
+| Column | Type | Meaning |
+|---|---|---|
+| `class` | u8 | class id of the character the `recruit N` event adds (record N). Can be a new class |
+| `b0`, `b2` .. `b7` | u8 | the other bytes of the 8-byte record, not decoded yet (raw) |
+
 ### cities (332 rows, stage by stage)
 
 Cities can be changed but not added or removed (each stage's list has a fixed length).
@@ -226,7 +247,7 @@ Cities can be changed but not added or removed (each stage's list has a fixed le
 
 A `list` cell holds ids (1..255) as decimal numbers separated by single spaces, for example
 `2 4 6 8`. An empty cell is an empty list. All lists of a table share one block of the image, so
-making one list longer needs another to get shorter by at least as much.
+making one list longer needs another to get shorter by at least as much (for a new class, `change_from` needs no room).
 
 ### class_sprite (101 rows, one per non-unit class)
 

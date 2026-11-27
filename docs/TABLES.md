@@ -231,11 +231,40 @@ from `base_class` (1..101) through `$085A`, like the templates 102..125.
   the new name and base stats (hp, str, agi, int, cha, ali, luk; they are shifted a little by the tarot answers of the
   new game); in a battle a unit with the palette word shows the new colours.
 
-**Not covered (phase 2 and later).** Class lists and menus (`11:BA2F` readers, the class viewer `01:F4D0` that cycles
-1..125), Change Class with a new class as target (writers `02:9A64`, `02:DE77`, requirement rows `req_*`), own growth,
-resistances and movement, a class id in stage rosters, encounters or event scripts (untested: ids 126..254 pass as
-bytes), the unit icons and sprite sheet of a new look (needs `[graphics]`), name kind 3, the status screen's class label.
-SRAM unit records were not examined.
+## Class overlay phase 2 (OGRE-56): menus, Change Class, own data
+
+All hooks are in `src/core/classov.c`; with no new class none is registered. A hook that has to run part of a block first
+uses `interp_one()` (same code in the recompiled build and in `--interp`), so both give the same hashes (checked over 700
+frames of a Change Class session, mod active: interp build, `--interp` of the recompiled build and the recompiled build all
+equal; `--no-mods` hash unchanged). Block entries do not have to be in the recompiled set: the interpreter splits blocks at
+the same terminators.
+
+| Where | What the original does | What the hook does for a new class |
+|---|---|---|
+| name pointer readers `02:872B`, `02:87E7`, `02:89DB` (routines, A = id), `02:99DB`, `02:DE01` (Change Class list line and confirm text), `06:9D68`, `06:A803` | `DEC / ASL / TAX / REP #$20 / LDA long 11:BA2F,X`: 8-bit `ASL`, so ids from 129 wrap | run to the `DEC`, then A = the name pointer in the name window (`11:6000`), X and carry as the 8-bit ASL would leave them, continue after the `LDA` |
+| `02:B93E`, `02:D198` (status label, unit list line) | label from `$085A,X` | the label of the raw class `$07BA,X` when that is a new class |
+| `02:9988`, `02:DDB6`, `09:9619` (candidate check, A = id from a list) | reads `req_*` rows `09:AED4 + id - 1` | the mod's `req_*` row; add the id to `$0390,Y`; return (RTS) |
+| `02:9982`, `02:DDAF`, `09:9610` (end of the candidate list) | store the 0 terminator | first add the new classes whose `change_from` has the unit's `$085A`, if they meet the requirements, not yet listed (the list has 22 places) |
+| `02:9A0C`, `02:DE46` | `$FF93,X` byte per class (X = chosen id - 1) | the byte of `base_class` |
+| `02:9A5C`, `02:DE6F` (commit) | `$085A,X = $038B` | `$085A = base_class`, `$07BA = id` for a new class; a unit that leaves a new class gets `$085A = $07BA = id` |
+| `04:BAC9`, `04:BB08`, `04:BB1B`, `04:BB2E` (level-up, after the random call) | `ADC` of hp / str / agi / int growth `03:F08A,Y` etc. | the own growth value from the mod row (only for a class with that column) |
+| `04:BB80`, `04:BB88` (per-slot resistance copy), and `03:ECDB` (creation) | 6 columns `03:F6A0..F899` by `$085A` to `7E:F621 + 100 * kind + slot` | the own values for a class with any `res_*`, else the base class's |
+
+- Source: `src/res/classext.c` reads `change_from`, `req_*`, growth and resistance columns of new rows (they are the
+  names of the regular columns, so a regular row's cells are passed on to `table_encode` as before).
+- Class check `$FF93` and the other readers by raw id are not touched. Name dedupe `04:DC77` (two units of one new class
+  have the same name pointer) is the case of the templates 102..125 and was not changed.
+- A new schema `characters` (`05:E7AD`, 18 records x 8 bytes, column `class` = byte 1) lets a mod name a new class in a
+  `recruit N` record. Only byte 1 is known to be the class (all 18 records hold ids 99..125 there); the other bytes are
+  `b0, b2..b7` (raw). Events: a partial events file replacing `S88E4` with `recruit 01` was not reached from
+  `stage0-start.state` (the script did not run, `say` shows no text either), so the recruit of a new class was not seen in game.
+- In game (new game, army organise screen, slot 2 Fighter, `examples/mods/new-class`): the Change Class list shows ZOLA
+  (level 2 unit; Knight and others need a higher level), the confirm box says "This character will become a ZOLA. Is that
+  OK?", after YES `$07BA` = 126 and `$085A` = 1, the status screen shows ZOLA as the class label. With `--force-class
+  0=126` at creation the fire resistance array (`7E:F685`) of slot 0 is 90 (own value) and physical is 44 (Fighter).
+  Own growth is covered by the unit test (hook called with the level-up state), not seen in game.
+- Not covered: movement, cost, weight, attacks of a new class (base class), the unit info label in battle (`01:F592`,
+  `$07A2` has no slot), enemy rosters, graphics of a new look.
 
 ## Item overlay (OGRE-48): items 201..254
 

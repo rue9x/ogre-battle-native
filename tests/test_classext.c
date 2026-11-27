@@ -69,5 +69,39 @@ int main(void) {
     classext_reset();
     CHECK(classext_split("id\tname\thp\n126\tX\t5\n", "n.tsv", &rest, err, sizeof err) == -1 && strstr(err, "n.tsv:2:") && strstr(err, "'str'"));
     classext_reset();
+    // phase 2 columns: change_from, req_*, own growth and resistances
+    classext_reset();
+    {
+        char *t2 = malloc(600);
+        strcpy(t2, "id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tchange_from\treq_level\treq_ali_max\thp_per_level\tres_cold\n"
+                   "126\tZOLA\t300\t50\t51\t52\t53\t54\t55\t12\t1 2 101\t4\t80\t9\t77\n"
+                   "127\tBO\t99\t1\t2\t3\t4\t5\t6\t2\t\t\t\t\t\n");
+        CHECK(classext_split(t2, "p2.tsv", &rest, err, sizeof err) == 0);
+        free(rest);
+        free(t2);
+        CHECK(classext_finalize(&g_classext, err, sizeof err) == 0);
+        const ClassExt *x = &g_classext;
+        CHECK(x->change_from[0][0] == 0x06 && x->change_from[0][12] == 0x20 && x->change_from[1][0] == 0);
+        CHECK(x->has_grow[0][0] && x->grow[0][0] == 9 && !x->has_grow[1][0] && !x->has_grow[0][1]);
+        CHECK(x->has_res[2][0] && x->res[2][0] == 77 && !x->has_res[2][1]);
+        CHECK(x->req[0][0] == 4 && x->req[2][0] == 80 && x->req[2][1] == 255 && x->req[1][0] == 0);
+        CHECK(classext_req_ok(x, 0, 4, 0, 0) && !classext_req_ok(x, 0, 3, 0, 0) && !classext_req_ok(x, 0, 4, 81, 0));
+    }
+    {
+        char *t3 = malloc(300);
+        strcpy(t3, "id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tchange_from\n126\tX\t1\t1\t1\t1\t1\t1\t1\t5\t1 200\n");
+        classext_reset();
+        CHECK(classext_split(t3, "e.tsv", &rest, err, sizeof err) == -1 && strstr(err, "change_from") && strstr(err, "e.tsv:2:"));
+        free(t3);
+    }
+    classext_reset();
+    {
+        char *t = tsv("126\tZOLA\t300\t50\t51\t52\t53\t54\t55\t12\t\t0x1234\t\t\n");
+        CHECK(classext_split(t, "a/classes.tsv", &rest, err, sizeof err) == 0);
+        free(rest);
+        free(t);
+        CHECK(classext_finalize(&g_classext, err, sizeof err) == 0);
+    }
+
     return g_failures != 0;
 }

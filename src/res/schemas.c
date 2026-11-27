@@ -541,7 +541,19 @@ static const TableColumn music_type_entry_cols[] = {
 };
 static const TableSchema music_type_entry_schema = { "music_type_entry", 7, music_type_entry_cols, 1 };
 
+// Character records of the `recruit N` event opcode (05:E7AD, 8 bytes each, directly after the encounters). The class id
+// of the unit is byte 1 (b1): 6A for record 1, the other bytes are not decoded yet. Verified for 18 records, the number
+// of `recruit` ids the event scripts use.
+static const TableColumn characters_cols[] = {
+    REC("b0", 0x2E7AD, 18, 8), REC("class", 0x2E7AE, 18, 8), REC("b2", 0x2E7AF, 18, 8), REC("b3", 0x2E7B0, 18, 8),
+    REC("b4", 0x2E7B1, 18, 8), REC("b5", 0x2E7B2, 18, 8), REC("b6", 0x2E7B3, 18, 8), REC("b7", 0x2E7B4, 18, 8),
+};
+static const TableSchema characters_schema = {
+    "characters", 18, characters_cols, (int)(sizeof characters_cols / sizeof characters_cols[0])
+};
+
 static const TableSchema *const all[] = {
+    &characters_schema,
     &classes_schema, &items_schema, &shops_schema, &encounters_schema, &names_schema, &cities_schema,
     &class_change_schema, &recruit_schema, &messages_schema,
     &pal_battle_ui_schema, &pal_terrain_schema, &pal_tarot_schema, &pal_unit_ramps_schema,

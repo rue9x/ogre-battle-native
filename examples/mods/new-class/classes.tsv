@@ -1,4 +1,7 @@
-# A new class: ids 126..254 are new rows. A new class needs name, hp, str, agi, int, cha, ali, luk and base_class; name_kind and palette are optional.
+# New classes: ids 126..254 are new rows. A new class needs name, hp, str, agi, int, cha, ali, luk and base_class; the rest is optional.
 # palette = ramp_a * 1024 + ramp_b * 32 + set (as in class_palette): here ramp 5, ramp 28, set 2 (Fighter has 21, 28, 2).
-id	name	hp	str	agi	int	cha	ali	luk	base_class	name_kind	palette
-126	ZOLA	321	111	112	113	114	115	116	1	4	0x1782
+# change_from: regular classes (space separated) whose Change Class list offers the new class; req_* are its requirements.
+# hp_per_level .. int_per_level and res_* are own growth and resistances (empty: the base class's).
+id	name	hp	str	agi	int	cha	ali	luk	base_class	name_kind	palette	change_from	req_level	req_ali_min	req_ali_max	req_cha_min	hp_per_level	str_per_level	res_fire
+126	ZOLA	321	111	112	113	114	115	116	1	4	0x1782	1 2	1	0	100	0	30	20	90
+127	MIRO	100	50	50	50	50	50	50	5	4		1	1	0	100	0			
