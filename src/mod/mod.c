@@ -9,6 +9,7 @@
 #include "res/music.h"
 #include "res/stagemap.h"
 #include "res/events.h"
+#include "res/itemext.h"
 
 static int parse_bool(const char *v, int *out) {
     if (!strcmp(v, "true") || !strcmp(v, "yes") || !strcmp(v, "1")) { *out = 1; return 0; }
@@ -209,8 +210,17 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
             snprintf(err, errlen, "%s: contains a NUL byte", label);
             rc = -1;
         } else {
-            rc = kind == DIALOGUE ? dialogue_apply(img, size, block, (char *)text, label, err, errlen)
-                                  : table_encode(ts, (char *)text, label, *img, *size, 1, err, errlen);
+            if (kind == DIALOGUE) {
+                rc = dialogue_apply(img, size, block, (char *)text, label, err, errlen);
+            } else if (!strcmp(ts->name, "items")) {
+                // rows above 200 are new items (OGRE-48): they go to the engine's item overlay
+                char *rest = NULL;
+                rc = itemext_split((char *)text, label, &rest, err, errlen);
+                if (rc == 0) rc = table_encode(ts, rest, label, *img, *size, 1, err, errlen);
+                free(rest);
+            } else {
+                rc = table_encode(ts, (char *)text, label, *img, *size, 1, err, errlen);
+            }
         }
         free(text);
     }
@@ -222,6 +232,7 @@ int mod_apply_all(const char *mods_dir, const TableSchema *const *schemas, int n
                   size_t *size, FILE *log, char *err, size_t errlen) {
     ModInfo *mods;
     int n;
+    itemext_reset();
     if (mod_list(mods_dir, &mods, &n, err, errlen) != 0) return -1;
     int rc = 0;
     for (int i = 0; i < n; i++) {
@@ -238,5 +249,6 @@ int mod_apply_all(const char *mods_dir, const TableSchema *const *schemas, int n
         if (log) fprintf(log, "mod: %s (%s): applied\n", mods[i].name, mods[i].dir);
     }
     mod_list_free(mods, n);
+    if (rc == 0 && itemext_finalize(&g_itemext, err, errlen) != 0) rc = -1;
     return rc;
 }

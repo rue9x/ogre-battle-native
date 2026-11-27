@@ -4,6 +4,7 @@
 #include "check.h"
 #include "mod/mod.h"
 #include "res/fsutil.h"
+#include "res/itemext.h"
 
 #define N 0x100u
 
@@ -83,6 +84,27 @@ int main(int argc, char **argv) {
     CHECK(apply(img, err) == -1 && strstr(err, "a/mod.ini:1:") && strstr(err, "priority"));
     put("a/mod.ini", "[mod]\n[weird]\n");
     CHECK(apply(img, err) == -1 && strstr(err, "unknown section"));
+
+    // new items (ids above 200) go to the item overlay, the rest of the file goes to the table
+    {
+        const TableSchema *its = schema_find("items");
+        const TableSchema *const sl[] = { its };
+        size_t isz = 0x40000;
+        uint8_t *ip = calloc(1, isz);
+        fs_rmtree(root);
+        put("n/mod.ini", "[mod]\n[table]\nfile = items.tsv\nschema = items\n");
+        put("n/items.tsv", "id\tvalue\ttype\tname\tstr\tint\tres_physical\tres_fire\tres_cold\tres_lightning\tres_black\tres_white\n"
+                           "1\t5\t\t\t\t\t\t\t\t\t\t\n201\t99\t0\tNEW\t4\t-1\t0\t0\t0\t0\t0\t0\n");
+        CHECK(its && mod_apply_all(root, sl, 1, &ip, &isz, NULL, err, sizeof err) == 0);
+        CHECK(ip[0x3C612] == 5 && g_itemext.n == 1 && g_itemext.value[0] == 99 && g_itemext.stat[1][0] == -1);
+        put("n/items.tsv", "id\tname\tvalue\n201\tNEW\t9\n");
+        CHECK(mod_apply_all(root, sl, 1, &ip, &isz, NULL, err, sizeof err) == -1 && strstr(err, "mods/n/items.tsv:2:") && strstr(err, "'str'"));
+        put("n/items.tsv", "id\tvalue\n1\t5\n255\t1\n");
+        CHECK(mod_apply_all(root, sl, 1, &ip, &isz, NULL, err, sizeof err) == -1 && strstr(err, "mods/n/items.tsv:3:") && strstr(err, "255"));
+        put("n/mod.ini", "[mod]\nenabled = false\n[table]\nfile = items.tsv\nschema = items\n");
+        CHECK(mod_apply_all(root, sl, 1, &ip, &isz, NULL, err, sizeof err) == 0 && g_itemext.n == 0);   // no mods: no overlay
+        free(ip);
+    }
 
     fs_rmtree(root);
     return g_failures != 0;

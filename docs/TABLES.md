@@ -165,8 +165,10 @@ there are no free runs.
 ## Item tables (200 ids; stat columns 100 rows)
 
 Item ids are bytes in the unit record (`$157E,X`, `$FF` means none), so up to 254 ids fit a byte.
-Equipment stat columns have 100 rows (ids 1..100): `03:8228 CPX #$64` guards the stat copy.
-Ids 101..200 therefore only have name and value.
+Equipment stat columns have 100 rows (ids 1..100), so ids 101..200 only have name and value. The "equipment" test is
+`06:8D6F` and `09:9822`: `CMP #$65 / BCC` on the item id of the slot (verified game: item 201 gives "This item cannot
+be equipped." until the overlay lifts it). `03:8228 CPX #$64` is **not** an item guard: it bounds the unit slot index
+(`$0E81,X`), found out in OGRE-48; the stat copy (`03:8233`, `03:8241`) then reads `07:C7A2 + id` for any id.
 
 | Table | Base | Bytes |
 |---|---|---|
@@ -179,6 +181,9 @@ Ids 101..200 therefore only have name and value.
 
 All bank 07; there is no free space (zero runs are table rows).
 
+- Not in the schema: `07:C518`, one byte per id (item type, 0..12: weapon, armor, ... 12 = plain item), read as
+  `C518 + id` by `02:8BD6`, `05:9C69` and `06:877E`; the value indexes a name list through `06:806B`. Exposed to mods
+  only for new items (column `type`).
 - name pointers: long `02:8BBA 8F2A 8F5F 8F83 8FC9 8FFE`, `05:8C01 9C81 C030 C0E0`, `06:8768 8F7E 8F92`,
   `09:9B54 9B68` (15 long sites, S/R); abs `05:BCF6 BCFA BCFE BD02` (4 abs sites, `05:BD08` D-nearby). `02:8BAF`
   shows the item byte test (`CMP #$FF`) before the lookup. Pointers are 16-bit: text must stay in bank 07.
@@ -189,6 +194,37 @@ All bank 07; there is no free space (zero runs are table rows).
 - shops: long `05:9C56` (1 site, S/R). Shop item bytes are item ids (no bound found).
 - No explicit "id < 201" bound was found. The only compares seen are the `CPX #$64` stat guard, `CMP #$FF` empty
   slot checks, and `CMP #100` at `03:BC41` (name-pointer neighbourhood).
+
+## Item overlay (OGRE-48): items 201..254
+
+Approach B above, for items. Without new items nothing is active: no page is special, the image and the per-frame
+hash are the same as before.
+
+- `src/res/itemext.c` holds the rows (`g_itemext`): `mod.c` splits the `items` TSV of a mod, rows with id above 200
+  go to it, the rest is encoded into the image as before. Up to 54 rows, consecutive from 201.
+- `src/core/itemov.c`: the pages `07:B000-CFFF` (and the `87` mirror) get a NULL data-read pointer
+  (`g_rptr`); instruction fetch and the overlay's own ROM reads use `g_fptr`. Data reads reach `mmio_read` ->
+  `itemov_try`.
+- **Which table a read belongs to cannot come from the address**: the tables are back to back, so the value of id 201
+  is at the address of the str column. The reader is recognised by its instruction. Every reader is `LDA long,X`
+  (opcode `xF`, bank 07) with the table base as operand; at the time of the read `cpu.pb:cpu.pc` is the address after
+  that instruction (the interpreter has just fetched its operand; `tools/recomp.py` stores it before such an
+  instruction in recompiled blocks). The operand picks the table: `BD44` name pointer (word, index 2 * id), `C610`
+  value (word), `C518` type, `C7A2` str, `C807` int, `C86C C8D1 C936 C99B CA00 CA65` the six resistances (index = id).
+  A read for id 201.. of such a reader is answered from `g_itemext`; every other read is the ROM byte.
+- Name text of new items is served at `07:C7A3..` (807 bytes) for reads that are not from one of those readers
+  (the text copy loops). That address range is the first stat columns: they are only read by the sited readers, which
+  get the ROM byte there. The name pointers of new items point into it.
+- The two equipment tests (`06:8D67`, `09:981D`, 5 instructions up to the compare) are hooks (`item_equip_check`) that
+  run the instructions with `interp_one` and clear the carry for new ids so that `BCC` is taken. They are registered
+  only when items were added.
+- Checked (verified game, `stage0-start.state`, item 201 poked into `$157E`): the item list shows the new name, the
+  unit screen of the owner adds the item's str (+11) and int (-3) when it is in the `7E:F5BC` list; recompiled and
+  `--interp` runs give the same per-frame hashes. **Not exercised**: shops (`05:9C56` and the value reads `05:9D24`,
+  `05:9D9C`, `06:8FED`), item descriptions, the resistance reads (`06:8F17`).
+- Limits: a new item has no description text, and the readers of the second table at `07:C479` (item kind text) are not
+  covered. Keep new names short: they share 807 bytes. If the engine ever recompiles `03:822E-8248`, `06:87B5`,
+  `06:87D7`, `06:8F17-8F35`, `05:9D24`, `05:9D9C`, `06:8FED`, `02:8BBA` etc. these sites already get their pc set.
 
 ## Id bounds seen in code (class)
 

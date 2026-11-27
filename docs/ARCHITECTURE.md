@@ -63,7 +63,8 @@ At startup `src/res/image.c` builds the cartridge image in memory:
 
 1. Every `[region]` is copied to its offset.
 2. Every `[table]` is parsed and encoded at the addresses its schema names.
-3. Each enabled mod is applied in load order (see [MODDING.md](MODDING.md)).
+3. Each enabled mod is applied in load order (see [MODDING.md](MODDING.md)). Items 201..254 added by mods are not
+   written to the image: the engine's item overlay (`src/core/itemov.c`, docs/TABLES.md) answers the reads.
 
 Decoded tables are cut out of the raw regions by the installer, so each byte has exactly one
 source. Regions are 32 KiB chunks; a chunk that holds table bytes is split into smaller regions

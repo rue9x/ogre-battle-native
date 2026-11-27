@@ -123,6 +123,26 @@ The installed files `data/base/tables/<schema>.tsv` show every current value.
 | `str`, `int` | s8 | 100 | strength and intelligence bonus when equipped |
 | `res_physical`, `res_fire`, `res_cold`, `res_lightning`, `res_black`, `res_white` | s8 | 100 | resistance bonuses |
 
+#### New items (ids 201..254)
+
+A mod can add items by writing rows with ids 201 to 254 in its `items` TSV. The base game has 200 items in tables that
+cannot grow; the new rows are kept by the game and answered when the item tables are read (docs/TABLES.md "Item
+overlay"). Rules:
+
+- A new row needs every column: `name`, `value`, `str`, `int` and the six `res_*`. An optional column `type` (0..12,
+  default 12 = plain item) picks the item type, which selects the type name the game shows. Examples from the game: 0
+  SONIC, 1 DRAGON, 5 BLACK..., 11 NUE, 12 FOULTOME; the other values are not named yet. A column or cell that is missing or empty is an error that names the file and line.
+- Ids must be consecutive from 201 over all mods (a gap is an error), at most 254. An id above 254 is an error.
+- A later mod can change single cells of an existing new item (partial rows, empty cells are skipped), like for the
+  original rows.
+- The names of all new items together, one terminator byte each, fit 807 bytes. A name is 1..32 bytes, with the same `{XX}` escapes as other
+  names (names of weapons end with a class glyph such as `{95}` in the game).
+- New items can be used with `give_item` / `take_item` in events (the id in hex, 201 = `C9`) and in the `shops`
+  table (shops are not tested in game yet). Stat bonuses work when the item is equipped (tested for `str` and `int`).
+- Not available yet: descriptions of new items, and new classes (docs/TABLES.md).
+
+Example: `examples/mods/new-item`.
+
 ### shops (29 rows, one per stage)
 
 | Column | Type | Meaning |
@@ -651,7 +671,7 @@ each one and runs 300 frames headless.
 
 ## Limits
 
-Tables have the sizes of the original game, so mods cannot add new classes or items yet.
+Tables have the sizes of the original game, so mods cannot add new classes yet. Items can be added (ids 201..254, see "New items").
 Many event opcodes are not named yet. Songs, instruments and instrument samples are. Only the palettes listed under "Palettes" can be edited. Stage dialogue can be edited, but not
 added to beyond the size limit above. Graphics can be replaced but keep their size. Both are tracked in
 [ROADMAP.md](ROADMAP.md) (Milestone 4).

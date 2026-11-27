@@ -1,0 +1,83 @@
+// Item table overlay (OGRE-48): lets mods add items 201..254.
+//
+// The item tables sit packed in bank 07 and cannot grow, and the recompiled code has their addresses baked
+// in. When a mod defines new items, the item table pages (07:B000-CFFF, and the 87 mirror) get a NULL read
+// pointer: data reads go through mmio_read to itemov_try, instruction fetch keeps using g_fptr. Which table
+// a read belongs to cannot come from the address (the tables are back to back: a read past the end of one is
+// a read of the next), so the reader is recognised by its instruction: every reader is "LDA long,X" with a
+// table base as operand, and at the time of the read cpu.pb:cpu.pc is the address after that instruction
+// (the interpreter has just fetched its operand; recompiled blocks store it first, see tools/recomp.py).
+// Reads that are not from such an instruction, and ids the overlay does not own, give the ROM byte, so
+// without new items nothing changes at all.
+//
+// One piece of code compares the item id with the 100 equipment rows (06:8D6F, CMP #$65): a hook lifts it for
+// the new ids. (03:8228 CPX #$64 is not an item guard: it bounds the unit slot, see docs/TABLES.md.)
+#include <stdio.h>
+#include "cpu.h"
+#include "res/itemext.h"
+#include "hooks.h"
+
+int g_itemov_on;
+
+// 06:8D67 and 09:981D: the item screens ask "is the item in the unit's slot an equipment item" with CMP #$65 / BCC (ids
+// above 100 are not equipment, the stat columns have 100 rows; 09:981D has the same sequence). The new items are equipment: run the five
+// instructions up to and including the compare, then clear the carry for ids 201.. so that BCC is taken.
+static int hook_equip_check(void) {
+    for (int i = 0; i < 5; i++) interp_one();   // TDC, LDA $03AC, TAX, LDA $157E,X, CMP #$65
+    uint32_t id = cpu.a & 0xff;
+    if (id >= ITEMEXT_FIRST && id < (uint32_t)(ITEMEXT_FIRST + g_itemext.n)) cpu.fc = 0;
+    return 1;
+}
+
+static int is_item_page(uint32_t pg) {
+    uint32_t b = pg >> 4, p = pg & 15;
+    return (b == 0x07 || b == 0x87) && (p == 0xB || p == 0xC);
+}
+
+void itemov_install(void) {
+    g_itemov_on = 0;
+    if (!g_itemext.n) return;
+    g_itemov_on = 1;
+    hook_register(HOOK_KEY(6, 0x8D67, 1, 0), hook_equip_check, "item_equip_check");
+    hook_register(HOOK_KEY(9, 0x981D, 1, 0), hook_equip_check, "item_equip_check2");
+}
+
+void itemov_mem_init(void) {
+    if (!g_itemov_on) return;
+    static const uint32_t banks[2] = {0x07, 0x87};
+    for (int i = 0; i < 2; i++)
+        for (uint32_t p = 0xB; p <= 0xC; p++) g_rptr[(banks[i] << 4) | p] = NULL;
+}
+
+static int code_byte(uint32_t bank, uint32_t addr, uint8_t *v) {
+    uint8_t *p = g_fptr[((bank & 0xff) << 4) | ((addr & 0xffff) >> 12)];
+    if (!p) return 0;
+    *v = p[addr & 0xfff];
+    return 1;
+}
+
+int itemov_try(uint32_t a, uint8_t *out) {
+    a &= 0xffffff;
+    uint32_t pg = a >> 12;
+    if (!is_item_page(pg)) return 0;
+    uint8_t v = g_fptr[pg][a & 0xfff];
+    uint16_t pc = cpu.pc;
+    uint8_t b[4];
+    int kind = ITEMEXT_K_NONE;
+    uint32_t opnd = 0;
+    if (pc >= 4 && code_byte(cpu.pb, (uint32_t)pc - 4, &b[0]) && code_byte(cpu.pb, (uint32_t)pc - 3, &b[1]) &&
+        code_byte(cpu.pb, (uint32_t)pc - 2, &b[2]) && code_byte(cpu.pb, (uint32_t)pc - 1, &b[3]) &&
+        (b[0] & 0x0f) == 0x0f && (b[3] & 0x7f) == 0x07) {
+        opnd = b[1] | (b[2] << 8);
+        kind = itemext_kind(opnd);
+    }
+    if (kind != ITEMEXT_K_NONE) {
+        uint32_t lo = a & 0xffff;
+        if (lo >= opnd) itemext_read(&g_itemext, kind, lo - opnd, &v);
+    } else {
+        itemext_text(&g_itemext, a & 0xffff, &v);
+    }
+    g_mdr = v;
+    *out = v;
+    return 1;
+}

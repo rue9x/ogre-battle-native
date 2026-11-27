@@ -1,9 +1,14 @@
 # Plain C tests, no framework. Each test is an executable that exits 0 on success.
-foreach(t test_ini test_crc32 test_pack test_rom test_table test_text test_mod test_lz test_dialogue test_png test_gfx test_brr test_audio test_song test_events test_bust test_stagemap test_terrain)
+foreach(t test_ini test_crc32 test_pack test_rom test_table test_text test_mod test_lz test_dialogue test_png test_gfx test_brr test_audio test_song test_events test_bust test_stagemap test_terrain test_itemext)
   add_executable(${t} ${t}.c)
   target_link_libraries(${t} PRIVATE ogre_res m)
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
+
+# The item overlay in the memory map needs the engine (no SDL).
+add_executable(test_itemov test_itemov.c)
+target_link_libraries(test_itemov PRIVATE ogre_engine ogre_res m)
+add_test(NAME test_itemov COMMAND test_itemov)
 
 # Optional: run the real game from an install (never uses the ROM directly).
 #   cmake -B build -DOGRE_TEST_INSTALL=/path/to/install   (or env OGRE_TEST_INSTALL)

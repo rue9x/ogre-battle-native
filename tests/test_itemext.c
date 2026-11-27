@@ -1,0 +1,115 @@
+// Item overlay (OGRE-48): TSV split, finalize, lookups. No game data.
+#include <stdlib.h>
+#include <string.h>
+#include "check.h"
+#include "res/itemext.h"
+
+static const char *HDR = "id\tname\tvalue\tstr\tint\tres_physical\tres_fire\tres_cold\tres_lightning\tres_black\tres_white\ttype\n";
+
+static char *tsv(const char *rows) {
+    char *s = malloc(strlen(HDR) + strlen(rows) + 1);
+    strcpy(s, HDR);
+    strcat(s, rows);
+    return s;
+}
+
+int main(void) {
+    char err[300], *rest = NULL;
+
+    // a new item: ids above 200 are taken out, the rest keeps its lines
+    itemext_reset();
+    char *t = tsv("1\tSONIC\t10\t1\t2\t3\t4\t5\t6\t7\t8\t\n"
+                  "201\tNEW BLADE\t1234\t5\t-6\t0\t1\t2\t3\t4\t5\t0\n"
+                  "202\tHERB\t50\t0\t0\t0\t0\t0\t0\t0\t0\t\n");
+    CHECK(itemext_split(t, "m/items.tsv", &rest, err, sizeof err) == 0);
+    CHECK(rest && strstr(rest, "SONIC") && !strstr(rest, "NEW BLADE") && !strstr(rest, "type"));
+    int lines = 0;
+    for (char *p = rest; *p; p++) lines += *p == '\n';
+    CHECK(lines == 4);                                 // header + 3 rows, row lines blanked
+    free(rest);
+    free(t);
+    CHECK(itemext_finalize(&g_itemext, err, sizeof err) == 0);
+    CHECK(g_itemext.n == 2);
+    CHECK(g_itemext.value[0] == 1234 && g_itemext.stat[0][0] == 5 && g_itemext.stat[1][0] == -6);
+    CHECK(g_itemext.type[0] == 0 && g_itemext.type[1] == ITEMEXT_TYPE_DEFAULT);
+    CHECK(g_itemext.ptr[0] == ITEMEXT_TEXT_BASE && g_itemext.ptr[1] == ITEMEXT_TEXT_BASE + 10);
+
+    // lookups: name pointer and value are words indexed 2 * id (+1 for the high byte)
+    uint8_t v;
+    CHECK(itemext_kind(0xBD44) == ITEMEXT_K_NAME && itemext_kind(0xC610) == ITEMEXT_K_VALUE);
+    CHECK(itemext_kind(0xC7A2) == ITEMEXT_K_STAT0 && itemext_kind(0xCA65) == ITEMEXT_K_STAT0 + 7);
+    CHECK(itemext_kind(0xC7A3) == ITEMEXT_K_NONE);
+    CHECK(itemext_read(&g_itemext, ITEMEXT_K_NAME, 2 * 201, &v) == 1 && v == (ITEMEXT_TEXT_BASE & 0xff));
+    CHECK(itemext_read(&g_itemext, ITEMEXT_K_NAME, 2 * 201 + 1, &v) == 1 && v == (ITEMEXT_TEXT_BASE >> 8));
+    CHECK(itemext_read(&g_itemext, ITEMEXT_K_VALUE, 2 * 201, &v) == 1 && v == (1234 & 0xff));
+    CHECK(itemext_read(&g_itemext, ITEMEXT_K_VALUE, 2 * 201 + 1, &v) == 1 && v == (1234 >> 8));
+    CHECK(itemext_read(&g_itemext, ITEMEXT_K_VALUE, 2 * 200, &v) == 0);          // ROM id
+    CHECK(itemext_read(&g_itemext, ITEMEXT_K_VALUE, 2 * 203, &v) == 0);          // not defined
+    CHECK(itemext_read(&g_itemext, ITEMEXT_K_STAT0 + 1, 201, &v) == 1 && (int8_t)v == -6);
+    CHECK(itemext_read(&g_itemext, ITEMEXT_K_STAT0, 100, &v) == 0);              // ROM row
+    CHECK(itemext_read(&g_itemext, ITEMEXT_K_STAT0, 150, &v) == 0);              // ROM ids stay ROM
+    CHECK(itemext_read(&g_itemext, ITEMEXT_K_STAT0 + 2, 150, &v) == 0);          // other columns: ROM
+    CHECK(itemext_read(&g_itemext, ITEMEXT_K_STAT0, 230, &v) == 1 && v == 0);    // undefined new id
+    CHECK(itemext_read(&g_itemext, ITEMEXT_K_TYPE, 201, &v) == 1 && v == 0);
+    CHECK(itemext_read(&g_itemext, ITEMEXT_K_TYPE, 202, &v) == 1 && v == ITEMEXT_TYPE_DEFAULT);
+    CHECK(itemext_text(&g_itemext, ITEMEXT_TEXT_BASE, &v) == 1 && v == 'N');
+    CHECK(itemext_text(&g_itemext, ITEMEXT_TEXT_BASE + 9, &v) == 1 && v == 0);
+    CHECK(itemext_text(&g_itemext, ITEMEXT_TEXT_BASE + 16, &v) == 0);
+
+    // a later mod can change one cell of an existing new item
+    t = tsv("201\t\t\t\t\t\t\t\t\t\t\t3\n");
+    CHECK(itemext_split(t, "m2/items.tsv", &rest, err, sizeof err) == 0);
+    free(rest);
+    free(t);
+    CHECK(itemext_finalize(&g_itemext, err, sizeof err) == 0 && g_itemext.type[0] == 3 && g_itemext.value[0] == 1234);
+
+    // errors name file:line
+    itemext_reset();
+    t = tsv("201\tA\t1\t0\t0\t0\t0\t0\t0\t0\t0\t\n255\tB\t1\t0\t0\t0\t0\t0\t0\t0\t0\t\n");
+    CHECK(itemext_split(t, "m/items.tsv", &rest, err, sizeof err) == -1 && strstr(err, "m/items.tsv:3:") && strstr(err, "255"));
+    free(t);
+    itemext_reset();
+    t = strdup("id\tname\tvalue\n201\tA\t1\n");        // columns missing
+    CHECK(itemext_split(t, "m/items.tsv", &rest, err, sizeof err) == -1 && strstr(err, "m/items.tsv:2:") && strstr(err, "'str'"));
+    free(t);
+    itemext_reset();
+    t = tsv("201\t\t1\t0\t0\t0\t0\t0\t0\t0\t0\t\n");   // empty name
+    CHECK(itemext_split(t, "m/items.tsv", &rest, err, sizeof err) == -1 && strstr(err, "m/items.tsv:2:") && strstr(err, "'name'"));
+    free(t);
+    itemext_reset();
+    t = tsv("201\tA\t70000\t0\t0\t0\t0\t0\t0\t0\t0\t\n");
+    CHECK(itemext_split(t, "m/items.tsv", &rest, err, sizeof err) == -1 && strstr(err, "m/items.tsv:2:") && strstr(err, "value"));
+    free(t);
+    itemext_reset();
+    t = tsv("201\tA\t1\t0\t0\t0\t0\t0\t0\t0\t0\t13\n");
+    CHECK(itemext_split(t, "m/items.tsv", &rest, err, sizeof err) == -1 && strstr(err, "m/items.tsv:2:") && strstr(err, "type"));
+    free(t);
+    itemext_reset();
+    t = tsv("5\tA\t1\t0\t0\t0\t0\t0\t0\t0\t0\t4\n");
+    CHECK(itemext_split(t, "m/items.tsv", &rest, err, sizeof err) == -1 && strstr(err, "m/items.tsv:2:") && strstr(err, "type"));
+    free(t);
+
+    // gaps and overflow
+    itemext_reset();
+    t = tsv("203\tA\t1\t0\t0\t0\t0\t0\t0\t0\t0\t\n");
+    CHECK(itemext_split(t, "m/items.tsv", &rest, err, sizeof err) == 0);
+    free(rest);
+    free(t);
+    CHECK(itemext_finalize(&g_itemext, err, sizeof err) == -1 && strstr(err, "item 201"));
+    itemext_reset();
+    {
+        char rows[8192] = "";
+        for (int i = 0; i < 54; i++) {
+            char r[200];
+            snprintf(r, sizeof r, "%d\t%032d\t1\t0\t0\t0\t0\t0\t0\t0\t0\t\n", 201 + i, i);
+            strcat(rows, r);
+        }
+        t = tsv(rows);
+        CHECK(itemext_split(t, "m/items.tsv", &rest, err, sizeof err) == 0);
+        free(rest);
+        free(t);
+        CHECK(itemext_finalize(&g_itemext, err, sizeof err) == -1 && strstr(err, "m/items.tsv:") && strstr(err, "do not fit"));
+    }
+    itemext_reset();
+    return g_failures != 0;
+}

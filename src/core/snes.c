@@ -12,6 +12,7 @@ uint8_t g_wram[0x20000];
 uint8_t g_sram[0x2000];
 uint8_t g_mdr;
 uint8_t *g_rptr[4096];
+uint8_t *g_fptr[4096];
 uint8_t *g_wptr[4096];
 uint8_t g_mspeed[4096];
 
@@ -84,9 +85,11 @@ void mem_init(void) {
                 r = g_rom + rom_offset(b, (p << 12) | 0x8000);
             }
             g_rptr[pg] = r;
+            g_fptr[pg] = r;
             g_wptr[pg] = w;
         }
     }
+    itemov_mem_init();
     mem_update_speed();
 }
 
@@ -100,6 +103,7 @@ static void joy_auto_read(void) {
 int g_joy_trace;
 uint8_t mmio_read(uint32_t a) {
     uint32_t b = a >> 16, lo = a & 0xffff;
+    if (g_itemov_on) { uint8_t v; if (itemov_try(a, &v)) return v; }
     if (g_joy_trace && ((lo >= 0x4218 && lo <= 0x421f) || lo == 0x4016 || lo == 0x4017 || lo == 0x4212))
         fprintf(stderr, "joyread %04X pc=%02X:%04X\n", lo, cpu.pb, cpu.pc);
     if (!is_sys_bank(b) || lo < 0x2000 || lo >= 0x6000) return g_mdr;

@@ -145,6 +145,7 @@ int main(int argc, char **argv) {
         }
     }
     g_rom_size = (uint32_t)rom_size;
+    itemov_install();
     sram_init(o->no_sram);
     recomp_init();
     for (int t = 0; t < ntrace; t++)

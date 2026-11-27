@@ -24,7 +24,8 @@ extern uint8_t g_wram[0x20000];
 extern uint8_t g_sram[0x2000];
 extern uint8_t g_mdr; // open bus
 
-extern uint8_t *g_rptr[4096]; // 4KB pages, NULL => MMIO / unmapped
+extern uint8_t *g_rptr[4096]; // 4KB pages for data reads, NULL => MMIO / unmapped / special read (item overlay)
+extern uint8_t *g_fptr[4096]; // the same pages for instruction fetch and the overlay's own ROM reads: never special
 extern uint8_t *g_wptr[4096];
 extern uint8_t g_mspeed[4096];
 
@@ -32,6 +33,12 @@ uint8_t mmio_read(uint32_t a);
 void mmio_write(uint32_t a, uint8_t v);
 void mem_init(void);
 void mem_update_speed(void);
+// Item table overlay (src/core/itemov.c): mods that add items 201..254. Pages of the item tables get a NULL
+// g_rptr entry so data reads reach mmio_read -> itemov_try; fetches keep using g_fptr.
+extern int g_itemov_on;
+void itemov_install(void);          // after the mods are applied and g_rom is set
+void itemov_mem_init(void);         // at the end of mem_init
+int itemov_try(uint32_t a, uint8_t *out);
 
 #ifdef OGRE_WATCH
 extern uint32_t g_watch_lo, g_watch_hi;
@@ -62,7 +69,7 @@ static inline uint8_t fetch8_at(uint32_t a) {
     a &= 0xffffff;
     uint32_t pg = a >> 12;
     g_cyc += g_mspeed[pg];
-    uint8_t *p = g_rptr[pg];
+    uint8_t *p = g_fptr[pg];
     if (p) return p[a & 0xfff];
     return mmio_read(a);
 }

@@ -1,0 +1,3 @@
+# A new item: ids 201..254 are new rows. Every column is required (type is optional, 0..12, default 12).
+id	name	value	str	int	res_physical	res_fire	res_cold	res_lightning	res_black	res_white	type
+201	NEW SWORD	1234	11	-3	5	0	0	0	0	0	0

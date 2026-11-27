@@ -211,6 +211,10 @@ def main():
                     f.write(f"  FETCH_CYC(0x{ia:06X}, {ln});\n")
                     nxt = ((ia & 0xffff) + ln) & 0xffff
                     body, term = emit(op, im, ix, operand, nxt, ia & 0xffff)
+                    if OPS[op][1] in ("long", "longx") and (operand >> 16) & 0x7f == 7 and 0xBD44 <= (operand & 0xffff) <= 0xCA65:
+                        # item table reader (src/core/itemov.c): the item overlay recognises the reader by the
+                        # address after the instruction, which the interpreter has in cpu.pc at that point
+                        f.write(f"  cpu.pc = 0x{nxt:X};\n")
                     f.write("  {\n    " + "\n    ".join(body) + "\n  }\n")
                     last_term = term
                 if not last_term:
