@@ -57,7 +57,7 @@ add_library(ogre_engine STATIC
   src/core/runtime.c src/core/snes.c src/core/dma.c src/core/hooks.c src/core/itemov.c src/core/classov.c
   src/video/ppu.c src/audio/apu.c
   src/ui/ui.c
-  src/game/text_engine.c src/game/world_map.c src/game/widget_menu.c src/game/prompts.c src/game/battle_menu.c
+  src/game/text_engine.c src/game/world_map.c src/game/scroll_map.c src/game/tarot_deck.c src/game/widget_menu.c src/game/prompts.c src/game/battle_menu.c
   src/game/title_screen.c src/game/save_slots.c src/game/icon_rows.c src/game/name_entry.c src/game/options_screen.c
   src/game/unit_picker.c
   "${GEN_DIR}/interp.c"

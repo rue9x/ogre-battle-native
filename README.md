@@ -108,6 +108,8 @@ into controller presses:
 | Text windows: dialogue choices (Tarot questions, yes/no, unit lists, battle plan and Tarot lists, shop item lists, ...) | `00:E8C7` | `src/game/text_engine.c` |
 | Amount prompt (how many to buy) | `00:DD22` | `src/game/text_engine.c` |
 | "Next page" / info boxes / messages | `00:DBAF`, `00:DE0F`, `02:8505` | `src/game/prompts.c` |
+| World-map scroll (pick the next stage): hover moves the hand, click starts the stage, edge scrolling | `04:ABEF` | `src/game/scroll_map.c` |
+| Tarot card pick (fan of 16 cards) | `04:F4A6` | `src/game/tarot_deck.c` |
 | World map: cursor follows the pointer, click commands (select unit, choose destination, ...), edge scrolling | `00:B1E0`, `00:AF87`, `00:B590` | `src/game/world_map.c` |
 | Map widget menus (unit commands, X menu, army screen icon bars) | `02:ED39` | `src/game/widget_menu.c` |
 | Battle command bar (Tarot card / attack plan / retreat) | `03:CB02` | `src/game/battle_menu.c` |
@@ -135,7 +137,7 @@ works without changes. Named WRAM locations live in `src/game/wram.h`.
 3. Write a module that registers a hook at the loop and calls `ui_add_target` for each option.
 
 Screens not covered yet still work with the
-keyboard or pad.
+keyboard or pad. Per-screen coverage and gaps: [docs/UI.md](docs/UI.md).
 
 - **F5 / F7, or Guide+RB / Guide+LB:** save / load state (`user/ogre.state`)
 - **Tab, or hold right-stick click:** fast-forward

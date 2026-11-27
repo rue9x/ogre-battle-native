@@ -43,6 +43,8 @@ static int name_entry_poll(void) {
     int clicked = ui_take_click(&button);
     if (clicked != -2 && button == UI_CLICK_RIGHT) { cpu.pc = DELETE_CHAR; return 1; }
     if (clicked >= 0) {
+        // END is drawn over the last two cells of the bottom row, but the game's cursor sits on the first
+        if (clicked == (ROWS - 1) * COLS + COLS - 1) clicked--;
         if (clicked == cur) { cpu.pc = TYPE_CHAR; return 1; }
         pending_type = clicked;
         move_cursor(clicked);

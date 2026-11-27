@@ -97,6 +97,11 @@ static int text_cell_rect(int cell_col, int cell_row, int ncols, int *x, int *y,
         int wx = (int16_t)ram16(RAM_TEXTWIN_X), wy = (int16_t)ram16(RAM_TEXTWIN_Y);
         *w = 6 * ncols;
         *h = 16;
+        // The box position variables are stale when a screen draws its own box (the name
+        // confirmation on the name-entry screen): then the sprite grid is the truth.
+        int gx, gy;
+        int grid = sprite_grid_origin(0x000, &gx, &gy);
+        if (grid && (gy - wy > 24 || wy - gy > 24)) { wx = gx; wy = gy; }
         if (wx >= -256 && wx < 256 && wy >= -256 && wy < 256) {
             *x = wx + 6 * cell_col - 2;
             *y = wy + 16 * cell_row - 1;

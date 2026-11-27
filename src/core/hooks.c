@@ -34,6 +34,8 @@ HookFn hook_find(uint32_t key) {
 
 void text_engine_install(void);
 void world_map_install(void);
+void scroll_map_install(void);
+void tarot_deck_install(void);
 void widget_menu_install(void);
 void prompts_install(void);
 void battle_menu_install(void);
@@ -47,6 +49,8 @@ void unit_picker_install(void);
 void hooks_install_all(void) {
     text_engine_install();
     world_map_install();
+    scroll_map_install();
+    tarot_deck_install();
     widget_menu_install();
     prompts_install();
     battle_menu_install();

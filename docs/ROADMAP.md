@@ -32,7 +32,7 @@ Status key: **done**, **partial**, **todo**.
 
 ## Milestone 3: native mouse interface coverage
 
-Done screens are listed in the README "Mouse" table.
+Done screens are listed in the README "Mouse" table; the screen-by-screen audit with gaps is in [UI.md](UI.md).
 
 | Screen | Status |
 |---|---|
@@ -41,6 +41,7 @@ Done screens are listed in the README "Mouse" table.
 | Shops (opened from the unit command bar on a town with a shop; item list via the `00:E8C7` choice hook, middle click = item info; amount prompt `00:DD22` with wheel) | done |
 | Formation / unit organize screens (formation, status, remove, change class incl. class list, change leader, items) | done |
 | Status pages (VIEW STATUS: unit panel pick, character pick) | done |
+| World-map scroll stage select, tarot card pick, new-game speech, name-confirm Yes/No (OGRE-58) | done |
 | Inventory / item use (map menu by right click, ITEMS bar, item list, unit and character pick; tested with HEAL: same result as the keyboard path) | done |
 
 ## Milestone 4: content decoding for mods
