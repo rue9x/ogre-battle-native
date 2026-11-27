@@ -75,6 +75,7 @@ static inline uint8_t fetch8_at(uint32_t a) {
 #define HBLANK_START 1096
 
 extern uint32_t g_frame_count;
+extern int g_trace_cgram, g_cgram_dma;
 extern volatile int g_frame_done;
 extern uint16_t g_vcounter;
 extern uint64_t g_line_base;

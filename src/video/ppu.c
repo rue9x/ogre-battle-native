@@ -3,9 +3,12 @@
 #include <string.h>
 #include <stdio.h>
 #include "snes.h"
+#include "cpu.h"
 
 uint32_t g_framebuf[256 * 240];
 uint8_t g_ppu_overscan;
+int g_trace_cgram;      // --trace-cgram: log CGRAM writes (debug only)
+int g_cgram_dma;        // set while dma.c logs a whole CGRAM DMA
 
 static uint8_t vram[0x10000];
 static uint16_t cgram[256];
@@ -179,7 +182,12 @@ void ppu_write(uint16_t reg, uint8_t v) {
     case 0x21: cgaddr = v << 1; break;
     case 0x22:
         if (!(cgaddr & 1)) cg_latch = v;
-        else cgram[(cgaddr >> 1) & 0xff] = ((v & 0x7f) << 8) | cg_latch;
+        else {
+            cgram[(cgaddr >> 1) & 0xff] = ((v & 0x7f) << 8) | cg_latch;
+            if (g_trace_cgram && !g_cgram_dma)
+                fprintf(stderr, "cgram frame %u pc %02X:%04X write idx %02X = %04X\n", g_frame_count, cpu.pb, cpu.pc,
+                        (cgaddr >> 1) & 0xff, cgram[(cgaddr >> 1) & 0xff]);
+        }
         cgaddr = (cgaddr + 1) & 0x1ff;
         break;
     case 0x23: w12sel = v; break;
@@ -588,6 +596,7 @@ void ppu_render_line(int line) {
 
 // debug access
 uint8_t *ppu_vram(void) { return vram; }
+int ppu_cgaddr(void) { return (cgaddr >> 1) & 0xff; }
 uint16_t *ppu_cgram(void) { return cgram; }
 uint8_t *ppu_oam(void) { return oam; }
 

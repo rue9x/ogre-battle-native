@@ -46,6 +46,7 @@ static void usage(void) {
             "  --headless N        run N frames without a window\n"
             "  --script FILE       scripted joypad input: 'from to BUTTON,BUTTON' per line\n"
             "  --shot F:FILE.png   save a screenshot at frame F (repeatable)\n"
+            "  --trace-cgram       log CGRAM writes and DMAs to stderr (use with --interp)\n"
             "  --hash              print per-frame state hash (headless)\n"
             "  --cov FILE          append interpreter-fallback block keys to FILE\n"
             "  --scale N           window scale (default 3)\n");
@@ -108,6 +109,7 @@ int main(int argc, char **argv) {
             unsigned b, a;
             if (sscanf(argv[++i], "%x:%x", &b, &a) == 2) trace[ntrace++] = b << 16 | a;
         }
+        else if (!strcmp(argv[i], "--trace-cgram")) g_trace_cgram = 1;
         else if (!strcmp(argv[i], "--log-interp")) { extern int g_interp_log; g_interp_log = 1; }
         else if (!strcmp(argv[i], "--cov") && i + 1 < argc) g_cov_file = fopen(argv[++i], "a");
         else if (!strcmp(argv[i], "--scale") && i + 1 < argc) o->scale = atoi(argv[++i]);

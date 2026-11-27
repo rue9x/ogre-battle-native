@@ -219,6 +219,8 @@ Headless test tools:
 - `--oam-dump F`: print the sprites and per-line background state at frame F.
 - `--dump-ppu F:file`: write the PPU state at frame F (VRAM, CGRAM, OAM, then registers, in save-state order).
 - `--trace-call BB:AAAA`: print the registers each time the game enters that routine (up to 8; e.g. `00:9893`, the LZ decoder).
+- `--trace-cgram`: log every CGRAM write and CGRAM DMA to stderr, one line each: frame, the PC of the code that
+  ran (use `--interp` so the PC is the original code), the DMA source, and the colour index range. Off by default.
 - `--dump-apu F:file`: write the APU state at frame F (64 KB audio RAM, SPC700 state, then the DSP registers).
 - `tools/fuzzscript.py` generates randomized input scripts.
 - `tools/probe.py` explores from a save state and writes a screenshot montage.

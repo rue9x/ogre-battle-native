@@ -166,7 +166,9 @@ Per sheet (the exported PNG uses the palette marked "export"):
 | Battle screen BG | `04:8C56`, 256 bytes = 8 palettes of 16, copied to CGRAM 0 by `04:85B7`. `menu_panel_tiles` is drawn with palette 1 (export) and 2; `font_2bpp` with 2bpp palettes 0 (export), 1 and 3; `cloud_backdrop`, `terrain_common_tiles`, `character_sprites` with several. | verified (code, battle dump) |
 | Battle unit sprites (master 0-49) | Per class, built by `01:F680`: descriptor = `01:E523 + 2*(class-1)` (u16): bits 10-14 = ramp for colours 2-6, bits 5-9 = ramp for colours 7-11 (ramps: `04:DDAD + 10*n`, 32 ramps), bits 0-4 = 3-colour set for colours 12-14 (`04:DEED + 6*n`, 32 sets); colour 1 = `0x0842`, colour 15 = `0x7FFF`; staged at `7F:769C`. `$CC` = class id. Reproduces all six OBJ palettes of the first battle exactly (Lord 78, Fighter 1 x3, Ice Giant/Cleric, Wizard 108). Sheet per class: `01:E357[class]` = master index (`$25` = Lord: 37 or 38 by `$7E:F620`, `03:8957`). Export: palette of the lowest class using the sheet. | verified (code, battle dump) |
 | Bust portraits (master 274-288) | LZ block at file `0x131ED7` (bank `$26`, not in the master table; decoded to `7F:4000` from `05:DF13`): 77 palettes of 16 colours. Bust N uses palette N: `05:BB8E` copies 32 bytes from `7F:4000 + 32*N` to CGRAM `$B0` (palette 11) or `$C0` (palette 12, second slot). Verified: bust `$2F` (Warren) = CGRAM palette 11 on the map. Busts 0-59 are on the 15 bust sheets; palettes 60-76 belong to other pictures. | verified (code, map dump) |
-| Battle effects | BG2 palette 3 during a spell; changes per frame (not a fixed ROM run). | not found |
+| Mode 7 stage map (`mode7_overworld_tiles`, stage map previews) | 4 sets of 256 colours at `0A:E000 + 0x200 * n` (file `0x56000`), the 8bpp pixel value is the colour number. `00:B0A1` picks two sets (`00:B154` turns a set number into `0A:E000 + 0x200 * n`; `$FF` means the WRAM palette itself), `00:CC4C` computes per-channel 16-bit steps from the first to the second (accumulators `7E:3A40`, steps `7E:4040`, 6 bytes per colour) and `00:CD00` adds one step per call and writes the BGR555 result to `7E:4640` (256 colours; `7E:4740..` is the animated half, fade at `00:CD00` too). `00:9DE0`/`00:A0E1` DMA `7E:4640` to CGRAM `00..AF` and `D0..FF` (`B0..CF` hold bust palettes). Stage 0 fades from set 0 toward set 1. Export: set 0 (stage map previews use it). Colours 0-3 of a stage map are mostly water and grass ramps. | verified (code, trace, stage 0 dump); which set each stage starts from and what sets 2-3 are used for: unverified |
+| Mode 7 sky gradient | Not a palette run: HDMA (mode 3 on `$2121`, i.e. CGRAM colour 0 per scanline) from a table at `00:BA1A` on the map; the data at `0A:E800..0A:EEFF` (file `0x56800..`) are more gradient tables (`0000 cccc` pairs). | seen in trace; table contents not decoded |
+| Battle effects (spells), BG2 palette 3 = CGRAM `30..3F` | A 16-colour palette at `04:DFAD + 32 * n` (file `0x25FAD`). `03:B2E2` copies it to `7F:76A0` (the staging area of the unit palettes), then every 4th frame `03:B341` rotates a colour range one step (colour cycling; stage ICECLOUD: palette `04:E02D` = n 4, range colours 1..12), and `00:9DE0` uploads `7F:76A0` to CGRAM `30`. So the per-frame change is a rotation of stored colours, not a computed colour. `03:B2FD` rotates the other way. | verified for ICECLOUD (trace + mod screenshot); table extent (40 rows assumed), the rotation range per spell and the n for other spells: unverified |
 
 Other palette sources seen:
 
@@ -177,10 +179,14 @@ Other palette sources seen:
 * `01:E1FA`, `01:E23A`, `01:E27A`, `01:E29A`, `01:E2BA`: more battle palettes loaded next to the terrain one (`04:8614`
   ..`04:8652`, `04:85FD` for scene `$F93E` = `$23`); not mapped to sheets.
 
-Not found: palettes for backdrops, title art and the overworld map.
+Not found: palettes for backdrops and title art.
 
 Palettes that mods can edit (TSV tables, see MODDING.md): `pal_battle_ui`, `pal_terrain`, `pal_tarot`,
-`pal_unit_ramps`.
+`pal_unit_ramps`, `pal_unit_sets`, `pal_mode7` (4 sets of 256), `pal_effect` (spell palettes).
+
+Tracing: `ogre --interp --headless N --load-state S --trace-cgram` logs every CGRAM write and DMA (frame, PC, source, colour
+index range) and one line per HDMA channel that writes CGRAM. Writes made by HDMA are not logged one by one. With the
+`-DOGRE_WATCH` build, `--watch` (reads) plus a temporary write hook found the writers of `7E:4640` and `7F:76A0`.
 
 ### 3.7 System font (`12:8000`)
 
@@ -230,7 +236,7 @@ The first stage starts from the world-map scroll: cancel the menu with B, the cu
 
 49152 bytes = 3 sets of 256 8bpp tiles (16 KB each), matching the Mode 7 VRAM char layout (the 128x128 map bytes go
 in the low bytes, characters in the high bytes). Appears to be three overworld tile sets. The 128x128 map data
-itself is not in this block. Loader not traced (not reached by the available save states).
+itself is not in this block. Loader not traced (not reached by the available save states). Its palette is in 3.6 (`pal_mode7`).
 
 ## 5. Uncompressed graphics and palettes in ROM (seen as DMA sources)
 

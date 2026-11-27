@@ -105,7 +105,9 @@ int main(void) {
           mi.master == master_of[4]);
     CHECK(stagemap_info(img, size, 30, &mi, err, sizeof err) != 0 && strstr(err, "stage 30"));
 
-    // export
+    // export (preview palette = set 0 of the Mode 7 palette table at 0x56000: colour 1 red, colour 255 white)
+    img[0x56000 + 2] = 0x1F;
+    img[0x56000 + 2 * 255] = 0xFF; img[0x56000 + 2 * 255 + 1] = 0x7F;
     CHECK(stagemap_write_pack(root, img, size, err, sizeof err) == 0);
     snprintf(p, sizeof p, "%s/maps/stage_04.tsv", root);
     char *tsv = read_text(p);
@@ -136,7 +138,7 @@ int main(void) {
         int t = tile_val(4, 5, 2), pt = ((t / 8) * 3 % 96) * 8 + t % 8;
         for (int py = 0; py < 8; py++)
             for (int px = 0; px < 8; px++) CHECK(idx[(2 * 8 + py) * w + 5 * 8 + px] == (uint8_t)(pt * 7 + py));
-        CHECK(pal[0] == 0 && pal[255] == 0xFFFFFF);
+        CHECK(pal[0] == 0 && pal[1] == 0xFF0000 && pal[255] == 0xFFFFFF);
         free(f); free(idx);
     }
 

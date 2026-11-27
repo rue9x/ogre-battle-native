@@ -257,6 +257,40 @@ static const TableColumn pal_unit_sets_cols[] = {
 };
 static const TableSchema pal_unit_sets_schema = { "pal_unit_sets", 32, pal_unit_sets_cols, 3 };
 
+// Mode 7 stage-map palettes (0A:E000, file 0x56000): 4 sets of 256 colours, row = colour number + 1 (the 8bpp pixel
+// value). 00:B0A1 loads two sets (descriptor -> 0A:E000 + 0x200 * n) into WRAM 7E:4640 and cross-fades from the first
+// to the second (00:CC4C computes per-channel steps, 00:CD00 applies them); stage 0 starts from set 0 toward set 1.
+static const TableColumn pal_mode7_cols[] = {
+    { .name = "set0", .kind = COL_COLOR, .offset = 0x56000, .count = 256, .stride = 2 },
+    { .name = "set1", .kind = COL_COLOR, .offset = 0x56200, .count = 256, .stride = 2 },
+    { .name = "set2", .kind = COL_COLOR, .offset = 0x56400, .count = 256, .stride = 2 },
+    { .name = "set3", .kind = COL_COLOR, .offset = 0x56600, .count = 256, .stride = 2 },
+};
+static const TableSchema pal_mode7_schema = { "pal_mode7", 256, pal_mode7_cols, 4 };
+
+// Spell / effect 16-colour palettes at 04:DFAD + 32 * n (file 0x25FAD). 03:B2E2 copies one to 7F:76A0, 03:B341
+// rotates a colour range one step every 4th frame, 00:9DE0 uploads it to CGRAM palette 3 of BG2 (index 0x30..0x3F).
+// Row n + 1. The row count (40) is a guess; rows 0-39 look like palettes, the end of the table is not verified.
+static const TableColumn pal_effect_cols[] = {
+    { .name = "c0", .kind = COL_COLOR, .offset = 0x25FAD, .count = 40, .stride = 32 },
+    { .name = "c1", .kind = COL_COLOR, .offset = 0x25FAF, .count = 40, .stride = 32 },
+    { .name = "c2", .kind = COL_COLOR, .offset = 0x25FB1, .count = 40, .stride = 32 },
+    { .name = "c3", .kind = COL_COLOR, .offset = 0x25FB3, .count = 40, .stride = 32 },
+    { .name = "c4", .kind = COL_COLOR, .offset = 0x25FB5, .count = 40, .stride = 32 },
+    { .name = "c5", .kind = COL_COLOR, .offset = 0x25FB7, .count = 40, .stride = 32 },
+    { .name = "c6", .kind = COL_COLOR, .offset = 0x25FB9, .count = 40, .stride = 32 },
+    { .name = "c7", .kind = COL_COLOR, .offset = 0x25FBB, .count = 40, .stride = 32 },
+    { .name = "c8", .kind = COL_COLOR, .offset = 0x25FBD, .count = 40, .stride = 32 },
+    { .name = "c9", .kind = COL_COLOR, .offset = 0x25FBF, .count = 40, .stride = 32 },
+    { .name = "c10", .kind = COL_COLOR, .offset = 0x25FC1, .count = 40, .stride = 32 },
+    { .name = "c11", .kind = COL_COLOR, .offset = 0x25FC3, .count = 40, .stride = 32 },
+    { .name = "c12", .kind = COL_COLOR, .offset = 0x25FC5, .count = 40, .stride = 32 },
+    { .name = "c13", .kind = COL_COLOR, .offset = 0x25FC7, .count = 40, .stride = 32 },
+    { .name = "c14", .kind = COL_COLOR, .offset = 0x25FC9, .count = 40, .stride = 32 },
+    { .name = "c15", .kind = COL_COLOR, .offset = 0x25FCB, .count = 40, .stride = 32 },
+};
+static const TableSchema pal_effect_schema = { "pal_effect", 40, pal_effect_cols, 16 };
+
 // Sound driver instrument table: uploaded to ARAM $1A00 by the boot chain (block 0x010E@1A00, data at file
 // 0x615AB), 45 records of 6 bytes. Verified against live DSP voice registers: a voice playing instrument i has
 // SRCN = sample, ADSR1/ADSR2/GAIN from the record. pitch = the driver's tuning value for the sample (higher =
@@ -309,7 +343,7 @@ static const TableSchema *const all[] = {
     &classes_schema, &items_schema, &shops_schema, &encounters_schema, &names_schema, &cities_schema,
     &class_change_schema, &recruit_schema, &messages_schema,
     &pal_battle_ui_schema, &pal_terrain_schema, &pal_tarot_schema, &pal_unit_ramps_schema,
-    &class_palette_schema, &pal_unit_sets_schema,
+    &class_palette_schema, &pal_unit_sets_schema, &pal_mode7_schema, &pal_effect_schema,
     &instruments_schema, &class_sprite_schema, &terrain_speed_schema,
 };
 

@@ -249,6 +249,8 @@ how each was found: [GRAPHICS.md](GRAPHICS.md), section 3.6.
 | `pal_tarot` | 22 | c1..c15 | tarot card art, row = card + 1 |
 | `pal_unit_ramps` | 32 | c1..c5 | dark-to-light ramps that the game combines into unit sprite palettes |
 | `pal_unit_sets` | 32 | c1..c3 | 3-colour sets for colours 12-14 of a unit palette |
+| `pal_mode7` | 256 | set0..set3 | stage map (Mode 7) colours, row = colour number + 1; the game fades from one set to another (stage 0: set 0 toward set 1) |
+| `pal_effect` | 40 | c0..c15 | spell effect palettes (BG2 palette 3), row = n + 1; row 5 is ICECLOUD; the game rotates a colour range every 4th frame |
 
 A unit's battle palette comes from its class: `class_palette` (125 rows, one per class) picks
 `ramp_a` (colours 2-6), `ramp_b` (colours 7-11) and `set` (colours 12-14), each a 0-based index

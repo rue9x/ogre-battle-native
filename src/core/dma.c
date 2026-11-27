@@ -1,5 +1,7 @@
 // General-purpose DMA and HDMA (8 channels).
+#include <stdio.h>
 #include "cpu.h"
+#include "snes.h"
 
 typedef struct {
     uint8_t dmap, bbad, a1b, dasb, ntrl, unused;
@@ -8,6 +10,7 @@ typedef struct {
 } Chan;
 
 static Chan ch[8];
+extern int ppu_cgaddr(void);
 uint8_t g_hdmaen;
 
 static const uint8_t pat_len[8] = {1, 2, 2, 4, 4, 4, 2, 4};
@@ -86,6 +89,12 @@ void dma_run(uint8_t mask) {
         int dec = c->dmap & 0x10;
         uint32_t count = c->das ? c->das : 0x10000;
         int k = 0;
+        int logged = g_trace_cgram && !dir && c->bbad == 0x22;
+        if (logged) {
+            fprintf(stderr, "cgram frame %u pc %02X:%04X dma src %02X:%04X idx %02X..%02X (%u bytes)\n", g_frame_count, cpu.pb,
+                    cpu.pc, c->a1b, c->a1t, ppu_cgaddr(), (ppu_cgaddr() + (int)(count / 2) - 1 + (count & 1)) & 0xff, count);
+            g_cgram_dma = 1;
+        }
         while (count--) {
             uint64_t save = g_cyc;
             transfer(dir, ((uint32_t)c->a1b << 16) | c->a1t, c->bbad + pat_off[mode][k & 3]);
@@ -94,6 +103,7 @@ void dma_run(uint8_t mask) {
             if (!fixed) c->a1t += dec ? -1 : 1;
         }
         c->das = 0;
+        if (logged) g_cgram_dma = 0;
     }
     if (g_cyc < g_next_event) return;
 }
@@ -104,6 +114,9 @@ void hdma_init(void) {
         c->done = 1;
         if (!(g_hdmaen & (1 << i))) continue;
         c->done = 0;
+        if (g_trace_cgram && (c->bbad == 0x22 || (c->bbad == 0x21 && (c->dmap & 7) >= 2)))
+            fprintf(stderr, "cgram frame %u pc %02X:%04X hdma table %02X:%04X (per-line CGRAM writes, mode %d bbad %02X)\n",
+                    g_frame_count, cpu.pb, cpu.pc, c->a1b, c->a1t, c->dmap & 7, c->bbad);
         c->a2a = c->a1t;
         uint32_t bank = (uint32_t)c->a1b << 16;
         c->ntrl = rd8(bank | c->a2a++);
@@ -124,6 +137,7 @@ void hdma_run(void) {
         Chan *c = &ch[i];
         if (!(g_hdmaen & (1 << i)) || c->done) continue;
         any = 1;
+        g_cgram_dma = g_trace_cgram && (c->bbad == 0x22 || (c->bbad == 0x21 && (c->dmap & 7) >= 2));   // HDMA: logged once at hdma_init
         uint32_t bank = (uint32_t)c->a1b << 16;
         int mode = c->dmap & 7;
         int dir = c->dmap >> 7;
@@ -148,6 +162,7 @@ void hdma_run(void) {
             c->do_transfer = 1;
         }
     }
+    g_cgram_dma = 0;
     g_cyc = save + (any ? 18 * 8 : 0);
 }
 

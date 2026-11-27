@@ -67,6 +67,8 @@ static uint8_t *tile_at(uint8_t *all, const StageMapInfo *m, int x, int y) {
     return all + (size_t)blk * BLOCK_BYTES + (size_t)(y % BLOCK_DIM) * BLOCK_DIM + x % BLOCK_DIM;
 }
 
+#define MODE7_PAL 0x56000u   // 0A:E000, set 0 of the pal_mode7 table
+
 static uint32_t viewing(int i) {
     unsigned r = (unsigned)(i >> 5) * 255 / 7, g = (unsigned)((i >> 2) & 7) * 255 / 7, b = (unsigned)(i & 3) * 255 / 3;
     return r << 16 | g << 8 | b;
@@ -83,6 +85,13 @@ int stagemap_write_pack(const char *pack_dir, const uint8_t *img, size_t size, c
                  "; [stage_map] file = x.tsv / stage = N (docs/MODDING.md). width/height are in tiles.\n");
     uint32_t pal[256];
     for (int i = 0; i < 256; i++) pal[i] = viewing(i);
+    // Mode 7 palette set 0 (0A:E000, schema pal_mode7) when the image holds it: the real colours of the map.
+    if (size >= MODE7_PAL + 512)
+        for (int i = 0; i < 256; i++) {
+            unsigned c = img[MODE7_PAL + 2 * i] | img[MODE7_PAL + 2 * i + 1] << 8;
+            unsigned r = c & 31, g = c >> 5 & 31, b = c >> 10 & 31;
+            pal[i] = (r << 3 | r >> 2) << 16 | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2);
+        }
     int rc = -1;
     size_t pdl;
     uint8_t *pool = lzblock_load(img, size, LZREF_OFFSET(STAGEMAP_POOL), NULL, &pdl, NULL, e, sizeof e);
