@@ -12,10 +12,17 @@
 #define ITEMEXT_STATS 8                   // str, int, res_physical, res_fire, res_cold, res_lightning, res_black, res_white
 #define ITEMEXT_TYPE_MAX 12               // item type (07:C518 table): index into the type name list of bank 06
 #define ITEMEXT_TYPE_DEFAULT 12           // plain item
-// Name text of the new items is served at 07:C7A3 .. C7A3+size (inside the equipment stat columns, which
-// the game only reads through the item readers, never as text).
-#define ITEMEXT_TEXT_BASE 0xC7A3u
-#define ITEMEXT_TEXT_SIZE 807
+#define ITEMEXT_DESC_MAX 160              // bytes of one description (markup bytes, without the END)
+// 07:C7A2 .. CB5B (the equipment stat columns from the second row on and the shop table) is only read by the
+// item readers (by their instruction, see itemov.c), never as plain data, so the overlay serves its own bytes there
+// for every other read: first the values of the new items (the shop list prints a price through a pointer into
+// the value table, 07:C610 + 2 * id, which for ids 201.. falls at 07:C7A2), then the text of names and
+// descriptions (the game copies those through pointers).
+#define ITEMEXT_VALUE_BASE 0xC7A2u
+#define ITEMEXT_VALUE_SIZE (2 * ITEMEXT_MAX)
+#define ITEMEXT_TEXT_BASE (ITEMEXT_VALUE_BASE + ITEMEXT_VALUE_SIZE)   // 07:C80E
+#define ITEMEXT_TEXT_END 0xCB5Bu
+#define ITEMEXT_TEXT_SIZE (ITEMEXT_TEXT_END - ITEMEXT_TEXT_BASE)     // 845
 
 typedef struct {
     int n;                                // after itemext_finalize: ids 201 .. 200+n are defined
@@ -25,9 +32,12 @@ typedef struct {
     uint16_t value[ITEMEXT_MAX];
     int8_t stat[ITEMEXT_STATS][ITEMEXT_MAX];
     uint8_t type[ITEMEXT_MAX];
+    uint8_t desc[ITEMEXT_MAX][ITEMEXT_DESC_MAX + 1];   // description markup bytes, END (0) included
+    uint8_t desclen[ITEMEXT_MAX];                      // 0 = none
     char src[ITEMEXT_MAX][96];            // file:line of the row, for messages
     // built by itemext_finalize
     uint16_t ptr[ITEMEXT_MAX];            // name pointer (bank 07 address)
+    uint16_t descptr[ITEMEXT_MAX];        // description pointer (bank 07 address; an empty string when none)
     uint8_t text[ITEMEXT_TEXT_SIZE];
     int text_used;
 } ItemExt;
@@ -38,19 +48,22 @@ void itemext_reset(void);
 
 // Split the items TSV of a mod: rows with id above 200 are stored in g_itemext (merged over earlier
 // mods), everything else is returned in *out (malloc'd) for table_encode with the same line numbers.
-// The optional column "type" is consumed here. A new row (id not defined yet) needs every column except
-// type; a row of an item that exists already may be partial. Errors name label:line.
+// The optional columns "type" and "description" are consumed here. A new row (id not defined yet) needs every column except
+// type and description; a row of an item that exists already may be partial. Errors name label:line.
 int itemext_split(const char *text, const char *label, char **out, char *err, size_t errlen);
 
 // After all mods: ids must be consecutive from 201, pack names and pointers. Errors name the row.
 int itemext_finalize(ItemExt *x, char *err, size_t errlen);
 
 // Engine side. Kinds of item table readers, found from the operand of a long-addressed load.
-enum { ITEMEXT_K_NAME = 0, ITEMEXT_K_VALUE = 1, ITEMEXT_K_TYPE = 2, ITEMEXT_K_STAT0 = 3 /* .. +7 */, ITEMEXT_K_NONE = -1 };
+enum { ITEMEXT_K_NAME = 0, ITEMEXT_K_VALUE = 1, ITEMEXT_K_TYPE = 2, ITEMEXT_K_STAT0 = 3 /* .. +7 */, ITEMEXT_K_ROM = 20 /* a reader of another table: plain ROM */, ITEMEXT_K_NONE = -1 };
 // Table base operand of "LDA long,X" in bank 07 -> kind, or ITEMEXT_K_NONE.
 int itemext_kind(uint32_t operand);
 // Answer a read for a kind: x = effective address - operand (the index register). Returns 1 and the byte
 // in *out when the overlay owns the value, 0 to read the ROM.
 int itemext_read(const ItemExt *x, int kind, uint32_t idx, uint8_t *out);
-// Name text window: byte at bank-07 address a, or 0.
+// Window byte (values, then name and description text) at bank-07 address a, or 0.
 int itemext_text(const ItemExt *x, uint32_t a, uint8_t *out);
+// Description pointer for item id (201..): the bank-07 address of its text (empty string when none), or 0 if id is
+// not a new item.
+uint16_t itemext_desc_ptr(const ItemExt *x, int id);

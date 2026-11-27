@@ -254,18 +254,33 @@ hash are the same as before.
   instruction in recompiled blocks). The operand picks the table: `BD44` name pointer (word, index 2 * id), `C610`
   value (word), `C518` type, `C7A2` str, `C807` int, `C86C C8D1 C936 C99B CA00 CA65` the six resistances (index = id).
   A read for id 201.. of such a reader is answered from `g_itemext`; every other read is the ROM byte.
-- Name text of new items is served at `07:C7A3..` (807 bytes) for reads that are not from one of those readers
-  (the text copy loops). That address range is the first stat columns: they are only read by the sited readers, which
-  get the ROM byte there. The name pointers of new items point into it.
+- The window `07:C7A2..CB5B` (the stat columns from id 201 on and the shop table) is only read by the sited readers, so
+  for every other read the overlay serves its own bytes there (OGRE-53): first the **values** of the new ids at
+  `C610 + 2 * id` = `C7A2 ..` (the shop list prints a price through a pointer into the value table, not through
+  `LDA long,X`; before this the price read garbage), then from `07:C80E` the **text** of the new items (845 bytes):
+  name and description of each item, one END byte each (the name pointers point into it; an item without description
+  has a single END byte). The shop table reader `05:9C56` (operand `CACA`) and the town kind text reader (operand
+  `C479`, a pointer table of town kinds, not an item table) are recognised as sited readers that always get the ROM byte.
+- Descriptions: the shop list shows a description with Select (`05:9C26`: `LDA #$1F` / `JSR 05:9E85`, block 148, string
+  = item id; 148 has 200 strings and no room for more, the largest block the game takes). `05:9E85` is hooked
+  (`item_desc`, key `05:9E85` m1x0): for A = `$1F` and an id of 201 or more it returns X = the text window address and
+  sets the bank byte `$49` = 07, so the text engine reads the string from the window. This is the only caller that asks
+  block 148 for an item (checked: the only `JSR 05:9E85` with `$1F`).
 - The two equipment tests (`06:8D67`, `09:981D`, 5 instructions up to the compare) are hooks (`item_equip_check`) that
   run the instructions with `interp_one` and clear the carry for new ids so that `BCC` is taken. They are registered
   only when items were added.
 - Checked (verified game, `stage0-start.state`, item 201 poked into `$157E`): the item list shows the new name, the
   unit screen of the owner adds the item's str (+11) and int (-3) when it is in the `7E:F5BC` list; recompiled and
-  `--interp` runs give the same per-frame hashes. **Not exercised**: shops (`05:9C56` and the value reads `05:9D24`,
-  `05:9D9C`, `06:8FED`), item descriptions, the resistance reads (`06:8F17`).
-- Limits: a new item has no description text, and the readers of the second table at `07:C479` (item kind text) are not
-  covered. Keep new names short: they share 807 bytes. If the engine ever recompiles `03:822E-8248`, `06:87B5`,
+  `--interp` runs give the same per-frame hashes.
+- Checked in OGRE-53 (verified game): a shop that lists 201 (`shops` table; shop index word table `$1C25`, owner
+  `$1C4D`, see the headless notes) shows NEW SWORD with its price (value x 10) and the description with Select; buying it
+  puts `C9 01` in `$157E` and takes the Goth; `give_item C9` from a partial `[events]` script adds the item; the equipment
+  screen reads the six resistances (`06:8F17`) of an item of the `7E:F5BC` list (`dp $06,$08,$0A,$0C,$0E,$10` = 5,6,7,8,9,10 for a
+  test item). Recompiled and `--interp` runs give the same hashes with the mod on; without mods the hashes are those of
+  before.
+- Limits: names and descriptions share 845 bytes (a description is up to 160 bytes). The kind text of an item is its
+  `type` (the type name list `07:C5F6`, ROM); the table at `07:C479` is the town kind text, not an item one. If the
+  engine ever recompiles `03:822E-8248`, `06:87B5`,
   `06:87D7`, `06:8F17-8F35`, `05:9D24`, `05:9D9C`, `06:8FED`, `02:8BBA` etc. these sites already get their pc set.
 
 ## Id bounds seen in code (class)

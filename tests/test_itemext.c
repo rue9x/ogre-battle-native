@@ -32,7 +32,7 @@ int main(void) {
     CHECK(g_itemext.n == 2);
     CHECK(g_itemext.value[0] == 1234 && g_itemext.stat[0][0] == 5 && g_itemext.stat[1][0] == -6);
     CHECK(g_itemext.type[0] == 0 && g_itemext.type[1] == ITEMEXT_TYPE_DEFAULT);
-    CHECK(g_itemext.ptr[0] == ITEMEXT_TEXT_BASE && g_itemext.ptr[1] == ITEMEXT_TEXT_BASE + 10);
+    CHECK(g_itemext.ptr[0] == ITEMEXT_TEXT_BASE && g_itemext.ptr[1] == ITEMEXT_TEXT_BASE + 11);
 
     // lookups: name pointer and value are words indexed 2 * id (+1 for the high byte)
     uint8_t v;
@@ -54,7 +54,17 @@ int main(void) {
     CHECK(itemext_read(&g_itemext, ITEMEXT_K_TYPE, 202, &v) == 1 && v == ITEMEXT_TYPE_DEFAULT);
     CHECK(itemext_text(&g_itemext, ITEMEXT_TEXT_BASE, &v) == 1 && v == 'N');
     CHECK(itemext_text(&g_itemext, ITEMEXT_TEXT_BASE + 9, &v) == 1 && v == 0);
-    CHECK(itemext_text(&g_itemext, ITEMEXT_TEXT_BASE + 16, &v) == 0);
+    CHECK(itemext_text(&g_itemext, ITEMEXT_TEXT_BASE + 17, &v) == 0);
+    // the value table is served for plain reads at 07:C610 + 2 * id (the shop list prints through such a pointer)
+    CHECK(itemext_text(&g_itemext, 0xC610 + 2 * 201, &v) == 1 && v == (1234 & 0xff));
+    CHECK(itemext_text(&g_itemext, 0xC610 + 2 * 201 + 1, &v) == 1 && v == (1234 >> 8));
+    CHECK(itemext_text(&g_itemext, 0xC610 + 2 * 202, &v) == 1 && v == 50);
+    CHECK(itemext_text(&g_itemext, 0xC610 + 2 * 203, &v) == 0);
+    CHECK(itemext_kind(0xCACA) == ITEMEXT_K_ROM && itemext_kind(0xC479) == ITEMEXT_K_ROM);
+    // no description: the pointer is an empty string
+    CHECK(itemext_desc_ptr(&g_itemext, 201) == ITEMEXT_TEXT_BASE + 10);
+    CHECK(itemext_text(&g_itemext, itemext_desc_ptr(&g_itemext, 201), &v) == 1 && v == 0);
+    CHECK(itemext_desc_ptr(&g_itemext, 200) == 0 && itemext_desc_ptr(&g_itemext, 203) == 0);
 
     // a later mod can change one cell of an existing new item
     t = tsv("201\t\t\t\t\t\t\t\t\t\t\t3\n");
@@ -62,6 +72,58 @@ int main(void) {
     free(rest);
     free(t);
     CHECK(itemext_finalize(&g_itemext, err, sizeof err) == 0 && g_itemext.type[0] == 3 && g_itemext.value[0] == 1234);
+
+    // descriptions: markup, kept after the name; a later mod can replace it; the text window must hold all
+    itemext_reset();
+    t = strdup("id\tname\tvalue\tstr\tint\tres_physical\tres_fire\tres_cold\tres_lightning\tres_black\tres_white\tdescription\n"
+               "201\tAB\t1\t0\t0\t0\t0\t0\t0\t0\t0\tHello{NL}Go\n"
+               "202\tCD\t1\t0\t0\t0\t0\t0\t0\t0\t0\t\n");
+    CHECK(itemext_split(t, "m/items.tsv", &rest, err, sizeof err) == 0);
+    free(rest);
+    free(t);
+    CHECK(itemext_finalize(&g_itemext, err, sizeof err) == 0);
+    uint16_t dp = itemext_desc_ptr(&g_itemext, 201);
+    CHECK(dp == ITEMEXT_TEXT_BASE + 3);
+    CHECK(itemext_text(&g_itemext, dp, &v) == 1 && v == 'H');
+    CHECK(itemext_text(&g_itemext, dp + 5, &v) == 1 && v != 0);               // the newline code is not END
+    CHECK(itemext_text(&g_itemext, dp + g_itemext.desclen[0], &v) == 1 && v == 0);
+    CHECK(g_itemext.ptr[1] == dp + g_itemext.desclen[0] + 1);
+    t = strdup("id\tname\tvalue\tstr\tint\tres_physical\tres_fire\tres_cold\tres_lightning\tres_black\tres_white\tdescription\n"
+               "201\t\t\t\t\t\t\t\t\t\t\tNew text\n");
+    CHECK(itemext_split(t, "m2/items.tsv", &rest, err, sizeof err) == 0);
+    free(rest);
+    free(t);
+    CHECK(itemext_finalize(&g_itemext, err, sizeof err) == 0);
+    CHECK(itemext_text(&g_itemext, itemext_desc_ptr(&g_itemext, 201), &v) == 1 && v == 'N');
+    // description on an original row, an unknown code and an overlong text are errors
+    itemext_reset();
+    t = strdup("id\tname\tvalue\tstr\tint\tres_physical\tres_fire\tres_cold\tres_lightning\tres_black\tres_white\tdescription\n"
+               "5\t\t\t\t\t\t\t\t\t\t\tx\n");
+    CHECK(itemext_split(t, "m/items.tsv", &rest, err, sizeof err) == -1 && strstr(err, "m/items.tsv:2:") && strstr(err, "description"));
+    free(t);
+    itemext_reset();
+    char big[400];
+    strcpy(big, "id\tname\tvalue\tstr\tint\tres_physical\tres_fire\tres_cold\tres_lightning\tres_black\tres_white\tdescription\n201\tA\t1\t0\t0\t0\t0\t0\t0\t0\t0\t");
+    for (int i = 0; i < ITEMEXT_DESC_MAX + 1; i++) strcat(big, "x");
+    strcat(big, "\n");
+    CHECK(itemext_split(big, "m/items.tsv", &rest, err, sizeof err) == -1 && strstr(err, "m/items.tsv:2:") && strstr(err, "description"));
+    itemext_reset();
+    // the window holds 845 bytes of names and descriptions: 6 items of 150 do not fit
+    {
+        char *b = malloc(4000);
+        strcpy(b, "id\tname\tvalue\tstr\tint\tres_physical\tres_fire\tres_cold\tres_lightning\tres_black\tres_white\tdescription\n");
+        for (int i = 0; i < 6; i++) {
+            char row[300];
+            int n = sprintf(row, "%d\tA\t1\t0\t0\t0\t0\t0\t0\t0\t0\t", 201 + i);
+            for (int k = 0; k < 150; k++) row[n++] = 'x';
+            row[n++] = '\n'; row[n] = 0;
+            strcat(b, row);
+        }
+        CHECK(itemext_split(b, "m/items.tsv", &rest, err, sizeof err) == 0);
+        free(rest);
+        CHECK(itemext_finalize(&g_itemext, err, sizeof err) == -1 && strstr(err, "do not fit"));
+        free(b);
+    }
 
     // errors name file:line
     itemext_reset();

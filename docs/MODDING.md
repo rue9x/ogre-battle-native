@@ -160,17 +160,18 @@ A mod can add items by writing rows with ids 201 to 254 in its `items` TSV. The 
 cannot grow; the new rows are kept by the game and answered when the item tables are read (docs/TABLES.md "Item
 overlay"). Rules:
 
-- A new row needs every column: `name`, `value`, `str`, `int` and the six `res_*`. An optional column `type` (0..12,
+- A new row needs every column: `name`, `value`, `str`, `int` and the six `res_*`. An optional column `description` (markup text,
+  `{NL}` is a new line, up to 160 bytes) is the text the shop list shows with Select; without it the box is empty. An optional column `type` (0..12,
   default 12 = plain item) picks the item type, which selects the type name the game shows. Examples from the game: 0
   SONIC, 1 DRAGON, 5 BLACK..., 11 NUE, 12 FOULTOME; the other values are not named yet. A column or cell that is missing or empty is an error that names the file and line.
 - Ids must be consecutive from 201 over all mods (a gap is an error), at most 254. An id above 254 is an error.
 - A later mod can change single cells of an existing new item (partial rows, empty cells are skipped), like for the
   original rows.
-- The names of all new items together, one terminator byte each, fit 807 bytes. A name is 1..32 bytes, with the same `{XX}` escapes as other
+- The names and descriptions of all new items together, one terminator byte each, fit 845 bytes. A name is 1..32 bytes, with the same `{XX}` escapes as other
   names (names of weapons end with a class glyph such as `{95}` in the game).
 - New items can be used with `give_item` / `take_item` in events (the id in hex, 201 = `C9`) and in the `shops`
-  table (shops are not tested in game yet). Stat bonuses work when the item is equipped (tested for `str` and `int`).
-- Not available yet: descriptions of new items.
+  table (a shop that lists it shows the name and the price, and buying it adds it to the inventory). Stat bonuses and
+  resistances work when the item is equipped.
 
 Example: `examples/mods/new-item`.
 

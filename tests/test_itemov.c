@@ -57,18 +57,24 @@ int main(void) {
     CHECK((int8_t)lda_long_x(0xC807, 201, 0) == -3);
     CHECK((int8_t)lda_long_x(0xC86C, 201, 0) == 5 && (int8_t)lda_long_x(0xCA65, 202, 0) == 8);
     CHECK(lda_long_x(0xC610, 2 * 201, 1) == 1234 && lda_long_x(0xC610, 2 * 202, 1) == 77);
-    CHECK(lda_long_x(0xBD44, 2 * 201, 1) == ITEMEXT_TEXT_BASE && lda_long_x(0xBD44, 2 * 202, 1) == ITEMEXT_TEXT_BASE + 3);
+    CHECK(lda_long_x(0xBD44, 2 * 201, 1) == ITEMEXT_TEXT_BASE && lda_long_x(0xBD44, 2 * 202, 1) == ITEMEXT_TEXT_BASE + 4);
     CHECK(lda_long_x(0xBD44, 2 * 200, 0) == 0x77);
     CHECK(lda_long_x(0xC518, 201, 0) == ITEMEXT_TYPE_DEFAULT);
 
     // a read of the same address by something that is not such a reader sees the ROM (or the name text)
-    uint8_t other[] = { 0xAD, 0xA3, 0xC7 };                   // LDA $C7A3: not a long load
+    uint8_t other[] = { 0xAD, 0x0E, 0xC8 };                   // LDA $C80E: not a long load
     put_code(0, 0x8000, other, sizeof other);
     memset(&cpu, 0, sizeof cpu);
     cpu.pb = 7; cpu.pc = 0x8003;
-    CHECK(rd8(0x07C7A3) == 'A' && rd8(0x07C7A4) == 'B' && rd8(0x07C7A5) == 0 && rd8(0x07C7A6) == 'C');
-    CHECK(rd8(0x07C7B0) == 0x41);                             // past the text: ROM
-    CHECK(rd8(0x87C7A3) == 'A');                              // the 87 mirror
+    CHECK(rd8(0x07C80E) == 'A' && rd8(0x07C80F) == 'B' && rd8(0x07C810) == 0 && rd8(0x07C811) == 0 && rd8(0x07C812) == 'C');
+    CHECK(rd8(0x07C7B0) == 0x41);                             // between the values and the text: ROM
+    CHECK(rd8(0x07C610 + 2 * 201) == (1234 & 0xff) && rd8(0x07C610 + 2 * 201 + 1) == (1234 >> 8));   // price pointer read
+    CHECK(rd8(0x07C610 + 2 * 202) == 77);
+    CHECK(rd8(0x07C610 + 2 * 203) == 0x00);                   // undefined id: ROM (zero in this image)
+    CHECK(rd8(0x87C80E) == 'A');                              // the 87 mirror
+    // a shop row read by its reader (LDA long,X 07:CACA) is ROM, not text
+    g_rom[7 * 0x8000 + (0xCACA + 3 - 0x8000)] = 0x66;
+    CHECK(lda_long_x(0xCACA, 3, 0) == 0x66);
 
     // recompiled blocks set cpu.pc before the instruction, then read through rd8
     memset(&cpu, 0, sizeof cpu);

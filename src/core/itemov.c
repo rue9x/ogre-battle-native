@@ -17,6 +17,7 @@
 #include "res/itemext.h"
 #include "hooks.h"
 
+
 int g_itemov_on;
 
 // 06:8D67 and 09:981D: the item screens ask "is the item in the unit's slot an equipment item" with CMP #$65 / BCC (ids
@@ -26,6 +27,24 @@ static int hook_equip_check(void) {
     for (int i = 0; i < 5; i++) interp_one();   // TDC, LDA $03AC, TAX, LDA $157E,X, CMP #$65
     uint32_t id = cpu.a & 0xff;
     if (id >= ITEMEXT_FIRST && id < (uint32_t)(ITEMEXT_FIRST + g_itemext.n)) cpu.fc = 0;
+    return 1;
+}
+
+// 05:9E85 (A = stage dialogue block - 117, X = string id) returns in X the address of a string of a dialogue block and
+// sets the bank byte $49. The shop list asks it for block 148 (A = $1F), string = item id, to show the item
+// description (05:9C26). Block 148 has 200 strings and no room for more, so for the new ids the answer is a pointer
+// into the overlay text window (bank 07, see itemext.h) instead: the text engine reads it like any other string.
+static int hook_item_desc(void) {
+    uint32_t id = cpu.x & 0xff;
+    if ((cpu.a & 0xff) != 0x1f || id < ITEMEXT_FIRST) return 0;
+    uint16_t p = itemext_desc_ptr(&g_itemext, (int)id);
+    if (!p) return 0;
+    cpu.x = p;
+    cpu.a = (cpu.a & 0xff00) | 0x07;
+    wr8((uint32_t)(cpu.d + 0x49) & 0xffff, 0x07);   // the bank byte of the pointer ($49)
+    cpu.fz = 0;
+    cpu.fn = 0;
+    cpu.pc = pull16() + 1;                  // RTS
     return 1;
 }
 
@@ -40,6 +59,7 @@ void itemov_install(void) {
     g_itemov_on = 1;
     hook_register(HOOK_KEY(6, 0x8D67, 1, 0), hook_equip_check, "item_equip_check");
     hook_register(HOOK_KEY(9, 0x981D, 1, 0), hook_equip_check, "item_equip_check2");
+    hook_register(HOOK_KEY(5, 0x9E85, 1, 0), hook_item_desc, "item_desc");
 }
 
 void itemov_mem_init(void) {

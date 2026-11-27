@@ -1,5 +1,6 @@
 #include "res/itemext.h"
 #include "res/table.h"
+#include "res/textcodec.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,6 +17,8 @@ static const struct { uint32_t operand; int kind; } kinds[] = {
     { 0xC7A2, ITEMEXT_K_STAT0 }, { 0xC807, ITEMEXT_K_STAT0 + 1 }, { 0xC86C, ITEMEXT_K_STAT0 + 2 },
     { 0xC8D1, ITEMEXT_K_STAT0 + 3 }, { 0xC936, ITEMEXT_K_STAT0 + 4 }, { 0xC99B, ITEMEXT_K_STAT0 + 5 },
     { 0xCA00, ITEMEXT_K_STAT0 + 6 }, { 0xCA65, ITEMEXT_K_STAT0 + 7 },
+    { 0xC479, ITEMEXT_K_ROM },          // town kind text pointers (not an item table)
+    { 0xCACA, ITEMEXT_K_ROM },          // shop rows: the overlay text window covers their addresses
 };
 
 void itemext_reset(void) { memset(&g_itemext, 0, sizeof g_itemext); }
@@ -66,7 +69,7 @@ int itemext_split(const char *text, const char *label, char **out, char *err, si
     if (!buf || buf_add(&o, "", 0) != 0) { seterr(err, errlen, "out of memory"); goto done; }
     int hdr = 0, lineno = 0, ncell = 0;
     int col_id = 0, col_type = -1;
-    int col_stat[ITEMEXT_STATS], col_name = -1, col_value = -1;
+    int col_stat[ITEMEXT_STATS], col_name = -1, col_value = -1, col_desc = -1;
     char *pos = buf;
     for (int i = 0; i < ITEMEXT_STATS; i++) col_stat[i] = -1;
     while (*pos) {
@@ -95,11 +98,12 @@ int itemext_split(const char *text, const char *label, char **out, char *err, si
                 if (!strcmp(cells[k], "type")) col_type = k;
                 else if (!strcmp(cells[k], "name")) col_name = k;
                 else if (!strcmp(cells[k], "value")) col_value = k;
+                else if (!strcmp(cells[k], "description")) col_desc = k;
                 for (int s = 0; s < ITEMEXT_STATS; s++) if (!strcmp(cells[k], stat_names[s])) col_stat[s] = k;
             }
             // the header without the type column
             for (int k = 0, first = 1; k < nc; k++) {
-                if (k == col_type) continue;
+                if (k == col_type || k == col_desc) continue;
                 if (!first) buf_add(&o, "\t", 1);
                 buf_add(&o, cells[k], strlen(cells[k]));
                 first = 0;
@@ -151,6 +155,7 @@ int itemext_split(const char *text, const char *label, char **out, char *err, si
                     }
                 for (int s = 0; s < ITEMEXT_STATS; s++) x->stat[s][ix] = 0;
                 x->type[ix] = ITEMEXT_TYPE_DEFAULT;
+                x->desclen[ix] = 0;
             }
             char e2[160];
             if (col_name >= 0 && *cells[col_name]) {
@@ -189,6 +194,25 @@ int itemext_split(const char *text, const char *label, char **out, char *err, si
                 }
                 x->type[ix] = (uint8_t)v;
             }
+            if (col_desc >= 0 && *cells[col_desc]) {
+                size_t n;
+                uint8_t *d = text_markup_encode(cells[col_desc], &n, e2, sizeof e2);
+                if (!d) { seterr(err, errlen, "%s:%d: column 'description': %s", label, lineno, e2); goto done; }
+                if (n < 1 || n > ITEMEXT_DESC_MAX) {
+                    free(d);
+                    seterr(err, errlen, "%s:%d: column 'description': a description is 1..%d bytes", label, lineno, ITEMEXT_DESC_MAX);
+                    goto done;
+                }
+                d[n] = 0;
+                if (text_string_length(d, n + 1, 0) != n + 1) {
+                    free(d);
+                    seterr(err, errlen, "%s:%d: column 'description': END inside the text (it is added automatically) or truncated arguments", label, lineno);
+                    goto done;
+                }
+                memcpy(x->desc[ix], d, n + 1);
+                x->desclen[ix] = (uint8_t)n;
+                free(d);
+            }
             x->defined[ix] = 1;
             snprintf(x->src[ix], sizeof x->src[ix], "%s:%d", label, lineno);
             buf_add(&o, "\n", 1);        // keep the line numbering
@@ -199,8 +223,13 @@ int itemext_split(const char *text, const char *label, char **out, char *err, si
                    ITEMEXT_FIRST, ITEMEXT_LAST);
             goto done;
         }
+        if (col_desc >= 0 && *cells[col_desc]) {
+            seterr(err, errlen, "%s:%d: column 'description' only exists for new items (ids %d..%d)", label, lineno,
+                   ITEMEXT_FIRST, ITEMEXT_LAST);
+            goto done;
+        }
         for (int k = 0, first = 1; k < nc; k++) {
-            if (k == col_type) continue;
+            if (k == col_type || k == col_desc) continue;
             if (!first) buf_add(&o, "\t", 1);
             buf_add(&o, cells[k], strlen(cells[k]));
             first = 0;
@@ -228,14 +257,19 @@ int itemext_finalize(ItemExt *x, char *err, size_t errlen) {
                    ITEMEXT_FIRST + i, ITEMEXT_FIRST, x->src[n - 1]);
             return -1;
         }
-        if (x->text_used + x->namelen[i] + 1 > ITEMEXT_TEXT_SIZE) {
-            seterr(err, errlen, "%s: the names of the new items do not fit (%d bytes in all)", x->src[i], ITEMEXT_TEXT_SIZE);
+        int dl = x->desclen[i] ? x->desclen[i] + 1 : 1;     // no description: one END byte
+        if (x->text_used + x->namelen[i] + 1 + dl > ITEMEXT_TEXT_SIZE) {
+            seterr(err, errlen, "%s: the names and descriptions of the new items do not fit (%d bytes in all)", x->src[i], ITEMEXT_TEXT_SIZE);
             return -1;
         }
         memcpy(x->text + x->text_used, x->name[i], x->namelen[i]);
         x->text[x->text_used + x->namelen[i]] = 0;
         x->ptr[i] = (uint16_t)(ITEMEXT_TEXT_BASE + x->text_used);
         x->text_used += x->namelen[i] + 1;
+        if (x->desclen[i]) memcpy(x->text + x->text_used, x->desc[i], dl);
+        else x->text[x->text_used] = 0;
+        x->descptr[i] = (uint16_t)(ITEMEXT_TEXT_BASE + x->text_used);
+        x->text_used += dl;
     }
     x->n = n;
     return 0;
@@ -271,7 +305,18 @@ int itemext_read(const ItemExt *x, int kind, uint32_t idx, uint8_t *out) {
     return 0;
 }
 
+uint16_t itemext_desc_ptr(const ItemExt *x, int id) {
+    if (id < ITEMEXT_FIRST || id > ITEMEXT_LAST || id - ITEMEXT_FIRST >= x->n) return 0;
+    return x->descptr[id - ITEMEXT_FIRST];
+}
+
 int itemext_text(const ItemExt *x, uint32_t a, uint8_t *out) {
+    if (a >= ITEMEXT_VALUE_BASE && a < ITEMEXT_VALUE_BASE + 2u * (uint32_t)x->n) {   // value table, read through a pointer
+        uint32_t i = a - ITEMEXT_VALUE_BASE;
+        uint16_t v = x->value[i >> 1];
+        *out = (uint8_t)(i & 1 ? v >> 8 : v);
+        return 1;
+    }
     if (a < ITEMEXT_TEXT_BASE || a >= ITEMEXT_TEXT_BASE + (uint32_t)x->text_used) return 0;
     *out = x->text[a - ITEMEXT_TEXT_BASE];
     return 1;
