@@ -1,0 +1,16 @@
+; Partial events file: replaces the opening script of stage 0 (S88E4 is its address in the
+; original image) and leaves every other script alone. Strings are numbers of the stage's
+; dialogue file (dialogue/NNN.tsv); this mod only picks which one is shown.
+script S88E4
+    show_picture 10     ; a different picture above the text box
+    say 5
+    end
+
+; A new script is any name that is not S<hex>. It is only kept when something reaches it, so a
+; table line has to point at it (and the region needs room for it):
+;
+; script my_scene
+;     say 6
+;     end
+; tables
+; town 0 0 my_scene

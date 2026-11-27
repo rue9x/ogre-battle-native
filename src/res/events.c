@@ -506,7 +506,7 @@ done:
     return rc;
 }
 
-int events_from_text(const char *text, uint8_t **img, size_t *size, const char *fname, char *err, size_t errlen) {
+static int events_from_full(const char *text, uint8_t **img, size_t *size, const char *fname, char *err, size_t errlen) {
     Tables t;
     if (tables_read(*img, *size, &t, err, errlen) != 0) return -1;
     Prog p = { 0 };
@@ -597,6 +597,419 @@ done:
     free(p.labels);
     free(p.tes);
     return rc;
+}
+
+// ---- partial overlays ----
+// A file with `script NAME` sections (and no `region` lines) replaces or adds single scripts. It is turned into a
+// full listing from the current image and imported by events_from_full, so every check of the full form applies.
+
+typedef struct { char *s; int orig; } PLine;
+typedef struct {
+    char name[48];
+    int region, line;
+    unsigned addr, slot, csize;
+    int changed, isnew, dropped, reach;
+    PLine *ln;
+    int nln, cap;
+} Chunk;
+typedef struct { Chunk *c; int n, cap; } Chunks;
+typedef struct { char *s; int orig; } TLine;
+typedef struct { TLine *t; int n, cap; } TLines;
+typedef struct { char *name; int chunk; } LabelRef;
+
+static void pl_add(Chunk *c, const char *s, int orig) {
+    if (c->nln == c->cap) { c->cap = c->cap ? c->cap * 2 : 16; c->ln = realloc(c->ln, (size_t)c->cap * sizeof *c->ln); }
+    c->ln[c->nln].s = strdup(s);
+    c->ln[c->nln].orig = orig;
+    c->nln++;
+}
+
+static void pl_free(Chunk *c) {
+    for (int i = 0; i < c->nln; i++) free(c->ln[i].s);
+    free(c->ln);
+    c->ln = NULL;
+    c->nln = c->cap = 0;
+}
+
+static Chunk *chunks_add(Chunks *cs) {
+    if (cs->n == cs->cap) { cs->cap = cs->cap ? cs->cap * 2 : 64; cs->c = realloc(cs->c, (size_t)cs->cap * sizeof *cs->c); }
+    Chunk *c = &cs->c[cs->n++];
+    memset(c, 0, sizeof *c);
+    return c;
+}
+
+static void tl_add(TLines *tl, const char *s, int orig) {
+    if (tl->n == tl->cap) { tl->cap = tl->cap ? tl->cap * 2 : 128; tl->t = realloc(tl->t, (size_t)tl->cap * sizeof *tl->t); }
+    tl->t[tl->n].s = strdup(s);
+    tl->t[tl->n].orig = orig;
+    tl->n++;
+}
+
+// Cut the comment, split at blanks (modifies ln). Returns the token count, -1 for too many.
+static int tokenize(char *ln, char **tok, int max) {
+    char *c = strchr(ln, ';');
+    if (c) *c = 0;
+    int nt = 0;
+    char *sv = NULL;
+    for (char *t = strtok_r(ln, " \t\r", &sv); t; t = strtok_r(NULL, " \t\r", &sv)) {
+        if (nt == max) return -1;
+        tok[nt++] = t;
+    }
+    return nt;
+}
+
+// "S88E4": the name the exporter gives a script at an address.
+static int is_addr_name(const char *s) {
+    if (s[0] != 'S' || strlen(s) != 5) return 0;
+    for (int i = 1; i < 5; i++)
+        if (!isxdigit((unsigned char)s[i])) return 0;
+    return 1;
+}
+
+static int cmp_lref(const void *a, const void *b) { return strcmp(((const LabelRef *)a)->name, ((const LabelRef *)b)->name); }
+
+static int lref_find(const LabelRef *l, int n, const char *name) {
+    int lo = 0, hi = n - 1;
+    while (lo <= hi) {
+        int m = (lo + hi) / 2, c = strcmp(name, l[m].name);
+        if (!c) return l[m].chunk;
+        if (c < 0) hi = m - 1; else lo = m + 1;
+    }
+    return -1;
+}
+
+typedef struct { char *p; size_t n, cap; int *map; int nmap, capmap; } Emit;
+
+static void emit(Emit *e, const char *s, int orig) {
+    size_t l = strlen(s);
+    if (e->n + l + 2 > e->cap) { e->cap = (e->n + l + 2) * 2; e->p = realloc(e->p, e->cap); }
+    memcpy(e->p + e->n, s, l);
+    e->p[e->n + l] = '\n';
+    e->p[e->n + l + 1] = 0;
+    e->n += l + 1;
+    if (e->nmap == e->capmap) { e->capmap = e->capmap ? e->capmap * 2 : 1024; e->map = realloc(e->map, (size_t)e->capmap * sizeof *e->map); }
+    e->map[e->nmap++] = orig;
+}
+
+static void emit_pad(Emit *e, unsigned n) {
+    while (n) {
+        unsigned k = n > 16 ? 16 : n;
+        char buf[16 * 3 + 8] = "    db";
+        for (unsigned i = 0; i < k; i++) strcat(buf, " 00");
+        emit(e, buf, 0);
+        n -= k;
+    }
+}
+
+// Parse the partial file. Scripts go to *P, table lines to *O.
+static int parse_partial_in(char *copy, const Chunks *base, Chunks *P, TLines *O, const char *fname, char *err, size_t errlen) {
+    int line = 0, rc = -1, in_tables = 0;
+    Chunk *cur = NULL;
+    char *next = copy;
+    while (next && *next) {
+        char *ln = next;
+        next = strchr(ln, '\n');
+        if (next) *next++ = 0;
+        line++;
+        char *cc = strchr(ln, ';');
+        if (cc) *cc = 0;
+        char *raw = strdup(ln);
+        char *tok[24];
+        int nt = tokenize(ln, tok, 24);
+        if (nt < 0) { free(raw); FAIL("too many tokens"); }
+        if (!nt) { free(raw); continue; }
+        if (!strcmp(tok[0], "region")) {
+            free(raw);
+            FAIL("'region' is the full listing form; a partial file has only 'script NAME' sections and 'tables'");
+        }
+        if (!strcmp(tok[0], "tables")) {
+            free(raw);
+            if (nt != 1) { FAIL("tables takes no arguments"); }
+            if (in_tables) { FAIL("tables appears twice"); }
+            in_tables = 1;
+            continue;
+        }
+        if (in_tables) {
+            if (nt < 3) { free(raw); FAIL("table lines look like 'stage_start 0 NAME'"); }
+            tl_add(O, raw, line);
+            free(raw);
+            continue;
+        }
+        if (!strcmp(tok[0], "script")) {
+            free(raw);
+            if (nt < 2 || nt > 3) { FAIL("script takes a name and optionally a region (A or B)"); }
+            if (!is_ident(tok[1]) || strlen(tok[1]) >= sizeof cur->name) { FAIL("bad script name '%s'", tok[1]); }
+            int reg = -1;
+            if (nt == 3) {
+                reg = tok[2][0] == 'A' ? 0 : tok[2][0] == 'B' ? 1 : -1;
+                if (reg < 0 || tok[2][1]) { FAIL("region must be A or B"); }
+            }
+            int exists = 0;
+            for (int i = 0; i < base->n; i++)
+                if (base->c[i].name[0] && !strcmp(base->c[i].name, tok[1])) exists = 1;
+            if (is_addr_name(tok[1]) && !exists) {
+               
+                FAIL("no script at %s (names of the form S<hex> are addresses in the current image; give a new script another name)", tok[1]);
+            }
+            for (int i = 0; i < P->n; i++)
+                if (!strcmp(P->c[i].name, tok[1])) { FAIL("script %s defined twice", tok[1]); }
+            cur = chunks_add(P);
+            snprintf(cur->name, sizeof cur->name, "%s", tok[1]);
+            cur->region = reg;
+            cur->line = line;
+            char lab[64];
+            snprintf(lab, sizeof lab, "%s:", tok[1]);
+            pl_add(cur, lab, line);
+            continue;
+        }
+        if (!cur) { free(raw); FAIL("expected 'script NAME' before items"); }
+        int ti = tok[0][strlen(tok[0]) - 1] == ':';
+        pl_add(cur, raw, line);
+        free(raw);
+        if (ti && nt == 1) continue;
+        Item it;
+        if (parse_item(tok + ti, nt - ti, &it, fname, line, err, errlen) != 0) goto done;
+        cur->csize += (unsigned)it.len;
+    }
+    rc = 0;
+done:
+    return rc;
+}
+
+static int parse_partial(const char *text, const Chunks *base, Chunks *P, TLines *O, const char *fname, char *err, size_t errlen) {
+    char *copy = strdup(text);
+    if (!copy) { seterr(err, errlen, "out of memory"); return -1; }
+    int rc = parse_partial_in(copy, base, P, O, fname, err, errlen);
+    free(copy);
+    return rc;
+}
+
+static int events_from_partial(const char *text, uint8_t **img, size_t *size, const char *fname, char *err, size_t errlen) {
+    char *btxt = NULL;
+    if (events_to_text(*img, *size, &btxt, err, errlen) != 0) return -1;
+    Chunks B = { 0 }, P = { 0 };
+    TLines TL = { 0 }, O = { 0 };
+    Emit em = { 0 };
+    LabelRef *labs = NULL;
+    char **keep = NULL, **bl = NULL;
+    int *work_q = NULL;
+    int nlabs = 0, nkeep = 0, rc = -1;
+
+    // --- split the exported listing into per-script chunks and table lines
+    int nl = 0, capl = 0;
+    for (char *p = btxt; p && *p;) {
+        char *e = strchr(p, '\n');
+        if (e) *e++ = 0;
+        if (nl == capl) { capl = capl ? capl * 2 : 4096; bl = realloc(bl, (size_t)capl * sizeof *bl); }
+        bl[nl++] = p;
+        p = e;
+    }
+    int tstart = nl;
+    for (int i = 0; i < nl; i++)
+        if (!strcmp(bl[i], "tables")) tstart = i;
+    for (int i = tstart + 1; i < nl; i++)
+        if (bl[i][0]) tl_add(&TL, bl[i], 0);
+    int reg = -1, cc = -1;
+    for (int i = 0; i < tstart; i++) {
+        const char *s = bl[i];
+        if (!s[0] || s[0] == ';') continue;
+        if (!strncmp(s, "region ", 7)) { reg = s[7] - 'A'; cc = -1; continue; }
+        int entry = 0;
+        if (strlen(s) == 6 && s[5] == ':') {   // "S88E4:" and named by a table entry
+            for (int k = 0; k < TL.n && !entry; k++) {
+                const char *lab = strrchr(TL.t[k].s, ' ') + 1;
+                entry = !strncmp(lab, s, 5) && !lab[5];
+            }
+        }
+        if (entry) {
+            Chunk *c = chunks_add(&B);
+            snprintf(c->name, sizeof c->name, "%.5s", s);
+            c->region = reg;
+            c->addr = (unsigned)strtoul(s + 1, NULL, 16);
+            cc = B.n - 1;
+        } else if (cc < 0) {
+            Chunk *c = chunks_add(&B);   // lines before the first script of a region
+            c->region = reg;
+            c->addr = REG[reg].lo;
+            cc = B.n - 1;
+        }
+        pl_add(&B.c[cc], s, 0);
+    }
+    for (int i = 0; i < B.n; i++) {
+        unsigned end = REG[B.c[i].region].hi;
+        if (i + 1 < B.n && B.c[i + 1].region == B.c[i].region) end = B.c[i + 1].addr;
+        B.c[i].slot = end - B.c[i].addr;
+    }
+
+    // --- the partial file, merged into the chunk list
+    if (parse_partial(text, &B, &P, &O, fname, err, errlen) != 0) goto done;
+    for (int i = 0; i < P.n; i++) {
+        Chunk *p = &P.c[i];
+        int bi = -1;
+        for (int k = 0; k < B.n; k++)
+            if (B.c[k].name[0] && !strcmp(B.c[k].name, p->name)) bi = k;
+        if (bi >= 0) {
+            Chunk *b = &B.c[bi];
+            if (p->region >= 0 && p->region != b->region) {
+                seterr(err, errlen, "%s:%d: script %s lives in region %c", fname, p->line, p->name, REG[b->region].name);
+                goto done;
+            }
+            pl_free(b);
+            b->ln = p->ln; b->nln = p->nln; b->cap = p->cap;
+            p->ln = NULL; p->nln = p->cap = 0;
+            b->csize = p->csize;
+            b->changed = 1;
+        } else {
+            Chunk *b = chunks_add(&B);
+            *b = *p;
+            memset(p, 0, sizeof *p);
+            if (b->region < 0) b->region = 0;
+            b->isnew = b->changed = 1;
+        }
+    }
+    for (int i = 0; i < O.n; i++) {   // table lines replace the entry they name, or are added (and rejected by the import)
+        char *a = strdup(O.t[i].s), *tk[24];
+        int nt = tokenize(a, tk, 24), hit = -1;
+        for (int k = 0; k < TL.n && hit < 0 && nt > 0; k++) {
+            char *b = strdup(TL.t[k].s), *tb[24];
+            if (tokenize(b, tb, 24) == nt) {
+                int same = 1;
+                for (int j = 0; j < nt - 1; j++)
+                    if (strcmp(tk[j], tb[j])) same = 0;
+                if (same) hit = k;
+            }
+            free(b);
+        }
+        free(a);
+        if (hit >= 0) { free(TL.t[hit].s); TL.t[hit].s = strdup(O.t[i].s); TL.t[hit].orig = O.t[i].orig; }
+        else tl_add(&TL, O.t[i].s, O.t[i].orig);
+    }
+
+    // --- reachability from the tables
+    int nlab = 1;
+    for (int i = 0; i < B.n; i++) nlab += B.c[i].nln;
+    labs = malloc((size_t)nlab * sizeof *labs);
+    keep = malloc((size_t)nlab * sizeof *keep);
+    work_q = malloc((size_t)(B.n + 1) * sizeof *work_q);
+    int nq = 0;
+    for (int i = 0; i < B.n; i++)
+        for (int k = 0; k < B.c[i].nln; k++) {
+            char *a = strdup(B.c[i].ln[k].s), *tk[24];
+            int nt = tokenize(a, tk, 24);
+            if (nt > 0 && tk[0][strlen(tk[0]) - 1] == ':') {
+                tk[0][strlen(tk[0]) - 1] = 0;
+                keep[nkeep] = strdup(tk[0]);
+                labs[nlabs].name = keep[nkeep++];
+                labs[nlabs++].chunk = i;
+            }
+            free(a);
+        }
+    qsort(labs, (size_t)nlabs, sizeof *labs, cmp_lref);
+    for (int i = 0; i < TL.n; i++) {
+        char *a = strdup(TL.t[i].s), *tk[24];
+        int nt = tokenize(a, tk, 24);
+        int ci = nt > 0 ? lref_find(labs, nlabs, tk[nt - 1]) : -1;
+        free(a);
+        if (ci >= 0 && !B.c[ci].reach) { B.c[ci].reach = 1; work_q[nq++] = ci; }
+    }
+    for (int i = 0; i < B.n; i++)
+        if (!B.c[i].name[0] && !B.c[i].reach) { B.c[i].reach = 1; work_q[nq++] = i; }
+    while (nq) {
+        int ci = work_q[--nq];
+        for (int k = 0; k < B.c[ci].nln; k++) {
+            char *a = strdup(B.c[ci].ln[k].s), *tk[24];
+            int nt = tokenize(a, tk, 24);
+            for (int j = 0; j < nt; j++) {
+                int t = lref_find(labs, nlabs, tk[j]);
+                if (t >= 0 && !B.c[t].reach) { B.c[t].reach = 1; work_q[nq++] = t; }
+            }
+            free(a);
+        }
+    }
+
+    // --- layout: every script stays where it is when the changed ones fit their old space (padded with 00),
+    // otherwise the regions are packed. Unreachable scripts are dropped.
+    int compact = 0;
+    for (int i = 0; i < B.n; i++) {
+        Chunk *c = &B.c[i];
+        c->dropped = !c->reach;
+        if (c->reach && c->changed && (c->isnew || c->csize > c->slot)) compact = 1;
+    }
+    for (int r = 0; r < NREG; r++) {
+        emit(&em, r ? "region B" : "region A", 0);
+        int last = -1;
+        for (int i = 0; i < B.n; i++)
+            if (B.c[i].region == r && !B.c[i].dropped) last = i;
+        for (int i = 0; i < B.n; i++) {
+            Chunk *c = &B.c[i];
+            if (c->region != r) continue;
+            if (compact && i == last && !c->changed) {   // packing: zero fill at the end of a region is free space
+                while (c->nln > 1) {
+                    const char *z = c->ln[c->nln - 1].s;
+                    while (*z == ' ') z++;
+                    if (strncmp(z, "db", 2)) break;
+                    z += 2;
+                    while (*z == ' ' || !strncmp(z, "00", 2)) z += *z == ' ' ? 1 : 2;
+                    if (*z) break;
+                    free(c->ln[--c->nln].s);
+                }
+            }
+            if (c->dropped) {
+                if (!compact && !c->isnew) emit_pad(&em, c->slot);
+                continue;
+            }
+            for (int k = 0; k < c->nln; k++) emit(&em, c->ln[k].s, c->ln[k].orig);
+            if (!compact && c->changed) emit_pad(&em, c->slot - c->csize);
+        }
+    }
+    emit(&em, "tables", 0);
+    for (int i = 0; i < TL.n; i++) emit(&em, TL.t[i].s, TL.t[i].orig);
+
+    char e2[400];
+    if (events_from_full(em.p, img, size, fname, e2, sizeof e2) != 0) {
+        size_t fl = strlen(fname);
+        if (!strncmp(e2, fname, fl) && e2[fl] == ':' && isdigit((unsigned char)e2[fl + 1])) {
+            char *end;
+            long n = strtol(e2 + fl + 1, &end, 10);
+            int orig = n >= 1 && n <= em.nmap ? em.map[n - 1] : 0;
+            if (*end == ':') end++;
+            while (*end == ' ') end++;
+            if (orig > 0) seterr(err, errlen, "%s:%d: %s", fname, orig, end);
+            else seterr(err, errlen, "%s: %s", fname, end);
+        } else {
+            seterr(err, errlen, "%s", e2);
+        }
+        goto done;
+    }
+    rc = 0;
+done:
+    for (int i = 0; i < B.n; i++) pl_free(&B.c[i]);
+    for (int i = 0; i < P.n; i++) pl_free(&P.c[i]);
+    for (int i = 0; i < TL.n; i++) free(TL.t[i].s);
+    for (int i = 0; i < O.n; i++) free(O.t[i].s);
+    for (int i = 0; i < nkeep; i++) free(keep[i]);
+    free(keep); free(work_q); free(B.c); free(P.c); free(TL.t); free(O.t); free(em.p); free(em.map); free(labs); free(bl); free(btxt);
+    return rc;
+}
+
+// Partial form: a `script` or `tables` line and no `region` line.
+static int is_partial(const char *text) {
+    int script = 0;
+    for (const char *p = text; *p;) {
+        while (*p == ' ' || *p == '\t') p++;
+        if (!strncmp(p, "script", 6) && (p[6] == ' ' || p[6] == '\t')) script = 1;
+        if (!strncmp(p, "tables", 6) && (p[6] == '\n' || p[6] == '\r' || p[6] == ' ' || p[6] == ';' || !p[6])) script = 1;
+        if (!strncmp(p, "region", 6) && (p[6] == ' ' || p[6] == '\t')) return 0;
+        const char *e = strchr(p, '\n');
+        if (!e) break;
+        p = e + 1;
+    }
+    return script;
+}
+
+int events_from_text(const char *text, uint8_t **img, size_t *size, const char *fname, char *err, size_t errlen) {
+    if (is_partial(text)) return events_from_partial(text, img, size, fname, err, errlen);
+    return events_from_full(text, img, size, fname, err, errlen);
 }
 
 // ---- installer ----

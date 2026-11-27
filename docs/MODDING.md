@@ -40,7 +40,7 @@ block = 117             ; 117..152
 file = map.tsv
 stage = 0               ; 0..29
 
-[events]                ; the stage event scripts (see "Events"), a complete listing
+[events]                ; the stage event scripts (see "Events"), a full listing or a partial one
 file = events.txt
 
 [song]                  ; one section per song (see "Songs")
@@ -421,6 +421,42 @@ file = events.txt
 Example: the first stage opens with a different line by changing the first `say 1` under `S88E4:`
 to `say 5`.
 
+### Partial form
+
+A mod that changes only a few scripts does not need the whole listing (which is derived from the game),
+and two such mods can be combined. A file with `script NAME` sections and no `region` lines is partial:
+
+```
+script S88E4            ; replaces the script at S88E4 of the exported listing
+    show_picture 10
+    say 5
+    end
+
+script my_scene B       ; a new script (any name that is not S<hex>); `B` picks region B, default A
+    say 6
+    end
+
+tables                  ; optional: entries to point at other scripts
+town 0 0 my_scene
+```
+
+- A file may also hold only `tables` lines, to point entries at existing scripts.
+- `script S<addr>` replaces the script that starts at that address in the exported listing (a script runs
+  from its label up to the next label that a table names). Other names add a script. A name of the form
+  `S<hex>` that does not exist is an error.
+- Labels inside a script are local to the file, and branches may target scripts that already exist.
+- Lines under `tables` use the same syntax as in the full listing and replace that entry.
+- All other scripts and entries are taken from the current image, so later mods win per script.
+- Scripts are written back into region A and B. If every changed script fits the space of the old one it
+  stays where it was (the rest is padded with `00`), so the `S<addr>` names of the other scripts stay valid
+  for the next mod. Otherwise the regions are packed and later scripts move; a mod that names scripts by their old
+  address must load before it (lower `priority`). Zero fill at the end of a region counts as
+  free space.
+- A script that no table entry or branch reaches any more is dropped; a new script needs a table line.
+- Errors give `file:line` of the partial file. Region overflow reports how many bytes are too many.
+
+`examples/mods/opening-scene` is a partial mod.
+
 ## Songs
 
 The installer exports the 20 songs as `data/base/audio/songs/song_NN.txt`, a text listing of the
@@ -479,6 +515,7 @@ loop = 512      ; optional: loop start in samples, a multiple of 16
 - `hardy-fighters`: raises base HP and HP growth of classes 1 and 2.
 - `bargain-potions`: lowers the stored value of items 165 and 166.
 - `tutorial-chat`: rewrites two tutorial lines of dialogue block 117 (own text).
+- `opening-scene`: partial events file that replaces the opening script of stage 0.
 
 ## Limits
 

@@ -192,7 +192,6 @@ int main(int argc, char **argv) {
     e = repl(txt, "region B\n", "region A\n");
     CHECK(fails(base, e, "appears twice"));
     free(e);
-    CHECK(fails(base, "tables\n", "region A is missing"));
     // error line numbers
     e = repl(txt, "nop 5B", "frob 5B");
     {
@@ -201,6 +200,80 @@ int main(int argc, char **argv) {
         free(o);
     }
     free(e);
+
+    // partial overlays: single scripts by label on top of the current image
+    {
+        uint8_t *x, *y, *z;
+        char *tx, *ty;
+        // same size: only that script changes
+        CHECK(apply(a, "script S890B\n    say 7\n    end\n", &x, err) == 0);
+        CHECK(x[OFF + 0x890B] == 0x5F + 7 && x[OFF + 0x890C] == 0);
+        x[OFF + 0x890B] = a[OFF + 0x890B];
+        CHECK(!memcmp(x, a, IMG));
+        free(x);
+        // shorter: stays in place, padded
+        CHECK(apply(a, "; one\nscript S890B\n    end\n", &x, err) == 0);
+        CHECK(x[OFF + 0x890B] == 0 && x[OFF + 0x890C] == 0 && rd(x, 0x87BE + 58) == 0x890B && rd(x, 0x88E2) == 0x890D);
+        free(x);
+        // longer: later scripts move, tables and branches follow
+        CHECK(apply(a, "script S890B\n    say 1\n    say 2\n    say 3\n    end\n", &x, err) == 0);
+        CHECK(x[OFF + 0x890B] == 0x60 && x[OFF + 0x890E] == 0 && rd(x, 0x88E2) == 0x890F && rd(x, 0x87BE) == 0x890B);
+        CHECK(x[OFF + 0x890F] == 0x5A && x[OFF + 0x88E7] == 0x23 + 0);   // if_not_flag branch is unchanged
+        free(x);
+        // new script plus a table line; the grown layout is packed
+        CHECK(apply(a, "script S890D\n    end_flag\nscript Mynew\n    say 3\nloop:\n    jump loop\ntables\nstage_start 5 Mynew\n", &x, err) == 0);
+        CHECK(rd(x, 0x8782 + 10) == 0x890E && x[OFF + 0x890D] == 0x5A && x[OFF + 0x890E] == 0x62 && x[OFF + 0x890F] == 1 &&
+              x[OFF + 0x8910] == 0xFE && rd(x, 0x8782) == 0x88E4);
+        free(x);
+        // tables only: entries are repointed at existing scripts
+        CHECK(apply(a, "tables\nstage_start 5 S890B\ntown 0 0 S890D\n", &x, err) == 0);
+        CHECK(rd(x, 0x8782 + 10) == 0x890B && rd(x, 0x8782) == 0x88E4 && rd(x, 0x877C) == 0x890D);
+        CHECK(!memcmp(x + OFF + 0x88E4, a + OFF + 0x88E4, 0x890D - 0x88E4));
+        free(x);
+        CHECK(fails(a, "tables\nstage_start 5 Nope\n", "t.txt:2: unknown label 'Nope'"));
+        // two mods on different scripts both take effect (the second sees the image of the first)
+        CHECK(apply(a, "script S890B\n    say 7\n    end\n", &x, err) == 0);
+        CHECK(apply(x, "script S88E4\n    end\n", &y, err) == 0);
+        CHECK(y[OFF + 0x88E4] == 0 && y[OFF + 0x890B] == 0x5F + 7);
+        // the later mod wins on the same script
+        CHECK(apply(y, "script S890B\n    say 9\n    end\n", &z, err) == 0 && z[OFF + 0x890B] == 0x5F + 9 && z[OFF + 0x88E4] == 0);
+        free(x); free(y); free(z);
+        // a script no table or branch reaches any more is dropped
+        {
+            char *p = malloc(8192);
+            strcpy(p, "script S88E4\n    end\ntables\n");
+            for (int i = 0; i < 30; i++) {
+                char l[48];
+                snprintf(l, sizeof l, "stage_script2 %d S88E4\n", i);
+                strcat(p, l);
+            }
+            CHECK(apply(a, p, &x, err) == 0);
+            CHECK(x[OFF + 0x88E4] == 0 && x[OFF + 0x890B] == 0 && x[OFF + 0x890C] == 0 && rd(x, 0x87BE + 8) == 0x88E4 && rd(x, 0x88E2) == 0x890D);
+            free(x); free(p);
+        }
+        // partial result exports and re-imports as a full listing
+        CHECK(apply(a, "script S890B\n    say 1\n    say 2\n    say 3\n    end\n", &x, err) == 0);
+        CHECK(events_to_text(x, IMG, &tx, err, sizeof err) == 0 && apply(base, tx, &y, err) == 0);
+        CHECK(events_to_text(y, IMG, &ty, err, sizeof err) == 0 && !strcmp(tx, ty));
+        free(x); free(y); free(tx); free(ty);
+        // errors name the partial file and line
+        CHECK(fails(a, "script S890B\n    jump Lnope\n", "t.txt:2: unknown label 'Lnope'"));
+        CHECK(fails(a, "script S890B\n    end\ntables\nstage_start 0 Nope\n", "t.txt:4: unknown label 'Nope'"));
+        CHECK(fails(a, "script S9999\n    end\n", "t.txt:1: no script at S9999"));
+        CHECK(fails(a, "script S890B\n    frob\n", "t.txt:2: unknown opcode"));
+        CHECK(fails(a, "script S890B\n    end\nscript S890B\n    end\n", "t.txt:3: script S890B defined twice"));
+        CHECK(fails(a, "script S890B B\n    end\n", "t.txt:1: script S890B lives in region A"));
+        CHECK(fails(a, "script N\n    end\ntables\ntown 0 5 S88E4\n", "t.txt:4: town 0 has 1 entries, no entry 5"));
+        // a new script with no room left in the region: the import reports the overflow
+        {
+            char *big = malloc(100000);
+            strcpy(big, "script Big\n");
+            for (int i = 0; i < 11000; i++) strcat(big, " nop 5B\n");
+            strcat(big, "tables\nstage_start 3 Big\n");
+            CHECK(fails(a, big, "region A is"));
+            free(big);
+        }
+    }
 
     // [events] mod
     char root[1024], p[1200];

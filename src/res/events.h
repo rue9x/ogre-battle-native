@@ -9,6 +9,8 @@
 // Items: end, end_flag, jump L, say N (dialogue string, 1..160), nop 5B..5F, add_goth <decimal>,
 // set_flag <hex flag 0..2FF>, if_flag <hex> L, if_not_flag <hex> L, if_stage_flag L, op_XX <hex args> (branch
 // target as label) for the unnamed opcodes, db <hex bytes> for bytes no script reaches. ';' starts a comment.
+// Partial form (a file with `script NAME` sections, no `region` lines): replaces or adds single scripts on top
+// of the current image, optional `tables` lines retarget entries; unreachable scripts are dropped (docs/MODDING.md).
 // Assembling lays each region out from its start address; it must fit the original region size. Table sizes
 // and list lengths are fixed.
 #pragma once
