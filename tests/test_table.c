@@ -328,6 +328,28 @@ int main(void) {
         free(t);
     }
 
+    // music tables: sizes, and an unchanged decode -> encode leaves a pseudo-random image identical
+    {
+        const char *names[] = { "music_menu", "scene_music", "stage_music_type", "music_type_entry" };
+        const int rows[] = { 24, 26, 30, 7 };
+        size_t big = 0x180000;
+        uint8_t *im = malloc(big), *im2 = malloc(big);
+        for (size_t i = 0; i < big; i++) im[i] = (uint8_t)(i * 2654435761u >> 13);
+        for (int k = 0; k < 4; k++) {
+            const TableSchema *m = schema_find(names[k]);
+            CHECK(m && m->rows == rows[k]);
+            if (!m) continue;
+            char *txt = NULL; size_t tl = 0;
+            CHECK(table_decode(m, im, big, &txt, &tl, err, sizeof err) == 0);
+            memcpy(im2, im, big);
+            CHECK(txt && table_encode(m, txt, "m.tsv", im2, big, 0, err, sizeof err) == 0);
+            CHECK(!memcmp(im, im2, big));
+            free(txt);
+        }
+        free(im);
+        free(im2);
+    }
+
     free(img);
     free(img2);
     return g_failures != 0;

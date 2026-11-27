@@ -21,6 +21,7 @@ Status key: **done**, **partial**, **todo**.
 | Class table (stats, growth, resistances, movement, cost, attacks) as TSV | done |
 | World-map location positions (`locations`) and stage unlock links (`stage_links`) as `[table]` mods | done; `docs/CAMPAIGN.md`; endings not decoded. Location labels (sprite text, `location_labels`) done |
 | Map movement speed per movement type and terrain (`terrain_speed`, 10 x 20 u16 at 07:D661) as a `[table]` mod | done; terrain value names not mapped yet |
+| Song selection tables (`music_menu`, `scene_music`, `stage_music_type`, `music_type_entry`) as `[table]` mods | done; `docs/AUDIO.md` 3a-3c; some scenes graded guess |
 | Item table (names, value, bonuses) as TSV | done |
 | Shops, promotion requirements, neutral encounters | done |
 | City data | done |

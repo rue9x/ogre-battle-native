@@ -86,11 +86,16 @@ for the commands the songs use.
 
 Song selection (65816 side): `0C:8062` uploads only when the id differs from `$D3`; the head number goes to `$D4`.
 
-* BGM table `01:E629` (read by `04:E8F9`): 24 pairs (upload id, head): `04 02`, `05 01`, `05 02`, `06 01`, `07 01`,
-  `08 01`, `09 01`, `0A 01`, `0B 01`, `0C 01`, `0D 01`, `0E 01`, `17 01`, `08 05`, `0F 01`, `10 01`, `11 01`, `11 02`,
-  `11 03`, `12 01`, `13 01`, `14 01`, `15 01`, `16 01`.
-* Event table `05:AB26` (read by `05:AAAB`): pairs in the same form, `FF` = keep the current song.
-* Direct calls: `07:E79C` upload 4 (title), `04:E6F5` 6, `04:AAC9` 7, `04:AB0B` 22, `06:BE08` / `07:E0CA` 5.
+* Music mode table `01:E629` (read by `04:E8F9`): 24 pairs (upload id, head). It is the table of the MUSIC MODE
+  screen (`04:E8A0` text "MUSIC MODE", "01 OVERTURE"; `$07A2` = 0..23 is the cursor, it picks the pair at `01:E629 +
+  2 * $07A2` and the line `01 OVERTURE` .. `24 A BRIEF RESPITE`, strings at `11:D13B`), not the in-game song table.
+  Exported as `music_menu`. verified (code)
+* Scene song table `05:AB26` (read by `05:AAAB` after `TAX` of the index times 2): 26 pairs (upload id, head), `FF` as
+  upload id = keep the current song and only set the head. Exported as `scene_music`. verified (code)
+* Direct calls (upload id in `A`, head in `$D4` after the call): `07:E79C` upload 4 then `$D4` = 5 (title), `04:E6F5` 6
+  (prologue), `04:AAC9` 7 (army organisation), `04:AB0B` 22, `06:BE08` / `07:E0CA` 5, `03:8022` battle (section 3b).
+
+Songs 4-10 and 19 have 8 phrase lists that differ only in list 5 (`08 05` in the music mode table plays it).
 
 Seen with `--trace-call 0C:8062` (A = upload id) on a new game and from the save states:
 
@@ -98,12 +103,91 @@ Seen with `--trace-call 0C:8062` (A = upload id) on a new game and from the save
 |---|---|---|
 | boot | 2 | (sample block `$A000`) |
 | title screen | 4 | 0 |
+| title screen left idle for about 4700 frames (attract demo) | 5 | 1 |
 | prologue with Warren, tarot questions | 6 | 2 |
 | army organisation, world map scroll | 7 | 3 |
 | first stage map (stage 0) | 8 | 4 |
 | entering a battle: first upload 35 (`swap5`, sample for slot 60), then | 16 | 12 |
-| leaving the battle: upload 3 (sample block `$DB00` back), then the stage song | 8 | 4 | Songs 4-10 and 19 have 8 phrase lists that differ only in list 5 (`08 05` in the BGM table plays it).
-Which scene uses each BGM entry is not mapped yet.
+| leaving the battle: upload 3 (sample block `$DB00` back), then the stage song | 8 | 4 |
+
+## 3a. How the game picks the song of a stage - verified (game, code)
+
+`05:AA52` plays "the scene song": it is called when a stage map starts (`00:AC18`), when the map comes back after a
+stage result screen (`05:B36F`), from the BGM switch of the options screen (`06:BA0E`, the same screen stops it with
+`05:AA89`), and by event opcode 53 (`play_scene_song`, `05:C6D4`). Its logic:
+
+1. `$1667` set (event opcode 52 increments it before a scripted battle; `05:C6AE`) -> `scene_music` index 12 (song 10).
+2. Else type = `stage_music_type[stage]` (`05:D443 + $15FC`, 0..6). Index = `music_type_entry[type]` (`05:AA78`).
+3. Type 5 is special: while the stage flag `$1723 + stage` is clear (first visit) the table value (11) is used, once
+   the flag is set the index is 6.
+4. The index goes to `05:AAA1` -> `scene_music[index]`: upload (unless `FF`), head to `$D4`. Nothing plays when `$1659`
+   (music off) is non-zero. `05:AA7F` is the same with a stop of the running song first (`05:AA89`).
+
+Exported as `stage_music_type` (30 rows), `music_type_entry` (7 rows) and `scene_music` (26 rows), so a mod changes the
+song of one stage (`stage_music_type`), of a whole type (`music_type_entry`) or an entry (`scene_music`).
+Example: `examples/mods/stage-song`.
+
+Stage types (`stage_music_type`; all 30 verified (game): `--poke16` of `$15FC` in `stage0-start.state` and
+`--trace-call 0C:8062` give the upload below for every stage, with the stage flag clear):
+
+| Type | `music_type_entry` | `scene_music` pair | Song | Stages |
+|---|---|---|---|---|
+| 0 | 8 | `0A 01` | 6 | 16, 25, 26, 27 |
+| 1 | 6 | `08 01` | 4 | 0, 1, 4, 5, 7, 9, 12, 29 |
+| 2 | 7 | `09 01` | 5 | 10, 14, 15, 22, 23 |
+| 3 | 9 | `0B 01` | 7 | 11, 18 |
+| 4 | 10 | `0C 01` | 8 | 8, 19, 21 |
+| 5 | 11 (flag clear) / 6 (flag set) | `0D 01` / `08 01` | 9 / 4 | 6, 17, 24, 28 |
+| 6 | 25 | `17 01` | 19 | 2, 3, 13, 20 |
+
+Stage 6 with `$1729` = 1 gave upload 8 (verified (game)). Stage numbers are the `$15FC` values (CAMPAIGN.md).
+
+## 3b. Battle music - verified (game)
+
+`03:8000` (battle start) picks the upload from two bytes: `A` = 15, plus 1 when `7E:F93E` = `$19`, plus another 1 when
+that holds and `$081E` = `$55`. Seen: the first battle of `ogre.state` plays upload 16 (so `7E:F93E` = `$19` there);
+with `7E:F93E` poked to 0 it plays 15 and with `7E:F93E` = 25 and `$081E` = 85 it plays 17 (`bt` runs, frame 750). What
+`7E:F93E` and `$081E` hold is not known (`7E:F93D`/`F93E` are set from X/Y at `05:92D9`/`92DE` and to `FF` at `04:8110`).
+The routine then uploads 3 (sample block back) and sets `$D4` = 1.
+
+## 3c. Song table: where each of the 20 songs plays
+
+Names are the MUSIC MODE lines (`music_menu` row n shows the n-th name, verified (code)). Grade: **verified (game)** =
+seen in a run (upload trace), **verified (code)** = read in the disassembly (call and argument), the scene it belongs to
+may be a guess, **guess** = scene inferred. Song = upload id - 4.
+
+| Song | Upload | Name (music mode row) | Where it plays | Grade |
+|---|---|---|---|---|
+| 0 | 4 | Overture (1) | title screen (`07:E79C`, head 5); music mode head 2 (`scene_music` 1 = `04 02`, used by `05:AD28`, a scene entered from `05:AD10`, not identified) | title: verified (game); `05:AD28`: verified (code), scene guess |
+| 1 | 5 | Entrance Parade (2, 3) | title attract demo after about 4700 idle frames (`06:BE08` head 1 or `07:E0CA` head 2, not told apart); `scene_music` 2, 3 (`05 01`, `05 02`) | upload: verified (game); head and `scene_music` 2/3 callers: guess |
+| 2 | 6 | Old Man's Prayer (4) | prologue with Warren (`04:E6F5`) | verified (game) |
+| 3 | 7 | Atlas (5) | army organisation and world-map scroll (`04:AAC9`) | verified (game) |
+| 4 | 8 | Thunder (6), Shimmering Heat (14, head 5) | stage type 1 stages (table above), type 5 stages after the first visit | verified (game); head 5 variant: `05:B311` (via `00:BB80`) stops the music and sets head 5 of the running song (`scene_music` 19 = `FF 05`) after `INC $1657`, `$1576` is raised up to 999; scene guess |
+| 5 | 9 | Santa's Coming (7) | stage type 2 stages | verified (game) |
+| 6 | 10 | Autumn Sky/Womanheart (8) | stage type 0 stages (16, 25-27) | verified (game) |
+| 7 | 11 | Sand Storm (9) | stage type 3 stages (11, 18) | verified (game) |
+| 8 | 12 | Viking Spirits (10) | stage type 4 stages (8, 19, 21) | verified (game) |
+| 9 | 13 | Wall of Defense (11) | stage type 5 stages on the first visit (6, 17, 24, 28) | verified (game) |
+| 10 | 14 | Love Me Tonight (12) | `$1667` set, i.e. after event opcode 52 (`scene_music` 12) | verified (code); not reached in game (`$1667` poked at stage start is cleared) |
+| 11 | 15 | Guerrilla War (15) | battle, default | verified (game, `7E:F93E` = 0) |
+| 12 | 16 | Do or Die (16) | battle when `7E:F93E` = `$19` (first battle of `ogre.state`) | verified (game) |
+| 13 | 17 | Wave of Darkness (17), Dangerous (18, head 2), Brass of Victory (19, head 3) | battle when also `$081E` = `$55` (head 1) | upload: verified (game); heads 2, 3: guess (only in music mode) |
+| 14 | 18 | Thrill of Liberation (20) | `05:8971`: stop, then `scene_music` 20 (`12 01`) when the stage is not 24 (`05:8976`); called by `05:8951` and `05:B8D2`, the latter right before the special scripts of `07:B950` | verified (code); scene guess (liberation / special scripts) |
+| 15 | 19 | Morning Star (21) | same routine, stage 24 (`scene_music` 21 = `13 01`) | verified (code); scene guess |
+| 16 | 20 | Festival Drums (22) | `05:C7F6`: `scene_music` 22 (`14 01`) in the special scene `05:C780` (stage forced to 6, then the scripts of `07:B950`) | verified (code); scene guess |
+| 17 | 21 | Rest in Peace (23) | `05:9ECC` (stop, `scene_music` 24 = `15 01`, then text from `$0C7E`, `$1571-$1573` cleared; entered when bit 0 of `$08FA` is set) | verified (code); scene guess |
+| 18 | 22 | A Brief Respite (24) | `04:AB0B` (mode with `$CA` = 2 from `05:A550`, or 6 from `00:811A`, the main loop) | verified (code); scene guess |
+| 19 | 23 | Go-Go March (13) | stage type 6 stages (2, 3, 13, 20) | verified (game) |
+
+`scene_music` 23 (`18 81`) plays upload 24 (the `$1E00` sequence data replacement, section 1) with head `$81`; it is
+called by `05:C849` right after the `05:C832` check (`05:C6FE`, event opcode 56): the end of the game, guess. Not
+reached in game. `scene_music` 13 (`FF 08`) and 25 (`17 01`, the type 6 entry) complete the table; entry 13 has no
+caller found.
+
+Export (installer): `data/base/audio/songs/song_NN.txt` (text listing of the song, see MODDING.md) and `songs.ini`.
+Import (`[song]` mod section): the text is assembled, wrapped in an upload chain and LZ-compressed; it is written in
+place when it fits, otherwise moved to the expansion area with the upload table pointer updated.
+
 
 Export (installer): `data/base/audio/songs/song_NN.txt` (text listing of the song, see MODDING.md) and `songs.ini`.
 Import (`[song]` mod section): the text is assembled, wrapped in an upload chain and LZ-compressed; it is written in
@@ -111,6 +195,6 @@ place when it fits, otherwise moved to the expansion area with the upload table 
 
 ## 4. Open questions
 
-1. Which scene uses each BGM table entry beyond the scenes in section 3 (later stages, towns, endings).
+1. The scenes marked guess in section 3c (town and ending music, attract demo head, the `$1667` battle).
 2. The `$1C00` instrument table (sound effects?) and the pitch scale of the instrument records.
 3. Where sound effects live (upload 24 at `$1E00` or part of the driver data).

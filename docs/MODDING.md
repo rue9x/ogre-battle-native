@@ -301,6 +301,21 @@ id	title
 1	A New Dawn
 ```
 
+### music_menu, scene_music, stage_music_type, music_type_entry (which song plays where)
+
+Songs are named by their upload id (song number + 4, `docs/AUDIO.md`) and a head (the phrase list that plays,
+1-based). `music_menu` (24 rows): `upload`, `head` of each line of the MUSIC MODE screen. `scene_music` (26 rows):
+`upload`, `head` of the in-game song table; upload 255 keeps the running song and only changes the head.
+`stage_music_type` (30 rows, one per stage): the music type 0..6 of the stage. `music_type_entry` (7 rows, one per
+type): the `scene_music` row index (0-based) the type plays. Example, stage 0 uses type 2, so it plays song 5:
+
+```
+id	type
+1	2
+```
+
+Ids stay inside a song that exists (uploads 4-23) and a head the song has; nothing checks that.
+
 ### instruments (45 rows)
 
 The sound driver's instruments (row = instrument number + 1, the number used by `instrument NN`
@@ -616,6 +631,7 @@ loop = 512      ; optional: loop start in samples, a multiple of 16
 - `recolor-fighters`: pink Fighter with another sprite sheet (`class_palette`, `class_sprite`, `pal_unit_ramps`).
 - `rename-icecloud`: the Lord's ICECLOUD shows as GLACIER in the battle name box (`attack_names`).
 - `wizard-as-fighter`: class 108 uses Fighter's palette and class data (`class_remap`).
+- `stage-song`: stage 0 plays the music of type 2 stages (`stage_music_type`).
 - `slow-marsh`: movement type 2 is slow on terrain 0 and 1 (`terrain_speed`).
 - `sharp-attack`: instrument 8 gets a sharper attack (`instruments`).
 - `palette-tweaks`: small changes in `pal_terrain`, `pal_battle_ui`, `pal_tarot`, `pal_unit_sets`, `pal_mode7`, `pal_effect` and `[bust_palettes]`.

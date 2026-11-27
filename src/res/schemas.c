@@ -448,6 +448,30 @@ static const TableColumn location_labels_cols[] = {
 };
 static const TableSchema location_labels_schema = { "location_labels", 31, location_labels_cols, 2 };
 
+// Music tables (docs/AUDIO.md section 3). Pairs are (upload id, head): upload id - 4 = song number, head = 1-based phrase
+// list of that song; upload id 0xFF in scene_music = keep the current song (head is then used on it).
+// music_menu: the 24 entries of the MUSIC MODE screen (04:E8F9, 01:E629, file 0xE629), in menu order.
+static const TableColumn music_menu_cols[] = {
+    REC("upload", 0xE629, 24, 2), REC("head", 0xE62A, 24, 2),
+};
+static const TableSchema music_menu_schema = { "music_menu", 24, music_menu_cols, 2 };
+// scene_music: the in-game song table (05:AAAB, 05:AB26, file 0x2AB26), 26 entries selected by index (see AUDIO.md).
+static const TableColumn scene_music_cols[] = {
+    REC("upload", 0x2AB26, 26, 2), REC("head", 0x2AB27, 26, 2),
+};
+static const TableSchema scene_music_schema = { "scene_music", 26, scene_music_cols, 2 };
+// stage_music_type: per stage 0..29 the music type 0..6 (05:AA5C reads 05:D443 + stage).
+static const TableColumn stage_music_type_cols[] = {
+    NUM("type", COL_U8, 0x2D443, 30),
+};
+static const TableSchema stage_music_type_schema = { "stage_music_type", 30, stage_music_type_cols, 1 };
+// music_type_entry: per music type 0..6 the scene_music index it plays (05:AA78, file 0x2AA78). Type 5 is special:
+// its value is used while the stage flag $1723+stage is clear; once the flag is set the code plays entry 6 instead (05:AA6A).
+static const TableColumn music_type_entry_cols[] = {
+    NUM("entry", COL_U8, 0x2AA78, 7),
+};
+static const TableSchema music_type_entry_schema = { "music_type_entry", 7, music_type_entry_cols, 1 };
+
 static const TableSchema *const all[] = {
     &classes_schema, &items_schema, &shops_schema, &encounters_schema, &names_schema, &cities_schema,
     &class_change_schema, &recruit_schema, &messages_schema,
@@ -455,6 +479,7 @@ static const TableSchema *const all[] = {
     &class_palette_schema, &pal_unit_sets_schema, &pal_mode7_schema, &pal_effect_schema,
     &instruments_schema, &class_sprite_schema, &class_remap_schema, &attack_names_schema, &terrain_speed_schema,
     &locations_schema, &stage_links_schema, &stage_names_schema, &scene_titles_schema, &location_labels_schema,
+    &music_menu_schema, &scene_music_schema, &stage_music_type_schema, &music_type_entry_schema,
 };
 
 const TableSchema *const *schemas_all(int *count) {
