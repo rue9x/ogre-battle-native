@@ -1,0 +1,1 @@
+Focus Fire: `target_pattern` rows 16..20 (the pattern spell codes 0x20..0x5F use) become (7, 1), the opposing unit at position 4. In the first stage-0 battle (2300 frames from ogre.state) the enemy Wizard spell, code 0x2C, hits the fighter at position 4 (WRAM $099A+6: 83 -> 51) and no longer the Lord ($099A: 80 instead of 47). No game data is included.

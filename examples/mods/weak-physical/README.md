@@ -1,0 +1,1 @@
+Weak Physical: `attack_element` row 5 (physical) points at the fire resistance column (`03:F705`) instead of the physical one. In the first stage-0 battle the enemy Wizard (fire 32, physical 20) takes 22 instead of 27 from the fighters (WRAM $0A62: 102 -> 80 instead of 75 after 2300 frames from ogre.state). No game data is included.

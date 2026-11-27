@@ -1,0 +1,1 @@
+Heavy Hands: `damage_base` by_mode row 1 (battle mode 0, the normal one) is 30 instead of 0, a flat bonus before the resistance step. First stage-0 battle after 2300 frames from ogre.state: Lord HP 80 -> 17 (was 47), enemy Wizard HP 102 -> 45 (was 75). No game data is included.

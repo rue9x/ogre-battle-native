@@ -321,6 +321,10 @@ tables; they cannot grow (the block is exactly the 54 strings), a shorter name p
 changes which attack shows which name; keep the list order tied to the name order. Mod effect (verified game):
 `rename-icecloud` (name row 23 = GLACIER) makes the box read GLACIER in the same battle.
 
+## Battle tables (OGRE-51)
+
+`attack_element`, `target_order`, `target_pattern`, `damage_base`, `attack_effect`, `effect_kind` and `effect_handler` are documented in [BATTLE.md](BATTLE.md) (layout, readers, grades).
+
 ## Class id bounds survey (OGRE-49)
 
 Goal: how a new class id 126..254 behaves today, and what has to change so a mod can add classes. Method:

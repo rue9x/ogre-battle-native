@@ -1,0 +1,1 @@
+Plain Icecloud: `effect_handler` row 11 (code 102) points at the handler of row 2 (`03:AC00`), so the ice crystals are not drawn when the Lord casts ICECLOUD (frame 1100 of ogre.state). Damage is unchanged. No game data is included.

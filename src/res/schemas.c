@@ -448,6 +448,54 @@ static const TableColumn location_labels_cols[] = {
 };
 static const TableSchema location_labels_schema = { "location_labels", 31, location_labels_cols, 2 };
 
+// Battle tables (docs/BATTLE.md). An attack code ($7E:F93A) carries its type in its bits: bit 5 = magic, bits 2-4 =
+// element, so there is no per-code power table; the tables below decide the resistance column, the targets, the
+// base damage and the effect animation.
+// attack_element: 19 words at 03:8FF8 (file 0x18FF8): word = (resistance column base - 1), read as [word + class id]
+// (03:C0D3, 03:8F0E). Index = element 0..5 for the side with $F934 != 0, 13 + element for the other side.
+static const TableColumn attack_element_cols[] = {
+    NUM("column", COL_U16, 0x18FF8, 19),
+};
+static const TableSchema attack_element_schema = { "attack_element", 19, attack_element_cols, 1 };
+// target_order: 16 position numbers at 03:908D (file 0x1908D); a target pattern is a window into this list.
+static const TableColumn target_order_cols[] = {
+    NUM("position", COL_U8, 0x1908D, 16),
+};
+static const TableSchema target_order_schema = { "target_order", 16, target_order_cols, 1 };
+// target_pattern: (start, count) pairs at 03:909D (file 0x1909D). Rows 1..15 pick the targets of weapon attacks by the
+// attacker's position (03:8B03, 03:8D7A); rows 16..20 are the all-enemies pattern (3, 10) used by spell codes 0x20..0x5F.
+static const TableColumn target_pattern_cols[] = {
+    REC("start", 0x1909D, 20, 2), REC("count", 0x1909E, 20, 2),
+};
+static const TableSchema target_pattern_schema = { "target_pattern", 20, target_pattern_cols, 2 };
+// damage_base: base damage terms by battle mode $F92E (03:C1DE, 4 words, signed) and by status $F901 (03:C153, 4 words).
+static const TableColumn damage_base_cols[] = {
+    NUM("by_mode", COL_S16, 0x1C25D, 4), NUM("by_status", COL_S16, 0x1C1A2, 4),
+};
+static const TableSchema damage_base_schema = { "damage_base", 4, damage_base_cols, 2 };
+// attack_effect: 67 entries. code = list at 03:954B (FF terminated), kind = record number in effect_kind (03:958F, bit 7
+// set on one entry), anim_arg = 01:E0E5, anim_flags = 01:E128 (bit 7: use the next record on the player side).
+static const TableColumn attack_effect_cols[] = {
+    NUM("code", COL_U8, 0x1954B, 67), NUM("kind", COL_U8, 0x1958F, 67),
+    NUM("anim_arg", COL_U8, 0xE0E5, 67), NUM("anim_flags", COL_U8, 0xE128, 67),
+};
+static const TableSchema attack_effect_schema = { "attack_effect", 67, attack_effect_cols, 4 };
+// effect_kind: 91 records of 7 bytes at 03:95D2 (file 0x195D2), selected by attack_effect.kind (03:9463..947E).
+static const TableColumn effect_kind_cols[] = {
+    { .name = "w0", .kind = COL_U16, .offset = 0x195D2, .count = 91, .stride = 7 },
+    { .name = "w1", .kind = COL_U16, .offset = 0x195D4, .count = 91, .stride = 7 },
+    { .name = "b2", .kind = COL_U8, .offset = 0x195D6, .count = 91, .stride = 7 },
+    { .name = "b3", .kind = COL_U8, .offset = 0x195D7, .count = 91, .stride = 7 },
+    { .name = "b4", .kind = COL_U8, .offset = 0x195D8, .count = 91, .stride = 7 },
+};
+static const TableSchema effect_kind_schema = { "effect_kind", 91, effect_kind_cols, 5 };
+// effect_handler: 18 entries. code = list at 03:AACD (FF terminated); handler = bank 03 address of the effect phase code
+// (jump table 03:AB05, run through 03:AB02); flag = 01:E16B (03:AAED: 0 skips a phase).
+static const TableColumn effect_handler_cols[] = {
+    NUM("code", COL_U8, 0x1AACD, 18), NUM("handler", COL_U16, 0x1AB05, 18), NUM("flag", COL_U8, 0xE16B, 18),
+};
+static const TableSchema effect_handler_schema = { "effect_handler", 18, effect_handler_cols, 3 };
+
 // Music tables (docs/AUDIO.md section 3). Pairs are (upload id, head): upload id - 4 = song number, head = 1-based phrase
 // list of that song; upload id 0xFF in scene_music = keep the current song (head is then used on it).
 // music_menu: the 24 entries of the MUSIC MODE screen (04:E8F9, 01:E629, file 0xE629), in menu order.
@@ -480,6 +528,8 @@ static const TableSchema *const all[] = {
     &instruments_schema, &class_sprite_schema, &class_remap_schema, &attack_names_schema, &terrain_speed_schema,
     &locations_schema, &stage_links_schema, &stage_names_schema, &scene_titles_schema, &location_labels_schema,
     &music_menu_schema, &scene_music_schema, &stage_music_type_schema, &music_type_entry_schema,
+    &attack_element_schema, &target_order_schema, &target_pattern_schema, &damage_base_schema,
+    &attack_effect_schema, &effect_kind_schema, &effect_handler_schema,
 };
 
 const TableSchema *const *schemas_all(int *count) {

@@ -223,6 +223,22 @@ Example: `7	1` makes class 108 (Wizard) use class 1 (Fighter) for its palette an
 the enemy Wizard in the first battle is drawn with the Fighter palette and `$085A` of its unit slot is 1. The
 column `base_class` is not range-checked by the game: a value over 101 reads past the class tables (guess).
 
+### Battle tables (see [BATTLE.md](BATTLE.md))
+
+An attack code has no power or element column of its own: bit 5 = magic, bits 2-4 = element, and the damage comes
+from the attacker's stats. These tables change how the code is turned into damage, targets and an animation. All
+numbers are decimal; the meaning of each field and how it was verified is in BATTLE.md.
+
+| Table | Rows | Columns | Effect |
+|---|---|---|---|
+| `attack_element` | 19 | `column` | pointer (resistance column base minus 1) per element and side; picks which `res_*` column of the target class applies |
+| `target_order` | 16 | `position` | list of battlefield positions that target patterns index into |
+| `target_pattern` | 20 | `start`, `count` | window into `target_order`; rows 1..15 weapon attacks (3 tries of 5 by attacker column), rows 16..20 the all-enemies pattern used by spell codes 0x20..0x5F |
+| `damage_base` | 4 | `by_mode`, `by_status` | signed base damage terms, by battle mode `$F92E` and by `$F901` |
+| `attack_effect` | 67 | `code`, `kind`, `anim_arg`, `anim_flags` | attack code to effect record |
+| `effect_kind` | 91 | `w0`, `w1`, `b2`, `b3`, `b4` | 7-byte effect records (graphics source, sizes; fields not all decoded) |
+| `effect_handler` | 18 | `code`, `handler`, `flag` | attack code to the effect phase routine (bank 03 address); the spell palette is chosen inside the routine |
+
 ### attack_names (54 rows)
 
 The attack name box on the battle screen: when the attack in use has a `code` listed here, the `name` of the same row
@@ -653,6 +669,10 @@ loop = 512      ; optional: loop start in samples, a multiple of 16
 - `opening-scene`: partial events file that replaces the opening script of stage 0.
 - `recolor-fighters`: pink Fighter with another sprite sheet (`class_palette`, `class_sprite`, `pal_unit_ramps`).
 - `rename-icecloud`: the Lord's ICECLOUD shows as GLACIER in the battle name box (`attack_names`).
+- `weak-physical`: physical attacks use the fire resistance column (`attack_element`).
+- `focus-fire`: spell pattern targets only position 4 (`target_pattern`).
+- `heavy-hands`: +30 base damage in the normal battle mode (`damage_base`).
+- `plain-icecloud`: ICECLOUD without its ice animation (`effect_handler`).
 - `wizard-as-fighter`: class 108 uses Fighter's palette and class data (`class_remap`).
 - `stage-song`: stage 0 plays the music of type 2 stages (`stage_music_type`).
 - `slow-marsh`: movement type 2 is slow on terrain 0 and 1 (`terrain_speed`).
