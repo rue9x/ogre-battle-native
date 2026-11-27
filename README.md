@@ -183,6 +183,9 @@ the blocks listed below are compiled to native code instead.
 - **Recompiled vs interpreted:** the per-frame state hash (all WRAM + framebuffer + registers) is
   bit-identical between an `OGRE_RECOMP=ON` build and `--interp` over a scripted 6,000-frame
   run (`--hash`).
+- **Soak:** `tools/soak.py` (see above) ran 40 jobs (cold boot plus the three save states,
+  10 seeds each) x 50,000 frames, recompiled vs `--interp`: 2,000,000 frames, no divergence, crash or hang
+  (534 newly seen blocks were recompiled via `coverage/soak.txt` after the first 24 jobs, then re-checked).
 - **Save states** reproduce a straight run's per-frame hash exactly.
 
 ```sh
@@ -201,12 +204,34 @@ through the interpreter. To make them native, record them and rebuild:
 cmake -S . -B build-recomp -DOGRE_RECOMP=ON && cmake --build build-recomp
 ```
 
+### Soak test (local only)
+
+`tools/soak.py` runs fuzz-script inputs for long runs (cold boot and from the save states) in both
+the interpreter build and the `OGRE_RECOMP=ON` build, compares the per-frame `--hash`, and writes
+`report.txt` (divergences with the first frame and PC, crashes, timeouts, hangs, unmapped-register
+diagnostics, and block entries not yet in `coverage/*.txt`). It needs your ROM and an installed pack,
+so it is not run in CI.
+
+```sh
+cmake -S . -B build && cmake --build build -j
+cmake -S . -B build-recomp -DOGRE_RECOMP=ON && cmake --build build-recomp -j
+./build/ogre-install ogre.sfc --dest /tmp/inst
+python3 tools/soak.py --data /tmp/inst --states . --seeds 5 --frames 50000 -j 12 --out soak-report
+```
+
+`--starts` picks `cold,ogre,stage0,world` (the last three need `ogre.state`, `stage0-start.state`,
+`worldmap.state` in `--states`). Newly seen blocks land in `soak-report/new-coverage.txt`;
+`--merge-coverage` appends them to `coverage/soak.txt` for the next recompile. The exit status is 0 only
+when nothing diverged, crashed, timed out or froze. A hang is `--stall` (default 3000) consecutive frames
+with identical hash and PC.
+
 Headless test tools:
 
 - `--headless N`: run N frames with no window.
 - `--script FILE`: scripted joypad input; lines look like `from to BUTTON,BUTTON`.
 - `--shot F:file.png`: save a screenshot at frame F.
 - `--hash`: print a per-frame state hash.
+- `--diag`: at the end of a headless run, report accesses to unmapped system registers and a stopped (STP) CPU.
 - `--interp`: interpreter only.
 - `--save-state F:file` / `--load-state file`: write or restore a save state.
 - `--wav file`: record audio.
@@ -223,5 +248,5 @@ Headless test tools:
 - `--trace-cgram`: log every CGRAM write and CGRAM DMA to stderr, one line each: frame, the PC of the code that
   ran (use `--interp` so the PC is the original code), the DMA source, and the colour index range. Off by default.
 - `--dump-apu F:file`: write the APU state at frame F (64 KB audio RAM, SPC700 state, then the DSP registers).
-- `tools/fuzzscript.py` generates randomized input scripts.
+- `tools/fuzzscript.py` generates randomized input scripts; `tools/soak.py` runs them at scale (see above).
 - `tools/probe.py` explores from a save state and writes a screenshot montage.

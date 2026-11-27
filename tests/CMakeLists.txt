@@ -30,3 +30,7 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME example_mods
          COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_example_mods.py
                  ${CMAKE_SOURCE_DIR} $<TARGET_FILE:ogre> "${OGRE_TEST_INSTALL}")
+
+# tools/soak.py helpers (hash-log parsing, divergence and hang detection); no ROM needed.
+add_test(NAME soak_tool
+         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_soak.py ${CMAKE_SOURCE_DIR})

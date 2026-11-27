@@ -88,6 +88,7 @@ int main(int argc, char **argv) {
             char *s = argv[++i]; char *c = strchr(s, ':');
             if (c) { *c = 0; o->hwdumps[o->nhw].f = atoi(s); o->hwdumps[o->nhw].p = c + 1; o->hwdumps[o->nhw].apu = apu; o->nhw++; }
         } else if (!strcmp(argv[i], "--hash")) o->do_hash = 1;
+        else if (!strcmp(argv[i], "--diag")) { extern int g_diag; g_diag = 1; }
         else if (!strcmp(argv[i], "--no-sram")) o->no_sram = 1;
         else if (!strcmp(argv[i], "--no-mods")) o->no_mods = 1;
         else if (!strcmp(argv[i], "--poke16") && i + 1 < argc && o->npokes < 16) {

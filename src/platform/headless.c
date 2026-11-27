@@ -98,6 +98,7 @@ static void oam_dump(void) {
     }
 }
 
+extern int g_diag;
 int headless_run(const Options *o) {
     if (o->wav) fwrite(wav_hdr(0), 1, 44, o->wav);
     int dismiss_t = 0;
@@ -141,6 +142,11 @@ int headless_run(const Options *o) {
             if (o->hwdumps[s].f == (uint32_t)f) hw_dump(o->hwdumps[s].p, o->hwdumps[s].apu);
         ui_end_frame();
         if (o->do_hash) printf("%d %08X pc=%02X:%04X mode=%d\n", f, state_hash(), cpu.pb, cpu.pc, ppu_bgmode());
+    }
+    if (g_diag) {
+        extern void diag_report(void);
+        diag_report();
+        if (cpu.stp) fprintf(stderr, "diag: cpu stopped (STP) at %02X:%04X\n", cpu.pb, cpu.pc);
     }
     fprintf(stderr, "blocks: recompiled %llu, interpreted %llu\n", (unsigned long long)g_stat_recomp,
             (unsigned long long)g_stat_interp);

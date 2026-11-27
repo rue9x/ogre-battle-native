@@ -101,6 +101,23 @@ static void joy_auto_read(void) {
 }
 
 int g_joy_trace;
+int g_diag; // --diag: record accesses to unmapped system registers
+static struct { uint32_t a; uint32_t pc; uint32_t n; uint8_t w; } diag_tab[32];
+static int diag_n;
+static void diag_note(uint32_t lo, int w) {
+    for (int i = 0; i < diag_n; i++)
+        if (diag_tab[i].a == lo && diag_tab[i].w == w) { diag_tab[i].n++; return; }
+    if (diag_n < 32) { diag_tab[diag_n].a = lo; diag_tab[diag_n].w = w; diag_tab[diag_n].n = 1;
+                       diag_tab[diag_n++].pc = cpu.pb << 16 | cpu.pc; }
+}
+static int reg_unmapped(uint32_t lo) {
+    return (lo >= 0x2200 && lo < 0x4000) || (lo >= 0x4220 && lo < 0x4300) || (lo >= 0x4380 && lo < 0x6000);
+}
+void diag_report(void) {
+    for (int i = 0; i < diag_n; i++)
+        fprintf(stderr, "diag: unmapped %s %04X x%u first pc=%06X\n", diag_tab[i].w ? "write" : "read", diag_tab[i].a,
+                diag_tab[i].n, diag_tab[i].pc);
+}
 uint8_t mmio_read(uint32_t a) {
     uint32_t b = a >> 16, lo = a & 0xffff;
     if (g_itemov_on) { uint8_t v; if (itemov_try(a, &v)) return v; }
@@ -108,6 +125,7 @@ uint8_t mmio_read(uint32_t a) {
     if (g_joy_trace && ((lo >= 0x4218 && lo <= 0x421f) || lo == 0x4016 || lo == 0x4017 || lo == 0x4212))
         fprintf(stderr, "joyread %04X pc=%02X:%04X\n", lo, cpu.pb, cpu.pc);
     if (!is_sys_bank(b) || lo < 0x2000 || lo >= 0x6000) return g_mdr;
+    if (g_diag && reg_unmapped(lo)) diag_note(lo, 0);
     uint8_t v = g_mdr;
     if (lo >= 0x2100 && lo < 0x2140) {
         v = ppu_read(lo & 0xff);
@@ -162,6 +180,7 @@ static void compute_irq_time(int from_write);
 void mmio_write(uint32_t a, uint8_t v) {
     uint32_t b = a >> 16, lo = a & 0xffff;
     if (!is_sys_bank(b) || lo < 0x2000 || lo >= 0x6000) return;
+    if (g_diag && reg_unmapped(lo)) diag_note(lo, 1);
     if (lo >= 0x2100 && lo < 0x2140) {
         ppu_write(lo & 0xff, v);
     } else if (lo >= 0x2140 && lo < 0x2180) {
