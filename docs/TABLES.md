@@ -232,8 +232,7 @@ Do not grow tables in place; there is no room and a bank switch needs patching a
 1. Build the engine overlay (approach B) for **items** first: new rows 201..254, extended name, value, stat
    columns past 100 (and lift the `CPX #$64` guard at `03:8228` with a 1-site hook), keep name text in bank 07 or
    use a bank-aware pointer hook. This is self-contained and testable with shops and the item list.
-2. Extend to classes after a survey of the raw-id partitions (remap table `03:EAD4`, lord tests, growth guard) and
-   of the unit records in SRAM and event/AI scripts, and probably only allow new classes in a defined id range.
+2. Extend to classes: surveyed in OGRE-49 (see "Class id bounds survey" and "Plan: adding classes" below); address overlay does not work for classes, use block hooks.
 3. Before starting, run a dynamic pass for the S/R-only entries (item readers, shops, recruit) with a state that
    opens shop and item screens (needs a save state with a town shop open; not available in the three given states).
 4. Done (OGRE-45): `class_remap` (`03:EAD4`) and `attack_names` (`01:E3BD` + names) are in `schemas.c`.
@@ -285,3 +284,144 @@ Table notes: `code` is decimal in the TSV (0x66 = 102). Names are text in the sa
 tables; they cannot grow (the block is exactly the 54 strings), a shorter name pads with NUL. Changing a `code`
 changes which attack shows which name; keep the list order tied to the name order. Mod effect (verified game):
 `rename-icecloud` (name row 23 = GLACIER) makes the box read GLACIER in the same battle.
+
+## Class id bounds survey (OGRE-49)
+
+Goal: how a new class id 126..254 behaves today, and what has to change so a mod can add classes. Method:
+recursive-descent disassembly of every block in `coverage/coverage.txt` (55,715 instructions, `tools/ops65816.py`
+with M/X tracking), all `CMP/CPX/CPY #imm` with 0x65..0x7F (38 hits), every reader of the per-unit class arrays,
+hand reading of each hit, and `OGRE_WATCH` runs (`--interp`, script `A` at frame 5, 1800 frames) from
+`stage0-start.state`. Grades: **verified (game)** = seen in a run; **verified (code)** = read in the disassembly,
+not run; **guess** = inferred, not traced. Addresses are code addresses of the instruction.
+
+### Id model (what "class id" means in code)
+
+| Array | Meaning | Grade |
+|---|---|---|
+| `$07BA,X` | per unit slot: template id 1..125 (classes 1..101, named templates 102..125 incl. Lords 123..125); 0 = empty; set at `03:EC63` | verified (game) (read at `03:ED61` in the first battle) |
+| `$085A,X` | per slot: **effective class**, always < 102: `$07BA` for ids < 102, else `03:EAD4[id-102]` (`03:ECA9..ECB4`) | verified (game) (`03:ECB4`) |
+| `$08FA,X` | per slot flags; bits 5/6 set from id ranges (B3) | verified (code) |
+| `$F98C,X`, `$F936` | battle: unit **slot**, not class (B11) | verified (code) |
+
+Invariant that makes the remap work: all 101-row per-class tables, `leader`, `class_change`, `class_sprite`,
+`class_palette` and the `01:E068` table are indexed by `$085A` (always < 102). Only a few sites read the raw `$07BA`;
+those are the sites a new id must pass.
+
+Three global facts:
+
+1. **Id 0 is empty, `$FF` is "none"**, so usable new ids are **126..254**. Unit arrays are bytes. No site that reads
+   bit 7 of a class byte as a flag was found (guess: only the sites below were checked).
+2. **8-bit doubling limit at 128.** Word tables indexed by id are read with `DEC / ASL / TAX` in 8-bit A
+   (`02:89AB..89AD`, `01:F685..F687` (`$CC`), the `11:BA2F` readers). The carry of `ASL` is lost for
+   `id-1 >= 128`, so ids >= 129 wrap even if a table were long enough (verified code). A reader that must serve an
+   id > 128 needs a hook. Ids 126..128 would only hit the table-size problem.
+3. **No class table can be extended by address.** Every one abuts its neighbour or other data (collision column
+   below), so an address-range overlay cannot answer "row 130 of table X": that address belongs to another table.
+   Extra rows must be served by id-aware hooks or by repointing long operands (verified code).
+
+### Reviewed id bounds (code)
+
+"Today" = what a raw id in 126..254 does with the code unchanged.
+
+| # | Address | What | Today for 126..254 | Change needed | Grade |
+|---|---|---|---|---|---|
+| B1 | `03:EC63` | creation: stores template id to `$07BA,X` | stored as is | none | verified (code) |
+| B2 | `03:ECA9..ECB4` | `CMP #$66 / SBC #$66 / TAY / LDA $EAD4,Y`, result to `$085A` | index 24..152 reads past the 24-byte table into `03:EAEC..` (another byte list, `03 07 09 10 ...`); effective class becomes garbage and every `$085A` table is indexed by it | extend the remap to rows 102..254 (153 rows); hook block `03:ECA9` (abs read, cannot be repointed) | verified (code) |
+| B2b | `01:F4D3..F4D8` | `CMP #$66 / TAX / LDA $03EA6E,X` (same table, long; for `$07A2`, the sprite sheet) | same overrun (`EA6E + id`) | repoint the long operand to the extended remap, or hook block `01:F4D0` | verified (code) |
+| B3 | `03:EC69..EC99` | flag ranges into `$08FA`: bit 5 for 0x3A..0x3D; bit 6 for 0x25..0x39, 0x4A..0x4D, 0x52..0x54, 0x5B..0x5C | ids >= 0x5D get no flag, like ids 93..125 | none for the default; optional `flags` column | verified (code); meaning of bit 6 (read at `03:DF58`) guess |
+| B4 | `03:ED64` | `CMP #$52 / BCC`: ids < 82 take the growth path (`EDAB`, uses the `$085A` row), ids >= 82 the fixed path (`ED68..EDA8`) | fixed path: `LDA F0EF,Y` (str), `F1D1` (agi), `F2B3` (int), `F395/F412/F48F` (cha/ali/luk, slots < 100 only, `03:ED7E`), `EF8F,Y*2` (hp), all by raw id. Row 130 of `str` is `03:F171`, inside `str_per_level`; hp row 130 is inside `hp_per_level` | hook block `03:ED60`: for id >= 126 take base stats from the pack, write the unit stat arrays (`7E:F24C,F2EC,F38C,F42C,F490`, `0C1A`, `0ADA/099A`), continue at `03:EE2F`. Ids 82..125 already use this path, so a new class behaves like a named template | verified (game) for id 108 (reads `03:ED6C/ED73/ED7A`, first battle); rest verified (code) |
+| B5 | `04:BACA..BB2F`, `04:BB88..BBDE` | level-up growth | indexed by `$085A` (`04:BB88`, `04:BBDE`): a new class levels like its remap base class | none for "template + own base stats"; own growth needs hooks (about 10 sites, abs/long mixed) | index source verified (code); individual sites guess |
+| B6 | `03:EE56..EE5E`, `03:C6C6` | name kind byte `11:BECC + id` (126 bytes, ids 0..125; the attack name text starts at `11:BF4A`) | reads attack name text: kind garbage | extended kind column; hook both long reads | `03:EE5E` verified (game) (one read in stage 0); `03:C6C6` verified (code) |
+| B7 | `03:EE72..EE90` | kind > 3: name = `names` row `id - 82 + 0x672`, pointer at `11:8000 + 2*row`; `names` has 1694 rows, so id 125 is row 1693 (the last) | row 1695+ reads the first text bytes after the pointer table as a pointer | give new ids a name: hook block `03:EE6C` (pointer table abuts the text, so rows can only be appended by relocation) | verified (code) |
+| B8 | `02:8982` | recruit row: raw id >= 0x7B -> row `id - 0x15` (Lords 123..125 -> 102..104); 0x63..0x65 -> row `id`; else `$085A` (witch case at `02:899B`) | ids >= 126 -> row 105+: `09:ABC2 + 2*row` is past the 208-byte pointer table, inside the recruit lists | hook block `02:897F`: for ids >= 126 use the base class row (or an own list) | verified (code) |
+| B9 | `03:B8FB..B907`, `03:B91C`, `03:CFF0`, `03:D5A4` | raw id range tests: 0x4E..0x62 / 0x63..0x65 / >= 0x66; `>= 0x52` | new ids fall in the top group (like 102..125) | none; document that new classes act as named templates | verified (code) |
+| B10 | `03:C6AF` | `CMP #$7C` on `$07BA` (Lord check), then `$085A == 0x56` | differs from 0x7C; goes on to the `11:BECC` kind test (B6) | none (B6) | verified (code) |
+| B11 | `03:875C`, `88FD`, `8925`, `B64D`, `DF61`, `E152`, `E265`, `E28B`, `E3AA`, `E3BE`, `02:A458`, `A52C`, `D83C`, `E78B`, `CBA9`, `06:85E2`, `B482..B4F0`, `09:8E52`, `02:8BA9` | `CPX/CMP #$7D/#$7E` | **not class bounds**: `$F98C`/`$F936` and dp `$E` are unit slots (`03:E378..E392` passes dp `$E` through `03:907A`, slot to class); the others step a 5-byte or 2-byte record array | none | verified (code) |
+| B12 | `04:ABBE`, `06:8D6F`, `09:9825`, `03:8228` | `CMP/CPX #$64/#$65` on item ids (`$157E,X`, `$0441`) | item guard (OGRE-41), not classes | see the item overlay | verified (code) |
+| B13 | `00:9C35, 9C76, F5D8, F7BC`, `02:ECA3`, `05:B947`, `02:DA83` | `CMP #$7F/#$7D/#$65` | not class (map/tile values, percentage clamp) | none | guess (context read only) |
+| B14 | `03:ECD4`, `03:ED7E` | `CPX #$64`: slots >= 100 skip cha/ali/luk and resistances | unit slot bound, not class | none | verified (code) |
+
+### Writers of the class arrays
+
+| Address | What | Today for 126..254 | Change | Grade |
+|---|---|---|---|---|
+| `03:ECB4` | `$085A` from the remap | B2 | hook B2 | verified (game) |
+| `02:9A64`, `02:DE77` | Change Class: `$085A` from `$038B` (chosen class) | a new id would go unmapped into `$085A` and break every table indexed by it | write remap(id) to `$085A`, raw id to `$07BA` | store verified (code); where `$07BA` is set for the change not traced (guess) |
+| `02:88C2/88C5`, `02:E12E/E131`, `02:9EB2`, `02:9F65`, `02:DCAD/DCB0`, `03:DEBB`, `04:BC13`, `04:EC15`, `04:FB36/FB41`, `05:95C0` | recruit / dismiss / clear slot / fixed ids 0x1D, 0x1E | recruit ids come from the `05:E7AD` character records (byte ids); the rest clear or set fixed ids | none | clears verified (code); recruit record format guess |
+
+### Per-class tables: index source, new id behaviour, collisions
+
+| Table | Indexed by | Today for 126..254 | Collides with | Grade |
+|---|---|---|---|---|
+| `classes` base block `03:EF91..F8FF` (hp, str, agi, int, cha, ali, luk, 125 rows) | raw `$07BA` (fixed path B4) | B4 | contiguous with growth and resistance columns | verified (game) for id 108 |
+| growth, attack, compat, res columns (101 rows) | `$085A` | never reached | n/a | verified (code) |
+| `movement/weight/cost/cost_per_level/leader` `02:FD35..FFF7` | `$085A` (`02:957C`, `02:A27D..A282`) | never reached | n/a | verified (code) |
+| `class_change` `09:AD4C` + lists | `$085A` (`02:995A..996A`) | never reached; list entries are bytes, any id <= 254 fits | n/a | verified (code) |
+| `req_*` (77 rows, `09:AED4..AFFF`) | target class id - 1 (`02:9988..99A3`, long) | a new class as Change Class **target** reads the next column: wrong requirements | repoint the 3 routines (`02:998F..99A5`, `02:DDBD..DDD3`, `09:9620..9636`, 12 long operands) or hook | verified (code) |
+| `recruit` `09:ABC2` (104 rows) | `$07BA` via B8 | B8 | lists start right after | verified (code) |
+| `class_palette` `01:E523` (125 rows) | `$CC` (effective class on the battle path), 8-bit `DEC/ASL` (`01:F683..F68A`, `03:85AF`) | a new unit gets its base class palette; own palette needs a hook | other data right after `01:E61D` | verified (code); effective index verified (game) in OGRE-45 |
+| `class_sprite` `01:E357` (101 rows) | `$07A2` / `F938` (effective) | never reached | `01:E3BD` attack list | verified (code) |
+| class name pointers `11:BA2F` (125 rows) + text `11:BB29..BECC` | class lists / `$085A` / `$07BA` (10 long sites, 8-bit `DEC/ASL`) | row 126+ reads the name text as a pointer | text right after the pointers | verified (code); no read in the three states; which site uses which array is a guess |
+| name kind `11:BECC` (126 bytes) | `$07BA` (B6) | B6 | `11:BF4A` text | verified (game) |
+| **`01:E068` (101 rows, byte 0..0x31): unit map sprite per class** | `$085A` (`02:9594..9599`, `02:C280`, `02:F9CC`, `05:CF5F`, `03:E392`) | never reached | `01:E0CD` next table | verified (game) (58 reads from `05:CF63` in stage 0). **Not in `schemas.c`; candidate table `class_map_sprite`** |
+| `01:E0E5`, `01:E128`, `01:E16B`, `01:E194`, `01:E3F3` | long reads at `03:94F5, 93CF/9532, AAED, BCE7, A89F` | index source not traced | adjacent | guess (probably attack/spell tables, not per class) |
+| remap `03:EAD4` (24 rows), alias `03:EA6E` | raw id - 102 | B2 | `03:EAEC` list | verified (game) |
+
+### Not surveyed (gaps)
+
+- **Stage enemy rosters, AI team tables, event scripts that name classes.** `docs/EVENTS.md`: `recruit N` takes
+  character record N (8 bytes at `05:E7AD`) and `$07BA` ids are set from it (verified game). Enemies go through the
+  same creation routine (`03:ECA9` hit in stage 0). Where stage rosters live and whether they hold the byte id or a
+  record index was not traced. Byte ids 126..254 pass untouched (guess); fixed-size record tables are not class-bound.
+- SRAM / save layout of unit records: byte arrays copied as WRAM blocks (guess), not verified.
+- Sites that read `$07BA` only to test for zero (`02:885A`, `05:8474`, `04:BBCF`, `09:8E6B`, `03:EF20`): no class
+  bound (verified code).
+- `02:F498` (`LDA $07BA` then compares with 0x5B/0x5C) decodes inside other code; probably not real (guess).
+
+## Plan: adding classes (ids 126..254)
+
+Alignment with the item overlay (OGRE-48, branch `ogre-48-item-overlay`, no commits when this was written; so only
+its general idea is assumed: the pack carries row counts and extended buffers per table, mod TSVs may have rows
+beyond the ROM count, the engine answers reads of extended ranges). For classes the address-range part cannot work
+(see the collision column). Reuse its loader / schema / pack part, and serve class rows through block hooks
+(`src/core/hooks.h`; they behave the same in `--interp` and recompiled runs, so the hash invariant holds).
+
+**Design: template classes.** A new class is the 126+ counterpart of the named templates 102..125: own name, base
+stats and palette; everything read through `$085A` (growth, resistances, movement, weight, cost, leader, attacks,
+change list, sprite sheet, map sprite) is inherited from a `base_class` through the extended `class_remap`. That
+needs only B2, B4, B6, B7, B8 and the Change Class writers. Own growth/resistances/movement are phase 3.
+
+**Mod format.** `classes.tsv` rows 126..N allowed (id = row). Columns: `name`, `hp`, `str`, `agi`, `int`, `cha`,
+`ali`, `luk` (base stats as rows 82..125) plus new `base_class` (1..101, the remap value), `name_kind` (the
+`11:BECC` byte, default 4 = named template), optional `palette` (u16 like `class_palette`) and `flags`. Other
+columns of the 101-row group are ignored for rows >= 126 with a warning. Validation: ids <= 254, `base_class` <= 101.
+
+**Hooks (block entries; check each is a block entry with the right M/X key).**
+
+1. `03:ECA9` remap and `01:F4D0` (B2, B2b): native lookup in the extended remap.
+2. `03:ED60` (B4): native fixed-base path for id >= 126, return to `03:EE2F`.
+3. `03:EE56` / `03:C6C6` (B6) and `03:EE6C` (B7): name kind and name row for new ids.
+4. `02:897F` (B8): recruit row = base class row.
+5. `02:9A64`, `02:DE77`: remap on the Change Class write.
+6. Phase 2: requirement rows for new classes as targets (`02:9988`, `02:DD9x`, `09:95F0..`, 12 long operands) and class
+   names in lists (`11:BA2F` readers, about 10 long sites, plus text readers `00:E15C/E254/F46F`); `01:F683` palette.
+
+**Name text.** Class name text sits in bank 11 behind 16-bit pointers and cannot grow (no free space). Phase 1: new
+names use the `names` path (B7). Rows beyond 1694 come from a relocated pointer table in the pack read by a hook at
+`03:EE90`; the hook may return a native string rather than a bank-11 pointer. Decision for the next item: native
+pointer table in the hook (recommended) versus relocating bank 11 text (needs every reader patched).
+
+**Effort (one developer, days).**
+
+| Step | Days |
+|---|---|
+| Pack/loader/schema: rows 126+ in `classes`, `base_class`, `name_kind`, extended `class_remap`, validation, TSV round trip (shared with OGRE-48) | 2 |
+| Phase 1 hooks 1-4 (remap, base stats, name, recruit row) | 3 |
+| Phase 2: Change Class write + requirement rows + class-list names + palette override | 3-4 |
+| Tests (CTest mod adds class 126: headless creation, name, Change Class; interp vs recompiled hash), docs, example mod | 2 |
+| Review and slack | 1-2 |
+| **Total** | about 11-13 days; phase 1 alone about 7. Risk medium: hooks 2 and 3 replace routine tails natively; the name path is verified in one read only |
+
+**Open questions.** (a) stage roster / AI id storage; (b) which `11:BA2F` reader indexes by `$07BA` and which by
+`$085A`; (c) a save state with the unit screens open, to `--watch` `11:BA2F`, `01:E523`, `09:ABC2` (not reached by
+the three states); (d) bit 6 of `$08FA` and the tables at `01:E0E5..E194`.

@@ -51,7 +51,7 @@ Done screens are listed in the README "Mouse" table.
 | Graphics decompression (stage maps, sprites, portraits) to PNG | 172 tile sheets exported at install (`data/base/graphics/`, indexed PNG + `graphics.ini`) done; real palettes for tarot, terrain, battle UI, battle unit (per class) and portrait sheets; stage maps (`maps/stage_NN.tsv` + preview, `[stage_map]` mod section) done; terrain types per pool tile (`maps/terrain.tsv`, `[terrain]` mod section, relocatable) done; backdrops, other tilemaps, Mode 7 palette todo |
 | Graphics recompression for mod replacements | `[graphics]` mod section (PNG to tiles, LZ recompression, in place or relocated) done; palette tables as `[table]` mods (`pal_terrain`, `pal_battle_ui`, `pal_tarot`, `pal_unit_ramps`) done; `class_palette` / `pal_unit_sets` (unit colours per class) done; portrait palettes (`[bust_palettes]`, relocatable) done; effect palettes todo |
 | Music / samples | upload protocol and layout documented (`docs/AUDIO.md`); instrument samples exported as WAV, `[sample]` mod section (BRR encoding, in place) done; 20 songs exported as text (N-SPC listing), `[song]` mod section (assemble, recompress, relocate) done; `instruments` table (verified against the DSP) done; sound-effect instrument table and full BGM scene mapping todo |
-| Table relocation so mods can add classes and items | todo |
+| Table relocation so mods can add classes and items | todo (survey and plan for classes: docs/TABLES.md, OGRE-49) |
 | Event scripts and campaigns | event script interpreter and tables decoded (`docs/EVENTS.md`), all 1713 scripts exported as a listing, `[events]` mod section done; most opcode meanings, campaign structure todo |
 
 ## Milestone 5: platforms and release
