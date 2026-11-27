@@ -17,6 +17,9 @@ typedef enum {
                 // TSV cell = decimal 0..2^width-1. Several COL_BITS columns may share one word (same offset
                 // and stride); encoding changes only its own bits and keeps the rest. Layout as COL_U16.
     COL_TEXT,   // name stored as 16-bit pointer table + NUL-terminated string block
+    COL_STRS,   // text without a pointer table: count NUL-terminated strings packed back to back from
+                // block_start (the game finds string n by skipping n strings). Cell as COL_TEXT. A string cannot
+                // grow: the strings must still fit [block_start, block_end); the rest stays zero.
     COL_LIST,   // list of ids (bytes 1..255): same storage as COL_TEXT; TSV cell = decimals, space-separated
     COL_MSG,    // text-engine message: like COL_TEXT but ends at the END control code (arguments may hold
                 // $00), the cell is markup (res/textcodec.h) without the END, and a string that is the tail

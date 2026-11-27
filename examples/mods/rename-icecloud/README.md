@@ -1,0 +1,1 @@
+Rename Icecloud: the 23rd attack name (attack_names row 23) is GLACIER, so the battle name box shows GLACIER instead of ICECLOUD. See it: the Lord's back-row attack (code 102) in the first stage-0 battle. No game data is included.

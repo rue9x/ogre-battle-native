@@ -109,6 +109,11 @@ static void cities_init(void) {
     }
 }
 
+static void class_remap_id(const uint8_t *img, size_t size, int id, char *out, size_t outlen) {
+    (void)img; (void)size;
+    snprintf(out, outlen, "%d", id + 101);
+}
+
 static void city_stage(const uint8_t *img, size_t size, int id, char *out, size_t outlen) {
     (void)img; (void)size;
     int n = 0;
@@ -306,11 +311,31 @@ static const TableSchema instruments_schema = { "instruments", 45, instruments_c
 
 // Battle sprite sheet per class: byte table 01:E357 indexed by class id (row id = class); value = master table
 // index of the sheet, loaded by 03:8957 (0x25 = the Lord, whose sheet 37/38 is chosen by $7E:F620). Values 0-49
-// are the battle_sprite_NN sheets; higher values (classes 117+) are master blocks not classified yet.
+// are the battle_sprite_NN sheets. Only the 101 non-unit classes are covered: the bytes where the table would
+// continue (01:E3BD, ids 102..125) are the attack_names code list, which the sheet loaders never read (units of
+// those classes are remapped to a base class first, see class_remap).
 static const TableColumn class_sprite_cols[] = {
-    { .name = "sheet", .kind = COL_U8, .offset = 0xE358, .count = 125 },
+    { .name = "sheet", .kind = COL_U8, .offset = 0xE358, .count = 101 },
 };
-static const TableSchema class_sprite_schema = { "class_sprite", 125, class_sprite_cols, 1 };
+static const TableSchema class_sprite_schema = { "class_sprite", 101, class_sprite_cols, 1 };
+
+// Class remap: unit creation (03:ECA9) sends a class id >= 102 through the byte table at 03:EAD4 (file 0x1EAD4,
+// 24 bytes, row = class id - 101). The result is stored in $085A,X and its table entries are used for the unit's
+// charisma, alignment, luck and the six resistances (03:ECE8..ED23). The unit keeps its own raw class id otherwise.
+static const TableColumn class_remap_cols[] = {
+    { .name = "class_id", .kind = COL_INFO, .info = class_remap_id },
+    { .name = "base_class", .kind = COL_U8, .offset = 0x1EAD4, .count = 24 },
+};
+static const TableSchema class_remap_schema = { "class_remap", 24, class_remap_cols, 2 };
+
+// Attack names shown in battle: when the attack code in use ($7E:F93A) is in the 54-byte list at 01:E3BD (file 0xE3BD,
+// terminated by FF), the entry's position n selects the n-th string of the NUL-terminated name block at 11:BF4A
+// (03:9273, 03:E0E5) and the name is drawn in the box on the battle screen. Row = position + 1. Names cannot grow.
+static const TableColumn attack_names_cols[] = {
+    { .name = "code", .kind = COL_U8, .offset = 0xE3BD, .count = 54 },
+    { .name = "name", .kind = COL_STRS, .count = 54, .block_start = 0x8BF4A, .block_end = 0x8C0CD },
+};
+static const TableSchema attack_names_schema = { "attack_names", 54, attack_names_cols, 2 };
 
 // Map movement speed (lookup 00:D4BD): 16-bit speed at 07:D661 (file 0x3D661) + 40 * movement type + 2 * terrain,
 // where movement type is the `movement` column of the classes table (0-9) and terrain is the value at the unit's
@@ -380,7 +405,7 @@ static const TableSchema *const all[] = {
     &class_change_schema, &recruit_schema, &messages_schema,
     &pal_battle_ui_schema, &pal_terrain_schema, &pal_tarot_schema, &pal_unit_ramps_schema,
     &class_palette_schema, &pal_unit_sets_schema, &pal_mode7_schema, &pal_effect_schema,
-    &instruments_schema, &class_sprite_schema, &terrain_speed_schema,
+    &instruments_schema, &class_sprite_schema, &class_remap_schema, &attack_names_schema, &terrain_speed_schema,
     &locations_schema, &stage_links_schema, &stage_names_schema, &scene_titles_schema,
 };
 

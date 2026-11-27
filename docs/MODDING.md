@@ -176,7 +176,7 @@ A `list` cell holds ids (1..255) as decimal numbers separated by single spaces, 
 `2 4 6 8`. An empty cell is an empty list. All lists of a table share one block of the image, so
 making one list longer needs another to get shorter by at least as much.
 
-### class_sprite (125 rows, one per class)
+### class_sprite (101 rows, one per non-unit class)
 
 `sheet`: the battle sprite sheet of the class, as a master block number (0-49 are
 `graphics/battle_sprite_NN.png`; `37` is the Lord, who switches between 37 and 38). The palette
@@ -186,6 +186,34 @@ still comes from `class_palette`. Example, fighters drawn with sheet 20:
 id	sheet
 1	20
 ```
+
+Classes 102..125 have no row: their units are remapped to a base class first (`class_remap`).
+
+### class_remap (24 rows, class ids 102..125)
+
+Units of the named classes 102..125 are created with an effective class taken from this table: the game keeps that
+class in `$085A,X` and most code (name, sprite palette, movement type, growth, ...) reads it. Row = class id - 101.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `class_id` | read-only | the class id of the row (102..125) |
+| `base_class` | u8 | the regular class the unit uses (1..101) |
+
+Example: `7	1` makes class 108 (Wizard) use class 1 (Fighter) for its palette and stats. Verified: with this change
+the enemy Wizard in the first battle is drawn with the Fighter palette and `$085A` of its unit slot is 1. The
+column `base_class` is not range-checked by the game: a value over 101 reads past the class tables (guess).
+
+### attack_names (54 rows)
+
+The attack name box on the battle screen: when the attack in use has a `code` listed here, the `name` of the same row
+is shown (the code is the `attack_front` / `attack_back` value of `classes`, in decimal). Example: row 23, code 102
+(the Lord's back-row attack), name ICECLOUD. The 54 names share one block that cannot grow: a longer name needs
+another to get shorter by as much. Names are text as in the other text tables.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `code` | u8 | attack code (decimal); the order ties it to the name order |
+| `name` | text | name drawn in the box; no pointer table, strings are packed |
 
 ### terrain_speed (10 rows, one per movement type)
 
@@ -566,6 +594,8 @@ loop = 512      ; optional: loop start in samples, a multiple of 16
 - `tutorial-chat`: rewrites two tutorial lines of dialogue block 117 (own text).
 - `opening-scene`: partial events file that replaces the opening script of stage 0.
 - `recolor-fighters`: pink Fighter with another sprite sheet (`class_palette`, `class_sprite`, `pal_unit_ramps`).
+- `rename-icecloud`: the Lord's ICECLOUD shows as GLACIER in the battle name box (`attack_names`).
+- `wizard-as-fighter`: class 108 uses Fighter's palette and class data (`class_remap`).
 - `slow-marsh`: movement type 2 is slow on terrain 0 and 1 (`terrain_speed`).
 - `sharp-attack`: instrument 8 gets a sharper attack (`instruments`).
 - `palette-tweaks`: small changes in `pal_terrain`, `pal_battle_ui`, `pal_tarot`, `pal_unit_sets`, `pal_mode7`, `pal_effect` and `[bust_palettes]`.

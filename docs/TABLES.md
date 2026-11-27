@@ -55,8 +55,9 @@ readers or a patch per abs reader.
 Class ids are bytes. Per-level columns have 101 rows because class ids >= 102 have no
 level-up growth. At unit creation (`03:ECA9`) a class id >= `$66` is remapped through a
 24-byte byte table at `03:EAD4` (`CMP #$66 / SBC #$66 / TAY / LDA $EAD4,Y`) to the class
-whose stats are used (value kept in WRAM `$085A,X`); the table was found by S/R only and
-`$EAD4` is **not** in `schemas.c`. Ids >= `$7B` (123..125) are the Lord classes.
+whose stats are used (value kept in WRAM `$085A,X`). It is exposed as `class_remap` (OGRE-45), see
+"Remap table 03:EAD4" below. Ids >= `$7B` (123..125) are the Lord classes (guess; the table sends 123 and 124 to
+class 101 DRAGOON and 125 to class 70 DEVIL, so the label is doubtful).
 
 ### Group 1: bank 03 stat block, `03:EF91 .. 03:F8FF`
 
@@ -140,11 +141,15 @@ All readers are long except two abs sites in bank 09 (`09:AE11/AE13` inside the 
 |---|---|---|
 | class_palette (u16 per class) | 01:E523 | 250 |
 | class_sprite (byte per class) | 01:E358 (read as `E357 + id`) | 125 |
-| unknown second table | 01:E3BD | read by `03:9273` (D) with CMP #$FF; not understood |
+| attack_names code list | 01:E3BD | 54 bytes + FF terminator, see "Attack name list 01:E3BD" below (OGRE-45) |
 
 - class_palette: long `01:F68A`, `03:85AF` (D). 2 sites, both long.
 - class_sprite: long `01:F2E8`, `01:F5B9`, `03:8957`, `03:DFE1` (D: `03:8957`, `03:DFE1`) and `03:9273`
   (`$E3BD`, D). `0C:A313` abs is probably noise. 4-5 sites, all long.
+- `class_sprite` covers 101 rows (ids 1..101). `01:E357 + id` for id >= 102 lands on the `01:E3BD` list, not on sheets
+  (verified code: the list starts exactly at `E357 + 0x66`; verified game: no read of `01:E3BD..E3D4` by the sheet
+  loaders `03:8957` / `01:F2E8` in about 30,000 fuzzed frames from three states). Earlier text about sheets above 49
+  for classes 117+ was this overlap. Sheet loaders reach only ids < 102 (the unit's effective class is `$085A,X`).
 - Which sheet a class gets (values 0..49 = `battle_sprite_NN`) also depends on sheets in the graphics master table:
   a new class with a new look needs a new sheet (`[graphics]` mod section handles relocation).
 
@@ -231,7 +236,52 @@ Do not grow tables in place; there is no room and a bank switch needs patching a
    of the unit records in SRAM and event/AI scripts, and probably only allow new classes in a defined id range.
 3. Before starting, run a dynamic pass for the S/R-only entries (item readers, shops, recruit) with a state that
    opens shop and item screens (needs a save state with a town shop open; not available in the three given states).
-4. Add `03:EAD4` and the `01:E3BD` table to `schemas.c`.
+4. Done (OGRE-45): `class_remap` (`03:EAD4`) and `attack_names` (`01:E3BD` + names) are in `schemas.c`.
 
 Open questions: whether any hidden bank-0 abs hits are really table reads (DBR assumptions); WRAM unit arrays
 are 100 slots deep (stride `$64`) and do not depend on the class count; SRAM layout was not examined.
+
+## Remap table 03:EAD4 and attack name list 01:E3BD (OGRE-45)
+
+### Remap table 03:EAD4 (`class_remap`, 24 rows)
+
+File offset `0x1EAD4`, 24 bytes, row = class id - 101 (ids 102..125). Code `03:ECA9..ECB4`: `CMP #$66 / BCC / SBC #$66 /
+TAY / LDA $EAD4,Y`, then `STA $085A,X` (verified code). `$085A,X` is the unit's effective class: about 60
+`LDA $085A,X` sites in banks 02-09 read it (verified static byte search), e.g. `03:ECE4` for the stat copy. The
+only read of the table range in the dynamic runs is `03:ECB4` (verified game: `--watch 03EAD4-03EAEB` in
+`stage0-start.state`, one read, entry 108 = row 7). The 24 values (verified ROM): 102 KNIGHT->2 KNIGHT, 103
+VALKYRIE->12 MUSE (looks odd, not checked in game), 104 PRIEST->25 SHAMAN, 105 MAGE->20 MAGE, 106 KNIGHT->2,
+107 BEASTMAN->13, 108 WIZARD->19 WIZARD, 109 EAGLEMAN->63, 110 CHERUBIM->66, 111 WILD MAN->4, 112 BEASTMAN->13,
+113 MAGE->20, 114 WEREWOLF->29, 115 WITCH->23, 116 NIXIE->28, 117 SHAMAN->25, 118 RAVENMAN->64, 119 MASTER->18,
+120 SERAPHIM->67, 121 SORCERER->21, 122 MASTER->9, 123 PALADIN->101 DRAGOON, 124 MUSE->101 DRAGOON, 125 DEVIL->70.
+So ids 102..125 are named unit templates (their own hp/str/agi/int base rows exist in the 125-row `classes`
+columns) that borrow a regular class for everything read through `$085A`: the name, sprite palette, movement type,
+growth, cost, and for unit slots below 100 (`CPX #$64`, `03:ECD4`) charisma, alignment, luck and the six
+resistances (copied from `F395/F412/F48F/F6A0..F899` + remapped id; verified code). Slots 100 and up skip that copy
+(`03:ED7E`). Which of the listed effects each `$085A` reader really uses was not traced one by one (guess).
+
+Effect test (verified game): mod `wizard-as-fighter` (row 7 = 1) in `stage0-start.state`, A pressed, 900 frames,
+`--interp`: a WRAM diff against the unchanged install has exactly two bytes, `$08BE` (= `$085A` + 100) 19 -> 1 and
+`$0E4A` 0x27 -> 0x17 (what `$0E4A` is: not identified). In the first battle (`ogre.state`, fuzz script seed 2, frame
+1500) the enemy Wizard is drawn with the Fighter palette (white -> green): the class palette comes from the
+remapped class.
+
+### Attack name list 01:E3BD (`attack_names`, 54 rows)
+
+File offset `0xE3BD`: 54 attack codes (ascending, with `0x35, 0x77` appended) and an `FF` terminator; the name block
+`11:BF4A..C0CC` (file `0x8BF4A..0x8C0CC`) holds the 54 NUL-terminated names in the same order, without any pointer
+table. `03:9273` scans the list for the current attack code `$7E:F93A` (skipped when `$F93A & $E0` is non zero);
+on a match at position n it calls `03:E0E5` (skip n strings from `11:BF4A`) and draws the name in the box on the
+battle screen (verified code, `03:9256..92F0`). Verified game: in `ogre.state` the Lord (`$F938` = 80) has attack code
+102 (`0x66`, `attack_back` of class 80) and the box shows ICECLOUD, list position 23 (names row 23). The Lord's code
+102 is the only code checked in game. The other codes are the attack codes of `classes` (`attack_front`,
+`attack_back`) that name spells and specials; 17 of the 54 listed codes are not used by any of the 101 non-unit classes
+(they may belong to unit classes 102..125 or be unused: guess). What happens for codes without an entry (the `FF`
+branch jumps to `03:9359`, which checks a second list at `03:937E`) was not followed up.
+
+The list is NOT part of `class_sprite`: `01:E357 + 0x66 = 01:E3BD`.
+
+Table notes: `code` is decimal in the TSV (0x66 = 102). Names are text in the same escape syntax as other text
+tables; they cannot grow (the block is exactly the 54 strings), a shorter name pads with NUL. Changing a `code`
+changes which attack shows which name; keep the list order tied to the name order. Mod effect (verified game):
+`rename-icecloud` (name row 23 = GLACIER) makes the box read GLACIER in the same battle.

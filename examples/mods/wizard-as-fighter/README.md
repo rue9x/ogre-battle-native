@@ -1,0 +1,1 @@
+Wizard As Fighter: class 108 (class_remap row 7) is remapped to class 1 (Fighter) instead of 19 (Wizard). See it: in the first stage-0 battle the enemy Wizard is drawn with the Fighter palette, and WRAM 7E:08BE ($085A + unit 100) holds 1 instead of 19. No game data is included.

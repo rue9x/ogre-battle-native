@@ -28,7 +28,7 @@ static int sb_puts(SBuf *b, const char *s) { return sb_add(b, s, strlen(s)); }
 
 static int col_width(ColKind k) { return (k == COL_U16 || k == COL_S16 || k == COL_COLOR || k == COL_BITS) ? 2 : 1; }
 static int col_signed(ColKind k) { return k == COL_S8 || k == COL_S16; }
-static int col_blob(ColKind k) { return k == COL_TEXT || k == COL_LIST || k == COL_MSG; }
+static int col_blob(ColKind k) { return k == COL_TEXT || k == COL_LIST || k == COL_MSG || k == COL_STRS; }
 static int col_numeric(ColKind k) { return k == COL_U8 || k == COL_S8 || k == COL_U16 || k == COL_S16 || k == COL_COLOR || k == COL_BITS; }
 
 static void seterr(char *err, size_t errlen, const char *fmt, ...) {
@@ -72,8 +72,10 @@ int table_ranges(const TableSchema *s, TableRange *out, int max) {
                 for (int k = 0; k < c->count; k++) { r[nr].offset = col_addr(c, k + 1); r[nr++].len = w; }
             }
         } else if (col_blob(c->kind)) {
-            r[nr].offset = c->offset;
-            r[nr++].len = (uint32_t)(c->count * 2);
+            if (c->kind != COL_STRS) {      // COL_STRS has no pointer table
+                r[nr].offset = c->offset;
+                r[nr++].len = (uint32_t)(c->count * 2);
+            }
             r[nr].offset = c->block_start;
             r[nr++].len = c->block_end - c->block_start;
         }
@@ -176,6 +178,22 @@ int table_text_unescape(const char *cell, uint8_t *out, size_t *n, size_t outcap
 // Locate the string for id (1-based) in the image as it stands. Returns 0, -1 with err.
 static int text_at(const TableColumn *c, const uint8_t *img, int id, uint32_t *start, uint32_t *len,
                    char *err, size_t errlen, const char *tname) {
+    if (c->kind == COL_STRS) {      // no pointers: skip id - 1 strings
+        uint32_t st = c->block_start;
+        for (int k = 1; k < id; k++) {
+            while (st < c->block_end && img[st]) st++;
+            st++;
+        }
+        uint32_t e = st;
+        while (e < c->block_end && img[e]) e++;
+        if (st >= c->block_end || e >= c->block_end) {
+            seterr(err, errlen, "%s.%s id %d: string is not terminated in its block", tname, c->name, id);
+            return -1;
+        }
+        *start = st;
+        *len = e - st;
+        return 0;
+    }
     uint32_t pp = c->offset + (uint32_t)(id - 1) * 2;
     unsigned p = img[pp] | (img[pp + 1] << 8);
     if (p < 0x8000) { seterr(err, errlen, "%s.%s id %d: bad pointer 0x%04X", tname, c->name, id, p); return -1; }
@@ -618,7 +636,7 @@ int table_encode(const TableSchema *s, const char *text, const char *fname, uint
         }
         if (ok) {
             memcpy(img + c->block_start, nb, c->block_end - c->block_start);
-            for (int id = 1; id <= c->count; id++) {
+            for (int id = 1; id <= c->count && c->kind != COL_STRS; id++) {
                 uint32_t off = starts[id - 1] - c->bank_base;
                 uint32_t p = 0x8000 + off;
                 if (starts[id - 1] < c->bank_base || off >= 0x8000) {

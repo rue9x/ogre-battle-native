@@ -285,8 +285,8 @@ SNES order (16 tiles per row), so PNG -> tiles -> `lz_compress` (`src/res/lz.c`)
 2. Palettes for busts, backdrops, title and battle effects (built by scene code in WRAM).
 3. Which unit palette slot (OBJ palette 8-13) a unit gets, and palettes of non-battle unit sprites (map, menus).
 4. The Mode 7 palette of the stage maps: not stored as a ROM run or inside an LZ block (built at runtime).
-5. `class_sprite` (`01:E357`) also points some classes at master 52, 65, 66, 69, 73 (2688 bytes, tarot card size) and
-   77, 81, 96-98, 100-102, 104 (400-8192 bytes): their format and use as battle sprites are not checked.
+5. (resolved, OGRE-45) `class_sprite` has only 101 valid rows; the "sheets" 52, 65, 66, 69 ... that rows 102+ pointed at
+   were the bytes of the attack name list at `01:E3BD`, not sheet numbers.
 6. Contents of the 55 master 72-126 tilemap/data blocks and the 37 `unclassified` blocks (tilemaps/data/HDMA).
 6. Battle sprite sheets larger than 4096 bytes: which parts go to which OBJ VRAM area; OAM sprite compositions.
 7. Audio blocks `0x70000..0x7C88F`: loaded at boot to `7F:0000` (`0C:80A1` table); assumed music sequence data.

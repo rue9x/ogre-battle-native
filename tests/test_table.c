@@ -267,6 +267,30 @@ int main(void) {
         CHECK(sl && sl->cols[0].offset + 39u < 0x180000u);
     }
 
+    // COL_STRS: strings packed without a pointer table; ranges have no pointer range, strings can shrink but not grow
+    {
+        static const TableColumn scols[] = {
+            { .name = "code", .kind = COL_U8, .offset = 0x1200, .count = 3 },
+            { .name = "name", .kind = COL_STRS, .count = 3, .block_start = 0x3000, .block_end = 0x300C },
+        };
+        static const TableSchema ss = { .name = "strs", .rows = 3, .cols = scols, .ncols = 2 };
+        make_image(img);
+        img[0x1200] = 7; img[0x1201] = 8; img[0x1202] = 9;
+        char *t = NULL;
+        size_t tl = 0;
+        CHECK(table_decode(&ss, img, N, &t, &tl, err, sizeof err) == 0);
+        CHECK(t && !strcmp(t, "id\tcode\tname\n1\t7\tABC\n2\t8\tDE\n3\t9\tFGHI\n"));
+        TableRange rr[4];
+        CHECK(table_ranges(&ss, rr, 4) == 2 && rr[0].offset == 0x1200 && rr[0].len == 3 && rr[1].offset == 0x3000 &&
+              rr[1].len == 12);
+        memcpy(img2, img, N);
+        CHECK(table_encode(&ss, "id\tname\n2\tX\n", "s.tsv", img2, N, 1, err, sizeof err) == 0);
+        CHECK(!memcmp(img2 + 0x3000, "ABC\0X\0FGHI\0\0\0", 12));
+        CHECK(table_encode(&ss, "id\tname\n2\tXYZUVW\n", "s.tsv", img2, N, 1, err, sizeof err) == -1 &&
+              strstr(err, "does not fit"));
+        free(t);
+    }
+
     free(img);
     free(img2);
     return g_failures != 0;
