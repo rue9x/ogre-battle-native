@@ -155,24 +155,35 @@ sheet) is the one of its **base class**, a regular class 1..101. Rules:
   member of that class again. A character of a new class is offered the `class_change` list of its base class.
 - Own data (OGRE-56): `hp_per_level`, `str_per_level`, `agi_per_level`, `int_per_level` (level-up gain; an empty cell keeps
   the base class's) and `res_physical`, `res_fire`, `res_cold`, `res_lightning`, `res_black`, `res_white` (an empty cell
-  keeps the base class's; the other five of a class with any own value are copied from the base class). Cost, weight,
-  movement, attacks, compatibility and leader flag are always the base class's.
+  keeps the base class's; the other five of a class with any own value are copied from the base class). Attacks,
+  compatibility and leader flag are always the base class's; movement, weight and cost are in the next item.
 - The class name is shown in the class list of Change Class, its confirm text and the class label of the status screen
   (and of the unit list); the name of the unit (name kind 4) is the same text.
 - The columns `base_class`, `name_kind`, `palette`, `flags` and `change_from` only exist for new classes. Every other
-  class column that is not named above (`movement`, `cost`, ...) has no value for a new class: a value in it is an error.
+  class column that is not named above (`attack_front`, `compatibility`, ...) has no value for a new class: a value in it is an error.
   A partial row of an existing new class (empty cells are skipped) from a later mod changes single cells.
 - Ids must be consecutive from 126 over all mods (a gap is an error); an id above 254 is an error. `name` is 1..12 bytes
   (the longest name in the game has 9), same `{XX}` escapes as other names.
+- Own movement and cost (OGRE-61): `movement` (0..9), `weight` (0..255), `cost` (0..65535) and `cost_per_level` (0..255) are
+  optional columns of a new row (an empty cell keeps the base class's value). The map speed of a unit uses the slowest
+  member's weight, then its movement type; the unit's cost is `cost + (level - 1) * cost_per_level` and rises by
+  `cost_per_level` at each level-up. Slots from 100 up (stage units) have no cost.
 - Where the game creates units of a class from a table, the new id is a byte like any other: the creation routine handles
-  it. The `characters` table (18 records of the `recruit N` event opcode, `class` is the class id byte) can name a new
-  class; encounters take it in `class1`..`class3`. Both are only checked in the code (the creation routine takes the same
-  path as for `--force-class SLOT=CLASS`, see README "Test flags"), not in a running stage. Stage rosters of the enemy
-  armies are not decoded yet, so a mod cannot name a class there.
+  it. Three tables place a class (OGRE-61):
+  - `characters` (18 rows, the records of the `recruit N` event opcode; `class` is the class id byte): a script that runs
+    `recruit N` adds a unit of the new class to the army (seen in game: a town script of stage 0 with `recruit 01`).
+  - `stage_units` (302 rows, see below): the units a stage creates when it loads, one record per unit; the leader's
+    `class` can be a new class (seen in game: stage 0 record 0 gives unit slot 100 the class, its name, stats and hp).
+  - `encounters` (30 rows): neutral monsters on the stage map take the id in `class1`..`class3` (checked in the code only:
+    the creation routine is the same as for the other two, no encounter battle was run).
+  The event regions are full in the unchanged game, so a mod that adds a script (`script my_scene`, `tables` /
+  `town 0 0 my_scene`) has to shorten another one in the same file (`script S88E4` / `end` makes room).
 - Tested in game: a unit created with the class shows its name and stats and the new palette in battle; Change Class
-  offers and applies it (`examples/mods/new-class`); own resistances are in the unit's resistance arrays.
-- Not available: own movement, cost, weight, attacks or sprite sheet, the class viewer of the unit info screen in battle
-  (`01:F592`, still shows the base class), a class in stage rosters.
+  offers and applies it (`examples/mods/new-class`); own resistances are in the unit's resistance arrays; own growth
+  (hp +30 and str +20 per level in the test mod) shows at a level-up after a battle; own movement type and cost.
+- Not available: own attacks (`attack_front`, `attack_back`, `attack_counts`) or sprite sheet. There is no class label in a
+  battle (the box at the bottom shows the attack name); the unit's own name (name kind 4) is the class name on the map
+  screens, in Change Class and on the status screen.
 
 #### New items (ids 201..254)
 
@@ -210,6 +221,20 @@ Neutral monsters met while moving on the stage map. Three per stage.
 | `terrain1` .. `terrain3` | u8 | terrain where it appears: 0 light water, 1 dark water, 2 shoals, 3 plains, 4 snowfield, 5 forest, 6 snowy forest, 7 ruins, 8 marsh, 9 mountain, 10 mountain base, 11 snowy mountain, 12 volcano, 13 cliff, 14 desert, 15 road, 16 snowy road, 17 sky, 18 walls, 19 town |
 | `level1` .. `level3` | u8 | level |
 | `class1` .. `class3` | u8 | class id (from `classes`) |
+
+### stage_units (302 rows, the units a stage creates)
+
+Per stage a list of 10 records (12 for stage 24) that the stage loader turns into units. Row id n (from 1) is stage s,
+record r: n = 10 * s + r + 1 for stages 0..24, n = 10 * s + r + 3 for stages 25..29 (stage 0 record 0 = id 1). An unused
+record has `FF` in `class`. The record has the layout of the `characters` records plus three bytes.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `class` | u8 | class id of the unit's leader (from `classes`, can be a new class); `FF` = unused |
+| `b0`, `b2` .. `b10` | u8 | the other bytes of the 11-byte record: `b2`..`b5` member data, `b6` index of a formation template, `b7` flag, `b8`..`b10` stage data (not decoded further, raw) |
+
+Stage 0 has one record: class 108 (`6C`) in unit slot 100. The slot, the name, hp and stats of a new class named there are
+made by the same creation routine as for a recruit. See docs/TABLES.md "Class overlay phase 3".
 
 ### characters (18 rows, the `recruit N` records)
 

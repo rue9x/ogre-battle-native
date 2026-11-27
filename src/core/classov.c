@@ -79,6 +79,7 @@ static int hook_stats(void) {
 // Resistances of a unit slot (7E:F621 + 100 * kind + slot) from the mod row where it has its own, else the base
 // class's (03:F6A0.. + effective class). Kinds: physical, fire, cold, lightning, black, white.
 static const uint16_t res_base[6] = { 0xF6A0, 0xF705, 0xF76A, 0xF7CF, 0xF834, 0xF899 };
+static void own_cost(uint32_t slot);
 static int apply_resist(uint32_t slot) {
     int i = classext_index(cx(), g_wram[0x7BA + slot]);
     if (i < 0) return 0;
@@ -99,6 +100,7 @@ static int hook_stats_early(void) {
     if (classext_index(cx(), g_wram[0x7BA + (cpu.x & 0xff)]) < 0) return 0;
     for (int k = 0; k < 200 && cpu.pc != 0xED60; k++) interp_one();
     apply_resist(cpu.x & 0xff);
+    own_cost(cpu.x & 0xff);
     return hook_stats();
 }
 
@@ -329,6 +331,72 @@ static int hk_res_BB80(void) {
     return res_loop(1);
 }
 
+// ---------------------------------------------------------------- phase 3 (OGRE-61): movement, weight, cost
+// Own movement type and weight: the map speed of a unit (05:CF72) loops over its members; per member 05:CF95 (A = unit
+// slot) reads the weight `02:FD9A + effective class - 1` (X = 0x20 instead when bit 0 of $08FA,slot is set) and the
+// slowest weight then movement `02:FD35` decide (05:CFAE equal weights, 05:CFB8 heavier). Y is the loop index + 1:
+// the member is $0E81[Y - 1] at CFAE / CFB8.
+static int hk_weight_CF95(void) {
+    uint32_t slot = cpu.a & 0xff;
+    int i = classext_index(cx(), g_wram[0x7BA + slot]);
+    if (i < 0 || !cx()->has_own[1][i] || (g_wram[0x8FA + slot] & 1)) return 0;
+    cpu.x = (uint16_t)(g_wram[0x85A + slot] - 1);
+    SETA8(cx()->own[1][i]);
+    NZ8(cx()->own[1][i]);
+    cpu.fc = 0;             // LSR of an even status byte
+    cpu.pc = 0xCFA3;        // BCC to CFA8
+    return 1;
+}
+static int member_class(void) {
+    uint32_t slot = g_wram[(0xE81 + (cpu.y & 0xffff) - 1) & 0x1ffff];
+    if (cpu.x != (uint16_t)(g_wram[0x85A + slot] - 1)) return -1;    // X = 0x20 path: the original
+    return classext_index(cx(), g_wram[0x7BA + slot]);
+}
+static int hk_move_CFAE(void) {
+    int i = member_class();
+    if (i < 0 || !cx()->has_own[0][i]) return 0;
+    SETA8(cx()->own[0][i]);
+    NZ8(cx()->own[0][i]);
+    cpu.pc = 0xCFB2;        // CMP $03
+    return 1;
+}
+static int hk_move_CFB8(void) {
+    int i = member_class();
+    if (i < 0 || !cx()->has_own[0][i]) return 0;
+    g_wram[(cpu.d + 2) & 0x1ffff] = (uint8_t)cpu.a;      // STA $02
+    SETA8(cx()->own[0][i]);
+    NZ8(cx()->own[0][i]);
+    cpu.pc = 0xCFBE;        // STA $03
+    return 1;
+}
+
+// Cost: at creation `03:ED38` reads cost_per_level (low byte, `02:FEC7 + 2 * class`) and `03:ED4E` the cost
+// (`02:FDFD + 2 * class`); the unit's value is cost + (level - 1) * cost_per_level in $F4F4 + 2 * slot (words). After the
+// creation code of 03:ECDB the hook writes it again from the own values. A level-up (`04:BAE8`) adds cost_per_level.
+static void own_cost(uint32_t slot) {
+    int i = classext_index(cx(), g_wram[0x7BA + slot]);
+    if (i < 0 || !(cx()->has_own[2][i] || cx()->has_own[3][i])) return;
+    uint32_t base = g_wram[0x85A + slot];
+    uint32_t cost = cx()->has_own[2][i] ? cx()->own[2][i] : rd8(0x02FDFD + 2 * base) | rd8(0x02FDFE + 2 * base) << 8;
+    uint32_t cpl = cx()->has_own[3][i] ? cx()->own[3][i] : rd8(0x02FEC7 + 2 * base);
+    uint32_t v = cost + (uint32_t)((g_wram[0xF148 + slot] - 1) & 0xff) * cpl;
+    if (v > 0xFFFF) v = 0xFFFF;
+    g_wram[0xF4F4 + 2 * slot] = (uint8_t)v;
+    g_wram[0xF4F5 + 2 * slot] = (uint8_t)(v >> 8);
+}
+// 04:BADF (m0 x1): X = 2 * slot; the own cost_per_level replaces the read at 04:BAE8.
+static int hk_cpl_BADF(void) {
+    uint32_t slot = (cpu.x & 0xffff) >> 1;
+    if (slot >= 100) return 0;
+    int i = classext_index(cx(), g_wram[0x7BA + slot]);
+    if (i < 0 || !cx()->has_own[3][i]) return 0;
+    if (run_to(0xBAE8)) return 1;
+    cpu.a = cx()->own[3][i];
+    NZ16(cpu.a);
+    cpu.pc = 0xBAEC;
+    return 1;
+}
+
 static void register_phase2(void) {
 #define H(b, a, m, x, fn) hook_register(HOOK_KEY(b, a, m, x), fn, #fn)
     H(2, 0x872B, 1, 0, hk_name_872B);
@@ -358,6 +426,10 @@ static void register_phase2(void) {
         H(4, 0xBB1B, 1, x, hk_grow_agi);
         H(4, 0xBB2E, 1, x, hk_grow_int);
     }
+    H(5, 0xCF95, 1, 0, hk_weight_CF95);
+    H(5, 0xCFAE, 1, 0, hk_move_CFAE);
+    H(5, 0xCFB8, 1, 0, hk_move_CFB8);
+    for (int x = 0; x < 2; x++) H(4, 0xBADF, 0, x, hk_cpl_BADF);
     H(4, 0xBB88, 1, 1, hk_res_BB88);
     H(4, 0xBB80, 1, 0, hk_res_BB80);
 #undef H

@@ -256,15 +256,70 @@ the same terminators.
   have the same name pointer) is the case of the templates 102..125 and was not changed.
 - A new schema `characters` (`05:E7AD`, 18 records x 8 bytes, column `class` = byte 1) lets a mod name a new class in a
   `recruit N` record. Only byte 1 is known to be the class (all 18 records hold ids 99..125 there); the other bytes are
-  `b0, b2..b7` (raw). Events: a partial events file replacing `S88E4` with `recruit 01` was not reached from
-  `stage0-start.state` (the script did not run, `say` shows no text either), so the recruit of a new class was not seen in game.
+  `b0, b2..b7` (raw). Events: a partial events file replacing `S88E4` with `recruit 01` did not run from
+  `stage0-start.state`; the cause is in the OGRE-61 section below (the opening is not a script of the stage start).
 - In game (new game, army organise screen, slot 2 Fighter, `examples/mods/new-class`): the Change Class list shows ZOLA
   (level 2 unit; Knight and others need a higher level), the confirm box says "This character will become a ZOLA. Is that
   OK?", after YES `$07BA` = 126 and `$085A` = 1, the status screen shows ZOLA as the class label. With `--force-class
   0=126` at creation the fire resistance array (`7E:F685`) of slot 0 is 90 (own value) and physical is 44 (Fighter).
-  Own growth is covered by the unit test (hook called with the level-up state), not seen in game.
-- Not covered: movement, cost, weight, attacks of a new class (base class), the unit info label in battle (`01:F592`,
-  `$07A2` has no slot), enemy rosters, graphics of a new look.
+  Own growth was seen in game in OGRE-61 (below).
+- Not covered by phase 2: movement, cost, weight (phase 3 below), attacks of a new class (base class), the class viewer
+  scene (`01:F4D0`, below), graphics of a new look.
+
+## Class overlay phase 3 (OGRE-61): rosters, recruits, own movement and cost
+
+**Stage rosters** (`stage_units`, 302 rows x 11 bytes at `05:D9A5`, pointer table `05:D353`, 30 words, found with
+`--trace-call 05:8299` and `--trace-call 03:EB83` from `stage0-start.state`). Per stage a list of 10 records (12 for
+stage 24) in the same 8-byte layout as the `characters` records of `recruit N`, plus 3 bytes:
+
+| Byte | Meaning | Grade |
+|---|---|---|
+| 0 (`b0`) | first byte of the character record; 4, 5 in the stages seen | raw |
+| 1 (`class`) | class id of the unit leader; `FF` = empty record | verified (game): stage 0 record 0 is `6C` (108) and is created in unit slot 100 by `03:EC5F`; a mod that names class 126 there gives slot 100 `$07BA` = 126, `$085A` = base class, own hp and str |
+| 2..5 | two words: member data (`FF FF` = none); the second word is used when the template flag is negative | raw |
+| 6 | index of a 7-byte template at `05:E83D` (formation positions 0..9) | code read |
+| 7 | flag byte copied to `$0F` and stored in `7E:F901,unit` | code read |
+| 8, 9, 10 | `$1E`, `$1F` and the unit's index in the stage data | raw |
+
+- The loader is `05:81E1` (unit index X 0..9, or 10 / 11 in stage 24; `$1626,X` is a counter): `05:8241` computes
+  `$15FE + 11 * index` (`$15FE` = the stage's list), copies bytes 8 and 9 to `$1E`, `$1F` and calls `05:8299`, which turns bytes
+  0..7 into the working record at `$00..$0E` and calls the unit creation `03:EB83`. A byte in the class position goes to
+  `03:EC5F` like every other creation (that is why a new id works with the hooks of phase 1).
+- Row n of `stage_units` is stage s, record r: n = 10 * s + r for s <= 24, 10 * s + 2 + r for s >= 25 (ids in the mod
+  TSV start at 1, so stage 0 record 0 is id 1). Stages other than 0 were not reached from the available save states;
+  their records are read the same way, but no new class was placed in them in game.
+- The `recruit N` opcode (`05:BF84`) reads the same 8-byte layout at `05:E7AD` (`characters`). The old test did not fail
+  because of the recruit: the opening script (`07:8782`, `S88E4`) runs through `05:B881`, which needs a unit that enters
+  the town index 20 (`$22` = `$14`, called from `05:8FDE`), and no unit does that in the saved states or from a scene card.
+  Verified (game): a new script in a town table (`town 0 0 my_scene` with `recruit 01`, the opening replaced by `end` to
+  free room in region A) runs when a unit enters that town in stage 0 (`05:B820` -> `05:C132`), and the army gets a unit of
+  raw class 126 in a free slot (`$07BA`: slot 5, again slot 10 on the next visit), `$085A` = base class.
+- The event regions are full (A 12396 of 12396 bytes, B 968 of 968): a mod that adds a script has to shorten another
+  one (for example `script S88E4 / end`).
+
+**Own movement and weight** (`movement`, `weight` columns of a new row). The speed of a map unit is computed by `05:CF72`
+(the slowest member decides; called from `05:CFC7`, which stores the unit's movement type in `$19A5,unit`). Per member
+`05:CF95` (A = unit slot) reads the weight `02:FD9A + class - 1` and `05:CFAE` / `05:CFB8` the movement `02:FD35 + class
+- 1` (Y - 1 indexes `$0E81` for the member). Hooks give a new class its own value (the `X = $20` path of the original,
+used when bit 0 of `$08FA,slot` is set, keeps the table). Verified (game, `ogre.state`, first battle): slot 1 made class
+126 with movement 7 and weight 250 gives `$19A5` = 7 for its unit (class 24 gives 2).
+
+**Own cost** (`cost`, `cost_per_level`): unit cost = cost + (level - 1) * cost_per_level (low byte) at creation
+(`03:ED38`, `03:ED4E`, stored in `7E:F4F4 + 2 * slot`; units in slots >= 100 skip it) and + cost_per_level at a level-up
+(`04:BAE8`). The creation hook rewrites the value after the original code, the level-up hook replaces the read. Verified
+(game): the cost of the leveled unit rises 260 -> 310 with cost_per_level 50.
+
+**Own growth** seen in game: slot 1 made class 126 (base 24, hp_per_level 30, str_per_level 20) with its exp held at 100
+(`7E:F1E8 + slot`, checked after a battle by the loop at `04:BA03`, level-up routine `04:BA82`): hp 95 -> 126, str 43 -> 65,
+agi 56 -> 59, int 56 -> 61; the same unit as a plain class 24 gains hp 5, str 4.
+
+**Battle label.** There is no class label in a battle: the box at the bottom right shows the attack name (ICECLOUD, BOLT)
+and the unit's own name is only printed on the map screens (the new class's name is its unit name, kind 4). The
+reader `01:F592` named in OGRE-56 belongs to a scene (`$CA` = 8, dispatched at `07:E815` -> `01:F4A7`) that is not reached in
+a normal game: a class viewer, a state machine (`$CB`) that shows the sprite and name of class `$CC` and steps it with the
+pad between 1 and 125 (`01:F85C..F887`, `CMP #$7D`; classes above 101 are mapped through `03:EA6E`). New classes are not in it.
+Attack columns (`attack_front`, `attack_back`, `attack_counts`) are read at many sites by the battle code and are still
+the base class's.
 
 ## Item overlay (OGRE-48): items 201..254
 

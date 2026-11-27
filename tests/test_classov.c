@@ -18,9 +18,9 @@ int main(void) {
     mem_init();
     char err[200], *rest;
     classext_reset();
-    CHECK(classext_split("id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tpalette\tchange_from\treq_level\treq_ali_min\treq_ali_max\treq_cha_min\thp_per_level\tres_fire\n"
-                         "126\tZOLA\t300\t50\t51\t52\t53\t54\t55\t12\t0x0421\t5 6\t3\t10\t90\t20\t7\t99\n"
-                         "127\tBO\t99\t1\t2\t3\t4\t5\t6\t2\t\t\t\t\t\t\t\t\n", "t.tsv", &rest, err, sizeof err) == 0);
+    CHECK(classext_split("id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tpalette\tchange_from\treq_level\treq_ali_min\treq_ali_max\treq_cha_min\thp_per_level\tres_fire\tmovement\tweight\tcost\tcost_per_level\n"
+                         "126\tZOLA\t300\t50\t51\t52\t53\t54\t55\t12\t0x0421\t5 6\t3\t10\t90\t20\t7\t99\t7\t250\t1234\t50\n"
+                         "127\tBO\t99\t1\t2\t3\t4\t5\t6\t2\t\t\t\t\t\t\t\t\t\t\t\t\n", "t.tsv", &rest, err, sizeof err) == 0);
     free(rest);
     CHECK(classext_finalize(&g_classext, err, sizeof err) == 0);
 
@@ -132,6 +132,24 @@ int main(void) {
     CHECK(run(4, 0xBB88, 1, 1) == 1 && cpu.pc == 0xBBB6 && g_wram[0xF685 + 4] == 99 && g_wram[0xF621 + 4] == 0);
     g_wram[0x7BA + 5] = 127; cpu.x = 5;  // class 127 has no own resistance: the original loop runs
     CHECK(run(4, 0xBB88, 1, 1) == 0);
+    // own weight (05:CF95: A = unit slot): the weight of class 126 is 250 and the class 12 index goes to X
+    g_wram[0x7BA + 4] = 126; g_wram[0x85A + 4] = 12; g_wram[0x8FA + 4] = 0;
+    cpu.a = 4; cpu.fm = 1; cpu.fx = 0;
+    CHECK(run(5, 0xCF95, 1, 0) == 1 && (cpu.a & 0xff) == 250 && cpu.x == 11 && !cpu.fc && cpu.pc == 0xCFA3);
+    g_wram[0x8FA + 4] = 1;               // bit 0 set: X = 0x20 path of the original
+    cpu.a = 4;
+    CHECK(run(5, 0xCF95, 1, 0) == 0);
+    g_wram[0x8FA + 4] = 0;
+    cpu.a = 5;                           // class 127 has no own weight
+    g_wram[0x7BA + 5] = 127;
+    CHECK(run(5, 0xCF95, 1, 0) == 0);
+    // own movement (05:CFAE, 05:CFB8): the member is $0E81[Y - 1]
+    g_wram[0xE81] = 4; cpu.y = 1; cpu.x = 11; cpu.a = 250; cpu.d = 0;
+    CHECK(run(5, 0xCFAE, 1, 0) == 1 && (cpu.a & 0xff) == 7 && cpu.pc == 0xCFB2);
+    cpu.a = 250;
+    CHECK(run(5, 0xCFB8, 1, 0) == 1 && (cpu.a & 0xff) == 7 && cpu.pc == 0xCFBE && g_wram[2] == 250);
+    cpu.x = 0x20;                        // the X = 0x20 path keeps the table
+    CHECK(run(5, 0xCFAE, 1, 0) == 0);
     free(g_rom);
     return g_failures != 0;
 }

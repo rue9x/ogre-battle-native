@@ -63,10 +63,12 @@ static int parse_num(const char *s, long *v, int hex) {
 
 static const char *const grow_names[4] = { "hp_per_level", "str_per_level", "agi_per_level", "int_per_level" };
 static const char *const res_names[6] = { "res_physical", "res_fire", "res_cold", "res_lightning", "res_black", "res_white" };
+static const char *const own_names[4] = { "movement", "weight", "cost", "cost_per_level" };
+static const long own_max[4] = { 9, 255, 65535, 255 };
 static const char *const req_names[4] = { "req_level", "req_ali_min", "req_ali_max", "req_cha_min" };
 
 enum { C_ID, C_NAME, C_HP, C_STAT0, C_BASE = C_STAT0 + NSTAT, C_KIND, C_PAL, C_FLAGS, C_FROM, C_GROW0, C_RES0 = C_GROW0 + 4,
-       C_REQ0 = C_RES0 + 6, C_COUNT = C_REQ0 + 4 };
+       C_REQ0 = C_RES0 + 6, C_OWN0 = C_REQ0 + 4, C_COUNT = C_OWN0 + 4 };
 
 // Columns that only exist for new classes: cut out of the text that table_encode sees.
 static int is_cut(const int *col, int k) {
@@ -137,6 +139,7 @@ int classext_split(const char *text, const char *label, char **out, char *err, s
                 else if (!strcmp(cells[k], "change_from")) col[C_FROM] = k;
                 for (int g = 0; g < 4; g++) { if (!strcmp(cells[k], grow_names[g])) col[C_GROW0 + g] = k; if (!strcmp(cells[k], req_names[g])) col[C_REQ0 + g] = k; }
                 for (int g = 0; g < 6; g++) if (!strcmp(cells[k], res_names[g])) col[C_RES0 + g] = k;
+                for (int g = 0; g < 4; g++) if (!strcmp(cells[k], own_names[g])) col[C_OWN0 + g] = k;
                 for (int s = 0; s < NSTAT; s++) if (!strcmp(cells[k], stat_names[s])) col[C_STAT0 + s] = k;
             }
             for (int k = 0, first = 1; k < nc; k++) {
@@ -190,6 +193,7 @@ int classext_split(const char *text, const char *label, char **out, char *err, s
                 x->has_palette[ix] = 0;
                 for (int g = 0; g < 4; g++) { x->has_grow[g][ix] = 0; x->grow[g][ix] = 0; x->req[g][ix] = 0; }
                 for (int g = 0; g < 6; g++) { x->has_res[g][ix] = 0; x->res[g][ix] = 0; }
+                for (int g = 0; g < 4; g++) { x->has_own[g][ix] = 0; x->own[g][ix] = 0; }
                 x->req[2][ix] = 255;          // req_ali_max: any alignment
                 memset(x->change_from[ix], 0, sizeof x->change_from[ix]);
             }
@@ -199,6 +203,7 @@ int classext_split(const char *text, const char *label, char **out, char *err, s
                 for (int s = 0; s < NSTAT; s++) known |= k == col[C_STAT0 + s];
                 for (int g = 0; g < 4; g++) known |= k == col[C_GROW0 + g] || k == col[C_REQ0 + g];
                 for (int g = 0; g < 6; g++) known |= k == col[C_RES0 + g];
+                for (int g = 0; g < 4; g++) known |= k == col[C_OWN0 + g];
                 if (!known && *cells[k]) {
                     seterr(err, errlen, "%s:%d: column '%s' does not exist for new classes (ids %d..%d): a new class takes it from its base_class",
                            label, lineno, hnames[k], CLASSEXT_FIRST, CLASSEXT_LAST);
@@ -271,6 +276,15 @@ int classext_split(const char *text, const char *label, char **out, char *err, s
                 if (g < 4) { x->grow[g][ix] = (uint8_t)v; x->has_grow[g][ix] = 1; }
                 else if (g < 8) x->req[g - 4][ix] = (uint8_t)v;
                 else { x->res[g - 8][ix] = (uint8_t)v; x->has_res[g - 8][ix] = 1; }
+            }
+            for (int g = 0; g < 4; g++) {              // own movement, weight, cost, cost_per_level
+                int c = col[C_OWN0 + g];
+                if (c < 0 || !*cells[c]) continue;
+                long v;
+                if (parse_num(cells[c], &v, 0) != 0) { seterr(err, errlen, "%s:%d: column '%s': '%s' is not a number", label, lineno, own_names[g], cells[c]); goto done; }
+                if (v > own_max[g]) { seterr(err, errlen, "%s:%d: column '%s': %ld is out of range 0..%ld", label, lineno, own_names[g], v, own_max[g]); goto done; }
+                x->own[g][ix] = (uint16_t)v;
+                x->has_own[g][ix] = 1;
             }
             if (col[C_FROM] >= 0 && *cells[col[C_FROM]]) {
                 char msg[200];

@@ -1,0 +1,3 @@
+# One new class (ids 126..254). movement, weight, cost and cost_per_level are own values; the rest is class 24 (base_class).
+id	name	hp	str	agi	int	cha	ali	luk	base_class	hp_per_level	str_per_level	movement	weight	cost	cost_per_level
+126	WARDEN	250	90	60	50	60	50	50	24	20	12	3	40	900	40

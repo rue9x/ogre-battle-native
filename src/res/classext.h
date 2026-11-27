@@ -32,6 +32,9 @@ typedef struct {
     uint8_t has_grow[4][CLASSEXT_MAX];
     uint8_t res[6][CLASSEXT_MAX];         // res_physical, res_fire, res_cold, res_lightning, res_black, res_white
     uint8_t has_res[6][CLASSEXT_MAX];
+    // OGRE-61: own movement type (0..9), weight (0..255), cost (u16) and cost_per_level (0..255)
+    uint16_t own[4][CLASSEXT_MAX];
+    uint8_t has_own[4][CLASSEXT_MAX];
     uint8_t req[4][CLASSEXT_MAX];         // req_level, req_ali_min, req_ali_max, req_cha_min (Change Class into this class)
     uint8_t change_from[CLASSEXT_MAX][13];// bit n: Change Class of a unit of regular class n (1..101) offers this class
     char src[CLASSEXT_MAX][96];           // file:line of the row, for messages

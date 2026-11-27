@@ -605,8 +605,21 @@ static const TableSchema characters_schema = {
     "characters", 18, characters_cols, (int)(sizeof characters_cols / sizeof characters_cols[0])
 };
 
+// Stage rosters (OGRE-61): per stage a list of 10 records of 11 bytes (12 for stage 24) at 05:D9A5, pointer table 05:D353
+// (30 words). A record is the 8-byte character record of `recruit N` (byte 1 = class) followed by 3 bytes; the loader
+// 05:81E1 / 05:8241 reads index X of the stage's list with `05:8299`. An unused record has 0xFF in its class bytes. Row n
+// is stage s, record r with n = 10 * s + r (s <= 24) and n = 10 * s + 2 + r (s >= 25); 302 rows.
+static const TableColumn stage_units_cols[] = {
+    REC("b0", 0x2D9A5, 302, 11), REC("class", 0x2D9A6, 302, 11), REC("b2", 0x2D9A7, 302, 11), REC("b3", 0x2D9A8, 302, 11),
+    REC("b4", 0x2D9A9, 302, 11), REC("b5", 0x2D9AA, 302, 11), REC("b6", 0x2D9AB, 302, 11), REC("b7", 0x2D9AC, 302, 11),
+    REC("b8", 0x2D9AD, 302, 11), REC("b9", 0x2D9AE, 302, 11), REC("b10", 0x2D9AF, 302, 11),
+};
+static const TableSchema stage_units_schema = {
+    "stage_units", 302, stage_units_cols, (int)(sizeof stage_units_cols / sizeof stage_units_cols[0])
+};
+
 static const TableSchema *const all[] = {
-    &characters_schema,
+    &stage_units_schema, &characters_schema,
     &classes_schema, &items_schema, &shops_schema, &encounters_schema, &names_schema, &cities_schema,
     &class_change_schema, &recruit_schema, &messages_schema,
     &pal_battle_ui_schema, &pal_terrain_schema, &pal_tarot_schema, &pal_unit_ramps_schema,

@@ -49,3 +49,14 @@ if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_ending_check.py
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE})
 endif()
+
+# New classes in stage rosters, recruits and level-up (OGRE-61): same inputs as the ending check, plus stage0-start.state
+# next to ogre.state.
+if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
+  get_filename_component(OGRE_TEST_STATE_DIR "${OGRE_TEST_STATE}" DIRECTORY)
+  if(EXISTS "${OGRE_TEST_STATE_DIR}/stage0-start.state")
+    add_test(NAME class_rosters
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_class_roster_check.py
+                     $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE_DIR})
+  endif()
+endif()

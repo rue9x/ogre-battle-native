@@ -4,7 +4,7 @@
 #include "check.h"
 #include "res/classext.h"
 
-static const char *HDR = "id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tname_kind\tpalette\tflags\tmovement\n";
+static const char *HDR = "id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tname_kind\tpalette\tflags\tattack_front\n";
 
 static char *tsv(const char *rows) {
     char *s = malloc(strlen(HDR) + strlen(rows) + 1);
@@ -26,7 +26,7 @@ int main(void) {
     CHECK(split("1\tFIGHTER\t100\t1\t2\t3\t4\t5\t6\t\t\t\t\t7\n"
                 "126\tZOLA\t300\t50\t51\t52\t53\t54\t55\t12\t\t0x1234\t\t\n"
                 "127\tBO\t99\t1\t2\t3\t4\t5\t6\t2\t0\t\t0\t\n", "m/classes.tsv", &rest, err) == 0);
-    CHECK(rest && strstr(rest, "FIGHTER") && !strstr(rest, "ZOLA") && !strstr(rest, "base_class") && strstr(rest, "movement"));
+    CHECK(rest && strstr(rest, "FIGHTER") && !strstr(rest, "ZOLA") && !strstr(rest, "base_class") && strstr(rest, "attack_front"));
     int lines = 0;
     for (char *p = rest; *p; p++) lines += *p == '\n';
     CHECK(lines == 4);
@@ -55,7 +55,7 @@ int main(void) {
     CHECK(split("126\tX\t1\t1\t1\t1\t1\t1\t1\t102\t\t\t\t\n", "e.tsv", &rest, err) == -1 && strstr(err, "base_class") && strstr(err, "1..101"));
     CHECK(split("126\tX\t1\t1\t1\t1\t1\t1\t1\t5\t3\t\t\t\n", "e.tsv", &rest, err) == -1 && strstr(err, "name_kind"));
     CHECK(split("126\tX\t1\t1\t1\t1\t1\t1\t1\t5\t\t\t1\t\n", "e.tsv", &rest, err) == -1 && strstr(err, "flags"));
-    CHECK(split("126\tX\t1\t1\t1\t1\t1\t1\t1\t5\t\t\t\t9\n", "e.tsv", &rest, err) == -1 && strstr(err, "'movement'") && strstr(err, "base_class"));
+    CHECK(split("126\tX\t1\t1\t1\t1\t1\t1\t1\t5\t\t\t\t9\n", "e.tsv", &rest, err) == -1 && strstr(err, "'attack_front'") && strstr(err, "base_class"));
     CHECK(split("126\tX\t1\t1\t1\t1\t1\t1\t\t5\t\t\t\t\n", "e.tsv", &rest, err) == -1 && strstr(err, "e.tsv:2:") && strstr(err, "'luk'"));
     CHECK(split("126\tX\t70000\t1\t1\t1\t1\t1\t1\t5\t\t\t\t\n", "e.tsv", &rest, err) == -1 && strstr(err, "'hp'"));
     CHECK(split("126\tX\t1\t300\t1\t1\t1\t1\t1\t5\t\t\t\t\n", "e.tsv", &rest, err) == -1 && strstr(err, "'str'"));
@@ -87,6 +87,24 @@ int main(void) {
         CHECK(x->req[0][0] == 4 && x->req[2][0] == 80 && x->req[2][1] == 255 && x->req[1][0] == 0);
         CHECK(classext_req_ok(x, 0, 4, 0, 0) && !classext_req_ok(x, 0, 3, 0, 0) && !classext_req_ok(x, 0, 4, 81, 0));
     }
+    classext_reset();
+    {   // OGRE-61: own movement, weight, cost and cost_per_level
+        char *t4 = malloc(400);
+        strcpy(t4, "id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tmovement\tweight\tcost\tcost_per_level\n"
+                   "126\tZOLA\t300\t50\t51\t52\t53\t54\t55\t12\t7\t250\t1234\t50\n"
+                   "127\tBO\t99\t1\t2\t3\t4\t5\t6\t2\t\t\t\t\n");
+        CHECK(classext_split(t4, "m.tsv", &rest, err, sizeof err) == 0);
+        free(rest);
+        CHECK(classext_finalize(&g_classext, err, sizeof err) == 0);
+        const ClassExt *x = &g_classext;
+        CHECK(x->has_own[0][0] && x->own[0][0] == 7 && x->own[1][0] == 250 && x->own[2][0] == 1234 && x->own[3][0] == 50);
+        CHECK(!x->has_own[0][1] && !x->has_own[2][1]);
+        strcpy(t4, "id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tmovement\n126\tX\t1\t1\t1\t1\t1\t1\t1\t5\t10\n");
+        classext_reset();
+        CHECK(classext_split(t4, "m2.tsv", &rest, err, sizeof err) == -1 && strstr(err, "movement") && strstr(err, "m2.tsv:2:"));
+        free(t4);
+    }
+    classext_reset();
     {
         char *t3 = malloc(300);
         strcpy(t3, "id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tchange_from\n126\tX\t1\t1\t1\t1\t1\t1\t1\t5\t1 200\n");
