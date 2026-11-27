@@ -244,6 +244,25 @@ id	x	y
 1	120	90
 ```
 
+### location_labels (31 rows, world-map location names)
+
+The name plaque on the world-map scroll is not text but sprites, so the table holds the list of
+pieces. Same rows as `locations`. Column `label`: `@X` (start offset in pixels; it centres the label,
+roughly 51 minus half the width), then one piece per space: `tile:advance`, the OBJ tile in hex and
+the pixels to the next piece; the last piece has no advance. A piece is one letter or a pair:
+`80..8E` A-H, `A0..AE` I-P, `C0..CE` Q-X, `E0..EE` Y Z ' OF CI TY FO RT, `100..10E` SH AR OM 'S KA ST
+EN NE, `120..12C` AN SL IA AL SE BI LA, `6C` blank. Advances: 6 for a letter, 13 for a pair, 5 for
+I, 4 for the blank. Column `text` is a read-only rendering for orientation and is ignored in a
+mod. All labels share one block of 1451 bytes (3 for the start, 5 per piece, 3 for the last), so a
+longer name needs shorter ones elsewhere. Example, stage 0 becomes FORT WARREN:
+
+```
+id	label
+1	@17 EC:13 EE:13 6C:4 CC:6 102:13 C2:6 10C
+```
+
+See `docs/CAMPAIGN.md` for how the game draws it and for the sheet (`alphabet_misc_tiles`) that holds the pieces.
+
 ### stage_links (40 rows, the stages a cleared stage unlocks)
 
 The raw list the world map reads to decide which stages become selectable. Per stage 0-28, in
@@ -592,6 +611,7 @@ loop = 512      ; optional: loop start in samples, a multiple of 16
 - `hardy-fighters`: raises base HP and HP growth of classes 1 and 2.
 - `bargain-potions`: lowers the stored value of items 165 and 166.
 - `tutorial-chat`: rewrites two tutorial lines of dialogue block 117 (own text).
+- `fort-warren`: relabels the first world-map location as FORT WARREN.
 - `opening-scene`: partial events file that replaces the opening script of stage 0.
 - `recolor-fighters`: pink Fighter with another sprite sheet (`class_palette`, `class_sprite`, `pal_unit_ramps`).
 - `rename-icecloud`: the Lord's ICECLOUD shows as GLACIER in the battle name box (`attack_names`).

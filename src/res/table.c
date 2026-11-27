@@ -28,7 +28,7 @@ static int sb_puts(SBuf *b, const char *s) { return sb_add(b, s, strlen(s)); }
 
 static int col_width(ColKind k) { return (k == COL_U16 || k == COL_S16 || k == COL_COLOR || k == COL_BITS) ? 2 : 1; }
 static int col_signed(ColKind k) { return k == COL_S8 || k == COL_S16; }
-static int col_blob(ColKind k) { return k == COL_TEXT || k == COL_LIST || k == COL_MSG || k == COL_STRS; }
+static int col_blob(ColKind k) { return k == COL_TEXT || k == COL_LIST || k == COL_MSG || k == COL_STRS || k == COL_SPRITES; }
 static int col_numeric(ColKind k) { return k == COL_U8 || k == COL_S8 || k == COL_U16 || k == COL_S16 || k == COL_COLOR || k == COL_BITS; }
 
 static void seterr(char *err, size_t errlen, const char *fmt, ...) {
@@ -72,7 +72,7 @@ int table_ranges(const TableSchema *s, TableRange *out, int max) {
                 for (int k = 0; k < c->count; k++) { r[nr].offset = col_addr(c, k + 1); r[nr++].len = w; }
             }
         } else if (col_blob(c->kind)) {
-            if (c->kind != COL_STRS) {      // COL_STRS has no pointer table
+            if (c->kind != COL_STRS && c->kind != COL_SPRITES) {   // STRS has no pointer table; sprite labels leave theirs in the raw image (it carries the stored order)
                 r[nr].offset = c->offset;
                 r[nr++].len = (uint32_t)(c->count * 2);
             }
@@ -175,6 +175,75 @@ int table_text_unescape(const char *cell, uint8_t *out, size_t *n, size_t outcap
 
 // ---------------------------------------------------------------- text block access
 
+// Sprite-text list at img[st..end): 00 X Y, then pieces 89 tile16 dx dy (more follow) ending with 09 tile16.
+// Returns its byte length, or 0 if it does not have exactly that form.
+static uint32_t sprites_len(const uint8_t *img, uint32_t st, uint32_t end) {
+    uint32_t o = st;
+    if (o + 3 > end || img[o] != 0) return 0;
+    o += 3;
+    for (;;) {
+        if (o + 3 > end) return 0;
+        if (img[o] == 0x09) return o + 3 - st;
+        if (img[o] != 0x89 || o + 5 > end) return 0;
+        o += 5;
+    }
+}
+
+static int sprites_cell(const uint8_t *p, uint32_t l, SBuf *b) {
+    char t[48];
+    snprintf(t, sizeof t, "@%d", (int8_t)p[1]);
+    sb_puts(b, t);
+    if (p[2]) { snprintf(t, sizeof t, ",%d", (int8_t)p[2]); sb_puts(b, t); }
+    for (uint32_t o = 3; o < l;) {
+        unsigned tile = p[o + 1] | (p[o + 2] << 8);
+        if (p[o] == 0x09) { snprintf(t, sizeof t, " %X", tile); o += 3; sb_puts(b, t); continue; }
+        snprintf(t, sizeof t, " %X:%d", tile, (int8_t)p[o + 3]);
+        sb_puts(b, t);
+        if (p[o + 4]) { snprintf(t, sizeof t, ",%d", (int8_t)p[o + 4]); sb_puts(b, t); }
+        o += 5;
+    }
+    return 0;
+}
+
+// Parse a sprite-text cell (see table.h) into bytes. out needs 3 + 5 * pieces bytes (strlen(cell) is plenty).
+static int sprites_parse(const char *cell, uint8_t *out, size_t *n, char *err, size_t errlen) {
+    const char *p = cell;
+    size_t k = 0;
+    long v, w;
+    char *e;
+    if (*p++ != '@') { seterr(err, errlen, "a sprite label starts with @X (the start offset)"); return -1; }
+    v = strtol(p, &e, 10);
+    if (e == p || v < -128 || v > 127) { seterr(err, errlen, "bad start offset"); return -1; }
+    p = e;
+    w = 0;
+    if (*p == ',') { w = strtol(p + 1, &e, 10); if (e == p + 1 || w < -128 || w > 127) { seterr(err, errlen, "bad start offset"); return -1; } p = e; }
+    out[k++] = 0; out[k++] = (uint8_t)v; out[k++] = (uint8_t)w;
+    int pieces = 0;
+    while (*p) {
+        if (*p++ != ' ') { seterr(err, errlen, "pieces must be separated by single spaces"); return -1; }
+        long tile = strtol(p, &e, 16);
+        if (e == p || *p == '-' || *p == '+' || tile < 0 || tile > 0x1FF) { seterr(err, errlen, "bad tile (hex 0..1FF)"); return -1; }
+        p = e;
+        pieces++;
+        if (*p == ':') {
+            long dx = strtol(p + 1, &e, 10), dy = 0;
+            if (e == p + 1 || dx < -128 || dx > 127) { seterr(err, errlen, "bad advance after tile %lX", tile); return -1; }
+            p = e;
+            if (*p == ',') { dy = strtol(p + 1, &e, 10); if (e == p + 1 || dy < -128 || dy > 127) { seterr(err, errlen, "bad advance after tile %lX", tile); return -1; } p = e; }
+            out[k++] = 0x89; out[k++] = (uint8_t)(tile & 0xFF); out[k++] = (uint8_t)(tile >> 8);
+            out[k++] = (uint8_t)dx; out[k++] = (uint8_t)dy;
+            if (!*p) { seterr(err, errlen, "the last piece has no advance"); return -1; }
+        } else {
+            if (*p) { seterr(err, errlen, "only the last piece may have no advance (tile %lX)", tile); return -1; }
+            out[k++] = 0x09; out[k++] = (uint8_t)(tile & 0xFF); out[k++] = (uint8_t)(tile >> 8);
+        }
+    }
+    if (!pieces) { seterr(err, errlen, "a label needs at least one piece"); return -1; }
+    *n = k;
+    return 0;
+}
+
+
 // Locate the string for id (1-based) in the image as it stands. Returns 0, -1 with err.
 static int text_at(const TableColumn *c, const uint8_t *img, int id, uint32_t *start, uint32_t *len,
                    char *err, size_t errlen, const char *tname) {
@@ -203,6 +272,13 @@ static int text_at(const TableColumn *c, const uint8_t *img, int id, uint32_t *s
         return -1;
     }
     uint32_t e = st;
+    if (c->kind == COL_SPRITES) {
+        uint32_t sl = sprites_len(img, st, c->block_end);
+        if (!sl) { seterr(err, errlen, "%s.%s id %d: not a valid sprite label", tname, c->name, id); return -1; }
+        *start = st;
+        *len = sl;
+        return 0;
+    }
     if (c->kind == COL_MSG) {
         size_t tl = text_string_length(img, c->block_end, st);
         e = tl ? st + (uint32_t)tl - 1 : c->block_end;      // e = the END byte
@@ -260,6 +336,27 @@ int table_decode(const TableSchema *s, const uint8_t *img, size_t size, char **o
             }
             continue;
         }
+        if (c->kind == COL_SPRITES) {   // any order, but together they must fill the block from its start
+            uint32_t *sts = malloc((size_t)c->count * sizeof *sts), *lns = malloc((size_t)c->count * sizeof *lns);
+            int bad = !sts || !lns;
+            if (bad) seterr(err, errlen, "out of memory");
+            for (int id = 1; !bad && id <= c->count; id++)
+                bad = text_at(c, img, id, &sts[id - 1], &lns[id - 1], err, errlen, s->name) != 0;
+            while (!bad && expect < c->block_end) {
+                int hit = -1;
+                for (int k = 0; k < c->count; k++) if (sts[k] == expect) hit = k;
+                if (hit < 0) break;
+                expect += lns[hit];
+            }
+            if (!bad && expect > c->block_end) { seterr(err, errlen, "%s.%s: labels overrun the block", s->name, c->name); bad = 1; }
+            for (uint32_t k = expect; !bad && k < c->block_end; k++)
+                if (img[k]) { seterr(err, errlen, "%s.%s: labels are not packed from the start of the block", s->name, c->name); bad = 1; }
+            if (!bad) for (int k = 0; k < c->count; k++)
+                if (sts[k] >= expect) { seterr(err, errlen, "%s.%s: labels are not packed from the start of the block", s->name, c->name); bad = 1; }
+            free(sts); free(lns);
+            if (bad) goto done;
+            continue;
+        }
         for (int id = 1; id <= c->count; id++) {
             uint32_t st, l;
             if (text_at(c, img, id, &st, &l, err, errlen, s->name) != 0) goto done;
@@ -298,6 +395,8 @@ int table_decode(const TableSchema *s, const uint8_t *img, size_t size, char **o
                         snprintf(num, sizeof num, k ? " %u" : "%u", img[st + k]);
                         sb_puts(&b, num);
                     }
+                } else if (c->kind == COL_SPRITES) {
+                    sprites_cell(img + st, l, &b);
                 } else if (c->kind == COL_MSG) {
                     char *m = table_msg_cell(img + st, l);
                     if (!m) { seterr(err, errlen, "out of memory"); goto done; }
@@ -523,6 +622,9 @@ int table_encode(const TableSchema *s, const char *text, const char *fname, uint
                             d = NULL;
                         }
                     }
+                } else if (c->kind == COL_SPRITES) {
+                    d = malloc(strlen(cell) + 8);
+                    if (d && sprites_parse(cell, d, &n, e2, sizeof e2) != 0) { free(d); d = NULL; }
                 } else {
                     d = malloc(strlen(cell) + 1);
                     if (d && (c->kind == COL_LIST ? list_parse(cell, d, &n, e2, sizeof e2)
@@ -602,7 +704,23 @@ int table_encode(const TableSchema *s, const char *text, const char *fname, uint
         if (!nb || !starts) { free(nb); free(starts); seterr(err, errlen, "out of memory"); goto done; }
         uint32_t used = 0, prev_len = 0;
         int ok = 1;
-        for (int id = 1; id <= c->count && ok; id++) {
+        int *order = malloc((size_t)c->count * sizeof *order);   // ids in the order they are stored
+        if (!order) { free(nb); free(starts); seterr(err, errlen, "out of memory"); goto done; }
+        for (int k = 0; k < c->count; k++) order[k] = k + 1;
+        if (c->kind == COL_SPRITES) {       // keep the stored order (labels need not be in id order)
+            for (int a = 1; a < c->count; a++) {
+                int idv = order[a];
+                uint32_t sa = img[c->offset + (idv - 1) * 2] | (img[c->offset + (idv - 1) * 2 + 1] << 8);
+                int b2 = a - 1;
+                while (b2 >= 0 && (uint32_t)(img[c->offset + (order[b2] - 1) * 2] | (img[c->offset + (order[b2] - 1) * 2 + 1] << 8)) > sa) {
+                    order[b2 + 1] = order[b2];
+                    b2--;
+                }
+                order[b2 + 1] = idv;
+            }
+        }
+        for (int ix = 0; ix < c->count && ok; ix++) {
+            int id = order[ix];
             const uint8_t *d;
             uint32_t l;
             if (tc[i][id].set) { d = tc[i][id].data; l = (uint32_t)tc[i][id].len; }
@@ -623,7 +741,7 @@ int table_encode(const TableSchema *s, const char *text, const char *fname, uint
                     }
                 }
             }
-            if (used + l + 1 > c->block_end - c->block_start) {
+            if (used + l + (c->kind == COL_SPRITES ? 0 : 1) > c->block_end - c->block_start) {
                 seterr(err, errlen, "%s:%d: text in column '%s' does not fit its block (%u bytes) at id %d", fname,
                        tc[i][id].set ? tc[i][id].line : hdr_line, c->name, c->block_end - c->block_start, id);
                 ok = 0;
@@ -632,8 +750,9 @@ int table_encode(const TableSchema *s, const char *text, const char *fname, uint
             memcpy(nb + used, d, l);
             prev_len = l;
             starts[id - 1] = c->block_start + used;
-            used += l + 1;
+            used += l + (c->kind == COL_SPRITES ? 0 : 1);
         }
+        free(order);
         if (ok) {
             memcpy(img + c->block_start, nb, c->block_end - c->block_start);
             for (int id = 1; id <= c->count && c->kind != COL_STRS; id++) {

@@ -1,0 +1,1 @@
+Fort Warren: relabels the first world-map location (Castle of Warren) as FORT WARREN. See it: open the world map with the cursor on the first location; the plaque at the bottom changes. Uses table location_labels (sprite pieces, see docs/MODDING.md); no game data is included.

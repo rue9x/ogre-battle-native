@@ -400,13 +400,61 @@ static const TableSchema scene_titles_schema = {
     "scene_titles", 30, scene_titles_cols, (int)(sizeof scene_titles_cols / sizeof scene_titles_cols[0])
 };
 
+
+// Location labels on the scroll (the plaque text, e.g. CASTLE OF WARREN) are sprites, not text. 01:8129 draws object
+// slots (type $42 = object sheet 66, `01:85A6`); the location markers are objects 3..33 and 04:B507..B54D sets the
+// frame of the label object (slot 2) to object + 8 when the cursor rests on one. Frame table `01:D149` (u16 pointers
+// to lists), so the label of row k (k = 1..31) is the list at pointer 0xD15F + 2 * (k - 1). Each list: 00 X Y, pieces
+// 89 tile16 dx dy, last piece 09 tile16. The lists of rows 1..31 are stored back to back in 01:D27F..D82A (not in id
+// order: rows 16/17 and 21/22 are swapped). Tiles are 16x16 OBJ tiles of the sheet `alphabet_misc_tiles` (OBJ tile n
+// is sheet tile n + 0x10): single letters and letter pairs.
+static const struct { int tile; const char *s; } LABEL_GLYPHS[] = {
+    {0x80, "A"}, {0x82, "B"}, {0x84, "C"}, {0x86, "D"}, {0x88, "E"}, {0x8A, "F"}, {0x8C, "G"}, {0x8E, "H"},
+    {0xA0, "I"}, {0xA2, "J"}, {0xA4, "K"}, {0xA6, "L"}, {0xA8, "M"}, {0xAA, "N"}, {0xAC, "O"}, {0xAE, "P"},
+    {0xC0, "Q"}, {0xC2, "R"}, {0xC4, "S"}, {0xC6, "T"}, {0xC8, "U"}, {0xCA, "V"}, {0xCC, "W"}, {0xCE, "X"},
+    {0xE0, "Y"}, {0xE2, "Z"}, {0xE4, "'"}, {0xE6, "OF"}, {0xE8, "CI"}, {0xEA, "TY"}, {0xEC, "FO"}, {0xEE, "RT"},
+    {0x100, "SH"}, {0x102, "AR"}, {0x104, "OM"}, {0x106, "'S"}, {0x108, "KA"}, {0x10A, "ST"}, {0x10C, "EN"},
+    {0x10E, "NE"}, {0x120, "AN"}, {0x122, "SL"}, {0x124, "IA"}, {0x126, "AL"}, {0x128, "SE"}, {0x12A, "BI"},
+    {0x12C, "LA"}, {0x6C, " "},
+};
+
+// Read-only text of a label: its pieces as letters ("CASTLE OF WARREN"), '?' for an unknown tile.
+static void label_text(const uint8_t *img, size_t size, int id, char *out, size_t outlen) {
+    out[0] = 0;
+    uint32_t pp = 0xD15F + 2u * (uint32_t)(id - 1);
+    if (id < 1 || pp + 2 > size) return;
+    uint32_t o = img[pp] | (img[pp + 1] << 8);
+    o += 3;
+    size_t n = 0;
+    while (o + 3 <= size && n + 4 < outlen) {
+        int tile = img[o + 1] | (img[o + 2] << 8);
+        const char *g = "?";
+        for (size_t k = 0; k < sizeof LABEL_GLYPHS / sizeof LABEL_GLYPHS[0]; k++)
+            if (LABEL_GLYPHS[k].tile == tile) g = LABEL_GLYPHS[k].s;
+        size_t gl = strlen(g);
+        if (n + gl + 1 >= outlen) break;
+        memcpy(out + n, g, gl);
+        n += gl;
+        out[n] = 0;
+        if (img[o] != 0x89) break;
+        o += 5;
+    }
+}
+
+static const TableColumn location_labels_cols[] = {
+    { .name = "label", .kind = COL_SPRITES, .offset = 0xD15F, .count = 31,
+      .bank_base = 0x8000, .block_start = 0xD27F, .block_end = 0xD82A },
+    { .name = "text", .kind = COL_INFO, .info = label_text },
+};
+static const TableSchema location_labels_schema = { "location_labels", 31, location_labels_cols, 2 };
+
 static const TableSchema *const all[] = {
     &classes_schema, &items_schema, &shops_schema, &encounters_schema, &names_schema, &cities_schema,
     &class_change_schema, &recruit_schema, &messages_schema,
     &pal_battle_ui_schema, &pal_terrain_schema, &pal_tarot_schema, &pal_unit_ramps_schema,
     &class_palette_schema, &pal_unit_sets_schema, &pal_mode7_schema, &pal_effect_schema,
     &instruments_schema, &class_sprite_schema, &class_remap_schema, &attack_names_schema, &terrain_speed_schema,
-    &locations_schema, &stage_links_schema, &stage_names_schema, &scene_titles_schema,
+    &locations_schema, &stage_links_schema, &stage_names_schema, &scene_titles_schema, &location_labels_schema,
 };
 
 const TableSchema *const *schemas_all(int *count) {

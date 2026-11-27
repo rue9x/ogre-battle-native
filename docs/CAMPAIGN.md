@@ -106,7 +106,28 @@ The uppercase label ("CASTLE OF WARREN", and "EDIT UNITS" in the menu) does not 
 - **verified (game)**: no read of `11:8000-FFFF` (full bank watch) from opening the scroll (from the army-organise screen) until the label shows, and none of `11:E9DB-EDC1` over a whole new-game run to the scroll;
 - the text engine (`00:E12B`) is not called while the scroll opens (`--trace-call`), and a WRAM search for the text finds nothing;
 - the label is 12 OBJ sprites (OAM 49..60, shadow at `7E:01C4..01F3`, tiles `$84 $80 $10A $A6 $88 $6C $E6 $6C $CC $102 $C2 $10C`, attribute `$3C/$3D`, y = `$BD`). With the cursor off a location the same sprites are hidden by y = `$E0`; VRAM is identical in both cases.
-- So the strings are pre-built sprite pieces. Where the per-location tile list is stored (it is not plain text in the ROM: no byte-shifted match for "CASTLE OF" or "WARREN" either) is **unverified**.
+- So the strings are pre-built sprite pieces, drawn by the generic object-sprite routine (see below).
+
+#### Where the label lists live - verified (game, code)
+
+- The scroll's objects are drawn by `01:8129` (object slots at `$0320..`: type `$0320`, frame `$0410`, position `$0441`/`$04A1`). All the map objects are type 66 (`$42`); the type's frame table is found through `01:85A6 + 2 * type` = `01:D149` (u16 pointers, one per frame). The label is object slot 2, positioned at x `$4D`, y `$BD`.
+- Setting the frame: `04:B507..B54D` (the same loop as the selection test above, `04:B524-B547`): when the cursor is within 6 pixels of location object X (3..33), `STA $0412` writes X + 8. So the label of the location in `locations` row k (object k + 2) is frame k + 10, i.e. the list whose pointer is at `01:D149 + 2 * (k + 10)` = `01:D15F + 2 * (k - 1)` (file offsets equal the bank-1 addresses). Frame 0 (nothing) hides the label.
+- **Frames 11..41 are the 31 location labels**: the lists at `01:D27F..D82A`, stored back to back but not in id order (rows 16/17 and rows 21/22 are swapped). Frames 42..44 and 50..52 are other short labels of the same kind (not exposed); frames 1..10 and 45..49 are cursor and plaque pieces.
+- The list format (parsed by `01:81CC..831E`; it writes the OAM shadow `7E:01C4+` with `STA abs,Y` at `01:820D/8210/8225`): `00 X Y` = start offset (signed bytes added to the label position; X centres the label, about 51 - width / 2, hand-tuned), then per piece `89 tile16 dx dy` = a sprite with OBJ tile `tile16` (added to the base word `$3C00`: palette 6, priority 3; bit 8 of the tile is the name-table bit), followed by an offset (dx, dy) to the next piece; the last piece is `09 tile16` (no offset). All 31 labels have dy = 0; there are 253 `89` pieces and 31 `09` pieces.
+- Each piece is a 16x16 OBJ tile holding **one letter or a letter pair**, drawn overlapping (the advance dx is the glyph width: 6 for a letter, 13 for a pair, 5 for I, 4 for the blank piece, a few hand-tuned 8 and 12). They come from the sheet **`alphabet_misc_tiles`** (file `0xCA5C4`, 16384 bytes, 4bpp; exported as `graphics/alphabet_misc_tiles.png`); OBJ tile n is sheet tile n + `$10`, and the label font is in tile rows 9-18. Glyph table (OBJ tile -> text; the same table fills the `text` column of `location_labels`):
+
+| tiles | glyphs |
+|---|---|
+| `$80..$8E` step 2 | A B C D E F G H |
+| `$A0..$AE` | I J K L M N O P |
+| `$C0..$CE` | Q R S T U V W X |
+| `$E0..$EE` | Y Z ' (apostrophe) OF CI TY FO RT |
+| `$100..$10E` | SH AR OM 'S KA ST EN NE |
+| `$120..$12C` | AN SL IA AL SE BI LA |
+| `$6C` | blank (word gap, advance 4) |
+
+  "CASTLE OF WARREN" is `$84 $80 $10A $A6 $88 $6C $E6 $6C $CC $102 $C2 $10C` = C A ST L E _ OF _ W AR R EN. There are no glyphs for digits or most other pairs, so only names that can be built from these pieces are possible unless the sheet PNG is edited too.
+- Exposed as table `location_labels` (31 rows, the same rows as `locations`): column `label` is the raw list (`@X tile:dx tile:dx ... tile`, tiles hex, advances decimal); column `text` is a read-only rendering ("CASTLE OF WARREN"). The 31 lists share a fixed block of 0x5AB bytes (`01:D27F..D82A`), so a longer name must be paid for by shorter ones; the pointers (`01:D15F`) stay in the raw image and the encoder keeps the stored order. Example mod: `examples/mods/fort-warren` ("FORT WARREN"). An unchanged install is byte-identical (verified: the rebuilt image equals the ROM, and 120 frames from `worldmap.state` give identical state hashes before and after).
 
 ## 4. Endings
 
@@ -122,10 +143,10 @@ Unverified; nothing here was seen running. What the code and data say:
 1. Who writes the seven flags `$1741..$1747` and what each means.
 2. Scene number source ("SCENE n").
 3. Ending selector and the endings' scripts.
-4. The per-location label sprites.
+4. (done) The per-location label sprites: table `location_labels`. Open: the labels of frames 42-44 and 50-52, and a way to add glyphs.
 5. The event opcodes 20/21/22/23 use the same `$1723 + stage` flags (see `docs/EVENTS.md`).
 
 ## 6. Checks made
 
 - Screenshots (scratch only, not committed): `SCENE 1 Beginning` card, `The Castle of Warren` card after poking the flag, scroll with a moved location, scroll with a changed link.
-- Mods: `[table] schema = locations` and `schema = stage_links` (`docs/MODDING.md`). An unchanged install keeps `data/base` byte-identical to what the installer wrote before (the tables only add TSV exports; the program image is built from the same ROM bytes).
+- Mods: `[table] schema = locations`, `schema = stage_links` and `schema = location_labels` (`docs/MODDING.md`). An unchanged install keeps `data/base` byte-identical to what the installer wrote before (the tables only add TSV exports; the program image is built from the same ROM bytes).

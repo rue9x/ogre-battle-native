@@ -258,6 +258,43 @@ int main(void) {
         CHECK(table_encode(&bs, "id\ta\n1\t-1\n", "b.tsv", img2, N, 1, err, sizeof err) == -1 && strstr(err, "out of range"));
     }
 
+    // sprite labels: stored out of id order, pointers stay in the image, relabelling re-packs in stored order
+    {
+        static const TableColumn sc[] = {
+            { .name = "label", .kind = COL_SPRITES, .offset = 0x0200, .count = 2,
+              .bank_base = 0, .block_start = 0x3100, .block_end = 0x3120 },
+        };
+        static const TableSchema ss = { .name = "labels", .rows = 2, .cols = sc, .ncols = 1 };
+        TableRange r[4];
+        CHECK(table_ranges(&ss, r, 4) == 1 && r[0].offset == 0x3100 && r[0].len == 0x20);
+        memset(img, 0, N);
+        // id 1 is stored second: 00 05 00, 89 0084 06 00, 09 0100 (11 bytes); id 2 first: 00 FD 01, 09 0080 (6 bytes)
+        const uint8_t l2[] = { 0x00, 0xFD, 0x01, 0x09, 0x80, 0x00 };
+        const uint8_t l1[] = { 0x00, 0x05, 0x00, 0x89, 0x84, 0x00, 0x06, 0x00, 0x09, 0x00, 0x01 };
+        memcpy(img + 0x3100, l2, sizeof l2);
+        memcpy(img + 0x3100 + sizeof l2, l1, sizeof l1);
+        img[0x0200] = 0x06 + 0x00; img[0x0201] = 0xB1;      // id 1 at 0x3106 (+0x8000 window)
+        img[0x0202] = 0x00; img[0x0203] = 0xB1;             // id 2 at 0x3100
+        char *tsv = NULL;
+        size_t len = 0;
+        CHECK(table_decode(&ss, img, N, &tsv, &len, err, sizeof err) == 0);
+        CHECK(tsv && !strcmp(tsv, "id\tlabel\n1\t@5 84:6 100\n2\t@-3,1 80\n"));
+        memcpy(img2, img, N);
+        CHECK(table_encode(&ss, tsv, "l.tsv", img2, N, 0, err, sizeof err) == 0 && !memcmp(img, img2, N));
+        free(tsv);
+        // a longer label 1 moves nothing else in front of id 2 (stored order kept) and shifts after it
+        CHECK(table_encode(&ss, "id\tlabel\n1\t@0 80:6 82:6 84\n", "l.tsv", img2, N, 1, err, sizeof err) == 0);
+        CHECK(img2[0x0200] == 0x06 && img2[0x0201] == 0xB1 && img2[0x0202] == 0x00);
+        CHECK(img2[0x3106] == 0x00 && img2[0x3109] == 0x89 && img2[0x310E] == 0x89 && img2[0x3113] == 0x09);
+        // too long, bad syntax
+        CHECK(table_encode(&ss, "id\tlabel\n1\t@0 80:6 82:6 84:6 86:6 88:6 8A:6 8C\n", "l.tsv", img2, N, 1, err, sizeof err) == -1 &&
+              strstr(err, "does not fit"));
+        CHECK(table_encode(&ss, "id\tlabel\n1\t0 80\n", "l.tsv", img2, N, 1, err, sizeof err) == -1 && strstr(err, "@X"));
+        CHECK(table_encode(&ss, "id\tlabel\n1\t@0 80:6\n", "l.tsv", img2, N, 1, err, sizeof err) == -1 && strstr(err, "no advance"));
+        CHECK(table_encode(&ss, "id\tlabel\n1\t@0 80 82\n", "l.tsv", img2, N, 1, err, sizeof err) == -1 && strstr(err, "only the last"));
+        CHECK(table_encode(&ss, "id\tlabel\n1\t@0 200\n", "l.tsv", img2, N, 1, err, sizeof err) == -1 && strstr(err, "bad tile"));
+    }
+
     // world-map tables: sizes and the last byte of each stay inside the 1.5 MB image
     {
         const TableSchema *lo = schema_find("locations"), *sl = schema_find("stage_links");

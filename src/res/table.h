@@ -24,6 +24,13 @@ typedef enum {
     COL_MSG,    // text-engine message: like COL_TEXT but ends at the END control code (arguments may hold
                 // $00), the cell is markup (res/textcodec.h) without the END, and a string that is the tail
                 // of the previous one shares its bytes
+    COL_SPRITES, // sprite-text label (the world-map location plaque): like COL_TEXT (16-bit pointer table + block),
+                // but each entry is a list of OBJ pieces and the entries need not be stored in id order (they are
+                // re-packed in their current address order). The pointer table is NOT owned by the table: it stays in the raw
+                // image, because it carries that order (the encoder reads it from the image and rewrites it in place).
+                // TSV cell: "@X tile:dx tile:dx ... tile" - X (and an
+                // optional ,Y) is the start offset, each piece is a hex OBJ tile with the signed advance to the next
+                // piece (the last piece has none). Stored as 00 X Y, then 89 tile16 dx dy per piece, 09 tile16 last.
     COL_INFO,   // read-only annotation written by the installer, ignored when encoding
 } ColKind;
 
