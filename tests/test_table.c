@@ -258,6 +258,15 @@ int main(void) {
         CHECK(table_encode(&bs, "id\ta\n1\t-1\n", "b.tsv", img2, N, 1, err, sizeof err) == -1 && strstr(err, "out of range"));
     }
 
+    // world-map tables: sizes and the last byte of each stay inside the 1.5 MB image
+    {
+        const TableSchema *lo = schema_find("locations"), *sl = schema_find("stage_links");
+        CHECK(lo && lo->rows == 31 && lo->ncols == 2);
+        CHECK(sl && sl->rows == 40 && sl->ncols == 1);
+        CHECK(lo && lo->cols[1].offset + 2u * 30 < 0x180000u);
+        CHECK(sl && sl->cols[0].offset + 39u < 0x180000u);
+    }
+
     free(img);
     free(img2);
     return g_failures != 0;

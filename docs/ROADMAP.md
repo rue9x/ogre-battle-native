@@ -19,6 +19,7 @@ Status key: **done**, **partial**, **todo**.
 | Item | Status |
 |---|---|
 | Class table (stats, growth, resistances, movement, cost, attacks) as TSV | done |
+| World-map location positions (`locations`) and stage unlock links (`stage_links`) as `[table]` mods | done; `docs/CAMPAIGN.md`; endings and the label sprites not decoded |
 | Map movement speed per movement type and terrain (`terrain_speed`, 10 x 20 u16 at 07:D661) as a `[table]` mod | done; terrain value names not mapped yet |
 | Item table (names, value, bonuses) as TSV | done |
 | Shops, promotion requirements, neutral encounters | done |

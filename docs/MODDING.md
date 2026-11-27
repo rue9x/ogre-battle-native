@@ -205,6 +205,32 @@ id	t0
 3	800
 ```
 
+### locations (31 rows, world-map positions)
+
+Where each stage sits on the world-map scroll: `x` and `y` in picture pixels (the marker is drawn
+about 40 pixels left of `x`). Rows 1-29 are stages 0-28 in order; rows 30 and 31 are two extra map
+objects. Stage 29 has no location. Example, stage 0 moved up and left:
+
+```
+id	x	y
+1	120	90
+```
+
+### stage_links (40 rows, the stages a cleared stage unlocks)
+
+The raw list the world map reads to decide which stages become selectable. Per stage 0-28, in
+order, there is a list of entries: bits 0-5 are the target stage, bit 7 (add 128) marks the last
+entry of that stage's list, and bit 6 (add 64) makes a target conditional on one of seven special
+flags (it also ends the list). Keep bit 7 on the last entry of every list. Example, clearing stage 0
+unlocks stage 2 instead of stage 1 (`130` = 128 + 2):
+
+```
+id	entry
+1	130
+```
+
+See `docs/CAMPAIGN.md` for the decoded list.
+
 ### instruments (45 rows)
 
 The sound driver's instruments (row = instrument number + 1, the number used by `instrument NN`

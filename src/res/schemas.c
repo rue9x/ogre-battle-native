@@ -339,12 +339,30 @@ static const TableColumn terrain_speed_cols[] = {
 };
 static const TableSchema terrain_speed_schema = { "terrain_speed", 10, terrain_speed_cols, 20 };
 
+// World-map scroll (04:838F..83BD fills the object arrays from this table, 04:B5AA decides what is selectable).
+// Locations: 31 byte pairs at 04:83BE + 2 * object, objects 3..33 (file 0x203C4); the first 29 are the stages in order
+// (row = stage + 1), rows 30 and 31 are two extra map objects. The pair is the position on the scroll picture.
+static const TableColumn locations_cols[] = {
+    { .name = "x", .kind = COL_U8, .offset = 0x203C4, .count = 31, .stride = 2 },
+    { .name = "y", .kind = COL_U8, .offset = 0x203C5, .count = 31, .stride = 2 },
+};
+static const TableSchema locations_schema = { "locations", 31, locations_cols, 2 };
+
+// Stage links (04:B691, file 0x23691, 40 bytes): per stage 0..28 a list of the stages that clearing it makes selectable
+// (04:B5AA). Entry: bits 0-5 = target stage, bit 7 = last entry of this stage's list, bit 6 = conditional target (taken
+// only when the next of the 7 flags at $1741+n is set; it also ends the list). Rows are the raw bytes in order.
+static const TableColumn stage_links_cols[] = {
+    { .name = "entry", .kind = COL_U8, .offset = 0x23691, .count = 40 },
+};
+static const TableSchema stage_links_schema = { "stage_links", 40, stage_links_cols, 1 };
+
 static const TableSchema *const all[] = {
     &classes_schema, &items_schema, &shops_schema, &encounters_schema, &names_schema, &cities_schema,
     &class_change_schema, &recruit_schema, &messages_schema,
     &pal_battle_ui_schema, &pal_terrain_schema, &pal_tarot_schema, &pal_unit_ramps_schema,
     &class_palette_schema, &pal_unit_sets_schema, &pal_mode7_schema, &pal_effect_schema,
     &instruments_schema, &class_sprite_schema, &terrain_speed_schema,
+    &locations_schema, &stage_links_schema,
 };
 
 const TableSchema *const *schemas_all(int *count) {
