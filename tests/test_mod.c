@@ -5,6 +5,7 @@
 #include "mod/mod.h"
 #include "res/fsutil.h"
 #include "res/itemext.h"
+#include "res/classext.h"
 
 #define N 0x100u
 
@@ -104,6 +105,26 @@ int main(int argc, char **argv) {
         put("n/mod.ini", "[mod]\nenabled = false\n[table]\nfile = items.tsv\nschema = items\n");
         CHECK(mod_apply_all(root, sl, 1, &ip, &isz, NULL, err, sizeof err) == 0 && g_itemext.n == 0);   // no mods: no overlay
         free(ip);
+    }
+
+    // new classes (ids above 125) go to the class overlay
+    {
+        const TableSchema *cs = schema_find("classes");
+        const TableSchema *const sl[] = { cs };
+        size_t csz = 0x90000;
+        uint8_t *cp = calloc(1, csz);
+        fs_rmtree(root);
+        put("c/mod.ini", "[mod]\n[table]\nfile = classes.tsv\nschema = classes\n");
+        put("c/classes.tsv", "id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\n126\tZOLA\t300\t5\t6\t7\t8\t9\t10\t12\n");
+        CHECK(cs && mod_apply_all(root, sl, 1, &cp, &csz, NULL, err, sizeof err) == 0);
+        CHECK(g_classext.n == 1 && g_classext.hp[0] == 300 && g_classext.base_class[0] == 12);
+        put("c/classes.tsv", "id\tname\thp\n126\tZOLA\t300\n");
+        CHECK(mod_apply_all(root, sl, 1, &cp, &csz, NULL, err, sizeof err) == -1 && strstr(err, "mods/c/classes.tsv:2:") && strstr(err, "'str'"));
+        put("c/classes.tsv", "id\thp\n255\t1\n");
+        CHECK(mod_apply_all(root, sl, 1, &cp, &csz, NULL, err, sizeof err) == -1 && strstr(err, "mods/c/classes.tsv:2:") && strstr(err, "255"));
+        put("c/mod.ini", "[mod]\nenabled = false\n[table]\nfile = classes.tsv\nschema = classes\n");
+        CHECK(mod_apply_all(root, sl, 1, &cp, &csz, NULL, err, sizeof err) == 0 && g_classext.n == 0);
+        free(cp);
     }
 
     fs_rmtree(root);

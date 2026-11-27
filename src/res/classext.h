@@ -1,0 +1,54 @@
+// Classes 126..254 added by mods (OGRE-52). The base game has 125 class ids; its class tables cannot grow
+// (docs/TABLES.md "Class id bounds survey"). A new class is a template class like 102..125: its own name, base
+// stats and optional palette, everything else is inherited from a base class (1..101). The rows live here and the
+// engine answers through block hooks (src/core/classov.c). Parsing and lookup are ROM-free and unit tested.
+#pragma once
+#include <stddef.h>
+#include <stdint.h>
+
+#define CLASSEXT_FIRST 126
+#define CLASSEXT_LAST 254
+#define CLASSEXT_MAX (CLASSEXT_LAST - CLASSEXT_FIRST + 1)
+#define CLASSEXT_NAME_MAX 12              // longest unit name in the game: 9
+#define CLASSEXT_KIND_DEFAULT 4           // name_kind: the name is the class's own fixed name
+// The names are served as text at 11:6000 .. 11:7FFF, an address range that is unmapped on the cartridge (the game
+// reads names through a bank 11 pointer: ptr = CLASSEXT_TEXT_BASE + offset).
+#define CLASSEXT_TEXT_BASE 0x6000u
+#define CLASSEXT_TEXT_SIZE 0x2000
+
+typedef struct {
+    int n;                                // after classext_finalize: ids 126 .. 125+n are defined
+    uint8_t defined[CLASSEXT_MAX];
+    uint8_t name[CLASSEXT_MAX][CLASSEXT_NAME_MAX + 1];
+    uint8_t namelen[CLASSEXT_MAX];
+    uint16_t hp[CLASSEXT_MAX];
+    uint8_t stat[6][CLASSEXT_MAX];        // str, agi, int, cha, ali, luk
+    uint8_t base_class[CLASSEXT_MAX];     // 1..101: everything not listed here is read from this class
+    uint8_t name_kind[CLASSEXT_MAX];      // 0..2 random name pools of the game, 4 own name
+    uint8_t has_palette[CLASSEXT_MAX];
+    uint16_t palette[CLASSEXT_MAX];       // like a class_palette word: ramp_a << 10 | ramp_b << 5 | set
+    char src[CLASSEXT_MAX][96];           // file:line of the row, for messages
+    // built by classext_finalize
+    uint16_t ptr[CLASSEXT_MAX];           // name pointer (bank 11 address)
+    uint8_t text[CLASSEXT_TEXT_SIZE];
+    int text_used;
+} ClassExt;
+
+extern ClassExt g_classext;               // the rows of the applied mods (empty without them)
+
+void classext_reset(void);
+
+// Split the classes TSV of a mod: rows with id above 125 are stored in g_classext (merged over earlier mods),
+// everything else is returned in *out (malloc'd) for table_encode with the same line numbers. The columns
+// base_class, name_kind, palette and flags are consumed here. A new row (id not defined yet) needs name, hp, str,
+// agi, int, cha, ali, luk and base_class; the other class columns do not exist for new classes (they come from
+// base_class) and a value in one is an error. Errors name label:line.
+int classext_split(const char *text, const char *label, char **out, char *err, size_t errlen);
+
+// After all mods: ids must be consecutive from 126, pack names and pointers. Errors name the row.
+int classext_finalize(ClassExt *x, char *err, size_t errlen);
+
+// Engine side. Index of a defined new class id, or -1.
+int classext_index(const ClassExt *x, uint32_t id);
+// Name text window: byte at bank-11 address a (6000..7FFF), or 0 when no name is there.
+int classext_text(const ClassExt *x, uint32_t a, uint8_t *out);

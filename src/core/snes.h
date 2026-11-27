@@ -39,6 +39,10 @@ extern int g_itemov_on;
 void itemov_install(void);          // after the mods are applied and g_rom is set
 void itemov_mem_init(void);         // at the end of mem_init
 int itemov_try(uint32_t a, uint8_t *out);
+// New classes (src/core/classov.c): hooks on unit creation etc., and the name text at 11:6000..7FFF.
+extern int g_classov_on;
+void classov_install(void);         // after the mods are applied
+int classov_text_try(uint32_t a, uint8_t *out);
 
 #ifdef OGRE_WATCH
 extern uint32_t g_watch_lo, g_watch_hi;

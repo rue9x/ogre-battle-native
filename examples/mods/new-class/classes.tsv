@@ -1,0 +1,4 @@
+# A new class: ids 126..254 are new rows. A new class needs name, hp, str, agi, int, cha, ali, luk and base_class; name_kind and palette are optional.
+# palette = ramp_a * 1024 + ramp_b * 32 + set (as in class_palette): here ramp 5, ramp 28, set 2 (Fighter has 21, 28, 2).
+id	name	hp	str	agi	int	cha	ali	luk	base_class	name_kind	palette
+126	ZOLA	321	111	112	113	114	115	116	1	4	0x1782

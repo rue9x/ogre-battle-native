@@ -1,0 +1,73 @@
+// New classes (OGRE-52): TSV split, finalize, lookups. No game data.
+#include <stdlib.h>
+#include <string.h>
+#include "check.h"
+#include "res/classext.h"
+
+static const char *HDR = "id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tname_kind\tpalette\tflags\tmovement\n";
+
+static char *tsv(const char *rows) {
+    char *s = malloc(strlen(HDR) + strlen(rows) + 1);
+    strcpy(s, HDR);
+    strcat(s, rows);
+    return s;
+}
+
+static int split(const char *rows, const char *label, char **rest, char *err) {
+    char *t = tsv(rows);
+    classext_reset();
+    int rc = classext_split(t, label, rest, err, 300);
+    free(t);
+    return rc;
+}
+
+int main(void) {
+    char err[300], *rest = NULL;
+    CHECK(split("1\tFIGHTER\t100\t1\t2\t3\t4\t5\t6\t\t\t\t\t7\n"
+                "126\tZOLA\t300\t50\t51\t52\t53\t54\t55\t12\t\t0x1234\t\t\n"
+                "127\tBO\t99\t1\t2\t3\t4\t5\t6\t2\t0\t\t0\t\n", "m/classes.tsv", &rest, err) == 0);
+    CHECK(rest && strstr(rest, "FIGHTER") && !strstr(rest, "ZOLA") && !strstr(rest, "base_class") && strstr(rest, "movement"));
+    int lines = 0;
+    for (char *p = rest; *p; p++) lines += *p == '\n';
+    CHECK(lines == 4);
+    free(rest);
+    CHECK(classext_finalize(&g_classext, err, sizeof err) == 0 && g_classext.n == 2);
+    CHECK(g_classext.hp[0] == 300 && g_classext.stat[0][0] == 50 && g_classext.stat[5][0] == 55 && g_classext.base_class[0] == 12);
+    CHECK(g_classext.name_kind[0] == CLASSEXT_KIND_DEFAULT && g_classext.name_kind[1] == 0);
+    CHECK(g_classext.has_palette[0] && g_classext.palette[0] == 0x1234 && !g_classext.has_palette[1]);
+    CHECK(g_classext.ptr[0] == CLASSEXT_TEXT_BASE && g_classext.ptr[1] == CLASSEXT_TEXT_BASE + 5);
+    uint8_t v;
+    CHECK(classext_text(&g_classext, CLASSEXT_TEXT_BASE, &v) == 1 && v == 'Z');
+    CHECK(classext_text(&g_classext, CLASSEXT_TEXT_BASE + 4, &v) == 1 && v == 0);
+    CHECK(classext_text(&g_classext, CLASSEXT_TEXT_BASE + 8, &v) == 0 && classext_text(&g_classext, 0x8000, &v) == 0);
+    CHECK(classext_index(&g_classext, 126) == 0 && classext_index(&g_classext, 127) == 1);
+    CHECK(classext_index(&g_classext, 128) == -1 && classext_index(&g_classext, 125) == -1 && classext_index(&g_classext, 255) == -1);
+
+    // a later mod changes one cell
+    char *t = tsv("126\t\t301\t\t\t\t\t\t\t\t\t\t\t\n");
+    CHECK(classext_split(t, "b/classes.tsv", &rest, err, sizeof err) == 0 && g_classext.hp[0] == 301 && g_classext.stat[0][0] == 50);
+    free(rest);
+    free(t);
+
+    // errors name file:line
+    CHECK(split("255\tX\t1\t1\t1\t1\t1\t1\t1\t1\t\t\t\t\n", "e.tsv", &rest, err) == -1 && strstr(err, "e.tsv:2:") && strstr(err, "255"));
+    CHECK(split("126\tX\t1\t1\t1\t1\t1\t1\t1\t\t\t\t\t\n", "e.tsv", &rest, err) == -1 && strstr(err, "e.tsv:2:") && strstr(err, "'base_class'"));
+    CHECK(split("126\tX\t1\t1\t1\t1\t1\t1\t1\t102\t\t\t\t\n", "e.tsv", &rest, err) == -1 && strstr(err, "base_class") && strstr(err, "1..101"));
+    CHECK(split("126\tX\t1\t1\t1\t1\t1\t1\t1\t5\t3\t\t\t\n", "e.tsv", &rest, err) == -1 && strstr(err, "name_kind"));
+    CHECK(split("126\tX\t1\t1\t1\t1\t1\t1\t1\t5\t\t\t1\t\n", "e.tsv", &rest, err) == -1 && strstr(err, "flags"));
+    CHECK(split("126\tX\t1\t1\t1\t1\t1\t1\t1\t5\t\t\t\t9\n", "e.tsv", &rest, err) == -1 && strstr(err, "'movement'") && strstr(err, "base_class"));
+    CHECK(split("126\tX\t1\t1\t1\t1\t1\t1\t\t5\t\t\t\t\n", "e.tsv", &rest, err) == -1 && strstr(err, "e.tsv:2:") && strstr(err, "'luk'"));
+    CHECK(split("126\tX\t70000\t1\t1\t1\t1\t1\t1\t5\t\t\t\t\n", "e.tsv", &rest, err) == -1 && strstr(err, "'hp'"));
+    CHECK(split("126\tX\t1\t300\t1\t1\t1\t1\t1\t5\t\t\t\t\n", "e.tsv", &rest, err) == -1 && strstr(err, "'str'"));
+    CHECK(split("126\tTHIS NAME IS TOO LONG\t1\t1\t1\t1\t1\t1\t1\t5\t\t\t\t\n", "e.tsv", &rest, err) == -1 && strstr(err, "'name'"));
+    CHECK(split("1\tF\t1\t1\t1\t1\t1\t1\t1\t5\t\t\t\t\n", "e.tsv", &rest, err) == -1 && strstr(err, "only exists for new classes"));
+    // gap
+    CHECK(split("127\tX\t1\t1\t1\t1\t1\t1\t1\t5\t\t\t\t\n", "e.tsv", &rest, err) == 0);
+    free(rest);
+    CHECK(classext_finalize(&g_classext, err, sizeof err) == -1 && strstr(err, "class 126 is not defined"));
+    // missing column in the header
+    classext_reset();
+    CHECK(classext_split("id\tname\thp\n126\tX\t5\n", "n.tsv", &rest, err, sizeof err) == -1 && strstr(err, "n.tsv:2:") && strstr(err, "'str'"));
+    classext_reset();
+    return g_failures != 0;
+}

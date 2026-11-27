@@ -215,6 +215,7 @@ Headless test tools:
 - `--click F:x,y[,r|,m|,h|,u|,d]`: simulate the mouse at frame F (`,r` = right click, `,m` =
   middle click, `,h` = just move the pointer there, `,u` / `,d` = wheel up/down one step at that point).
 - `--auto-dismiss`: press A whenever a text box is on screen.
+- `--force-class SLOT=CLASS`: (testing) unit slot SLOT is created with class id CLASS, e.g. a class a mod adds.
 - `--poke16 F:ADDR=VALUE`: write a 16-bit WRAM value at frame F (for reverse engineering).
 - `--oam-dump F`: print the sprites and per-line background state at frame F.
 - `--dump-ppu F:file`: write the PPU state at frame F (VRAM, CGRAM, OAM, then registers, in save-state order).

@@ -49,12 +49,12 @@ find_package(SDL2 REQUIRED)
 # --- ogre_res: resource pack, ROM validation, INI/CRC, tables, mods. No SDL.
 add_library(ogre_res STATIC
   src/res/crc32.c src/res/ini.c src/res/rom.c src/res/pack.c src/res/image.c src/res/fsutil.c src/res/png.c
-  src/res/table.c src/res/textcodec.c src/res/lz.c src/res/lzblock.c src/res/gfx.c src/res/stagemap.c src/res/brr.c src/res/wav.c src/res/audio.c src/res/song.c src/res/music.c src/res/sfx.c src/res/events.c src/res/dialogue.c src/res/schemas.c src/res/itemext.c src/mod/mod.c)
+  src/res/table.c src/res/textcodec.c src/res/lz.c src/res/lzblock.c src/res/gfx.c src/res/stagemap.c src/res/brr.c src/res/wav.c src/res/audio.c src/res/song.c src/res/music.c src/res/sfx.c src/res/events.c src/res/dialogue.c src/res/schemas.c src/res/itemext.c src/res/classext.c src/mod/mod.c)
 target_include_directories(ogre_res PUBLIC src)
 
 # --- ogre_engine: the emulated machine, the interpreter, native UI hooks.
 add_library(ogre_engine STATIC
-  src/core/runtime.c src/core/snes.c src/core/dma.c src/core/hooks.c src/core/itemov.c
+  src/core/runtime.c src/core/snes.c src/core/dma.c src/core/hooks.c src/core/itemov.c src/core/classov.c
   src/video/ppu.c src/audio/apu.c
   src/ui/ui.c
   src/game/text_engine.c src/game/world_map.c src/game/widget_menu.c src/game/prompts.c src/game/battle_menu.c

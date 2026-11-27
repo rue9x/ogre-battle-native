@@ -195,6 +195,48 @@ All bank 07; there is no free space (zero runs are table rows).
 - No explicit "id < 201" bound was found. The only compares seen are the `CPX #$64` stat guard, `CMP #$FF` empty
   slot checks, and `CMP #100` at `03:BC41` (name-pointer neighbourhood).
 
+## Class overlay (OGRE-52): classes 126..254, phase 1 (template classes)
+
+Done as planned in "Plan: adding classes" (block hooks, no address overlay). Without new classes no hook is registered
+and no read is special: the image and the per-frame hash are the same as before (checked: `--hash` over 600 frames,
+`--no-mods`, in `--interp` and recompiled). A new class has its own name, base stats and optional palette; all else comes
+from `base_class` (1..101) through `$085A`, like the templates 102..125.
+
+- `src/res/classext.c` holds the rows (`g_classext`). `mod.c` splits the `classes` TSV of a mod: rows above 125 go to it
+  (every other row is encoded as before, the columns `base_class`, `name_kind`, `palette`, `flags` are cut out). Ids must
+  be consecutive from 126. Other class columns have no value for a new class; a value in one is an error.
+- `src/core/classov.c` hooks (all on block entries that exist in the recompiled build and in `--interp`; a hook checks the
+  unit's raw class `$07BA,X` and returns 0 for anything else, so the original block runs):
+
+| Hook | What the original does | What the hook does for a new class |
+|---|---|---|
+| `03:ECA9` (m1 x1) | `CMP #$66`, remap through the 24-byte table `03:EAD4` | `$085A,X` = `base_class` (continue at `03:ECB4`). The 8-bit `SBC #$66 / TAY` would index past the table |
+| `03:ECDB` (m1 x1) and `03:ED60` (m1 x1) | slots below 100 run `03:ECDB..ED5E` (effective-class cha/ali/luk and resistances) and fall through into `ED60` with no block entry; slots from 100 jump to `ED60`. `ED60..EDA8`: base stats of ids >= 82 by raw id (tables abut growth columns) | `ECDB` runs the original straight-line code through the interpreter up to `ED60`, then both write str/agi/int (`7E:F24C F2EC F38C`), cha/ali/luk (`7E:F42C`, `0C1A`, `7E:F490`, slots < 100 only), hp (`0ADA/099A`) from the row and continue at `03:EE2F` with M=0 X=0 |
+| `03:EE41` (m0 x0) | name routine after its random call; `11:BECC + id` is the name kind (< 3 random pool, 3 `$07A4`, > 3 row `id - $52 + $672` of the 1694 names) | for a new class runs the restores up to `EE55`, then goes to `EE82` (kind 0..2) or `EE6C` (kind 4; the original computes row `1568 + id`) |
+| `03:EE8C` (m0 x0) | `LDA long 11:8000,X` (pointer word of the row) | rows 1694..1822 (ids 126..254): A = pointer into the name text window, continue at `EE94` |
+| `02:897C` (m1 x0) | recruit list row: raw id >= `$7B` gives row `id - $15`, so ids >= 126 read past the 208-byte pointer table | the row of `base_class`; the block's `STA $03A6` is done, continue at `02:89AB` |
+| `03:85A7` (m1 x0) | battle unit palette: `LDA long 01:E523,X` (index `2 * (class - 1)`, 8-bit `DEC/ASL`) | only for the caller `03:857C` (return address `857E` on the stack, X = unit slot) and a class with a palette: A = the palette word, continue at `85B3`. Other callers pass fixed classes |
+
+- **Name text**: the game prints names through a bank 11 pointer. Bank 11 is full (no free run of 32 bytes), but
+  `11:6000..7FFF` (and `91:`) is unmapped on the cartridge, so `mmio_read` serves the names of the new classes there
+  (`classov_text_try`, up to 8 KB; names are 1..12 bytes). A name pointer is `6000 + offset`; it lives in `$0C7E,X` and
+  save states like any other name pointer. The unit's name is the `name` column; the class label shown next to it
+  (status screen: ZOLA / FIGHTER) is the base class's name.
+- Name dedupe at `04:DC77` (units in slots < 100 with the same name pointer fail the name routine, as for the templates
+  102..125 whose pointer is fixed): two units of one new class in the army are the same case as two units of a template.
+- `$085A,X` is below 102, so growth, resistances, movement, weight, cost, leader, attacks, change list, sprite sheet and
+  map sprite are the base class's. A new class's level-up uses the base class's growth.
+- Test hooks: `--force-class SLOT=CLASS` (platform) sets the class at unit creation (`03:EC5F`, class in the high byte of A).
+- **In game** (stage 0 of a new game, slot 0 forced to class 126 with `examples/mods/new-class`): the status screen shows
+  the new name and base stats (hp, str, agi, int, cha, ali, luk; they are shifted a little by the tarot answers of the
+  new game); in a battle a unit with the palette word shows the new colours.
+
+**Not covered (phase 2 and later).** Class lists and menus (`11:BA2F` readers, the class viewer `01:F4D0` that cycles
+1..125), Change Class with a new class as target (writers `02:9A64`, `02:DE77`, requirement rows `req_*`), own growth,
+resistances and movement, a class id in stage rosters, encounters or event scripts (untested: ids 126..254 pass as
+bytes), the unit icons and sprite sheet of a new look (needs `[graphics]`), name kind 3, the status screen's class label.
+SRAM unit records were not examined.
+
 ## Item overlay (OGRE-48): items 201..254
 
 Approach B above, for items. Without new items nothing is active: no page is special, the image and the per-frame

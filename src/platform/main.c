@@ -48,6 +48,7 @@ static void usage(void) {
             "  --script FILE       scripted joypad input: 'from to BUTTON,BUTTON' per line\n"
             "  --shot F:FILE.png   save a screenshot at frame F (repeatable)\n"
             "  --trace-cgram       log CGRAM writes and DMAs to stderr (use with --interp)\n"
+            "  --force-class S=C   (testing) unit slot S is created with class id C\n"
             "  --hash              print per-frame state hash (headless)\n"
             "  --cov FILE          append interpreter-fallback block keys to FILE\n"
             "  --scale N           window scale (default 3)\n");
@@ -59,6 +60,14 @@ static int has_rom_extension(const char *a) {
 }
 
 static Options opt = {.scale = 3, .trace_frame = -1, .oam_frame = -1};
+
+// --force-class SLOT=CLASS (testing): unit creation (03:EC5F, class id in the high byte of A) gives unit slot SLOT
+// the class CLASS, to make a unit of a mod's new class without a recruit record that names it.
+static int g_force_slot = -1, g_force_class;
+static int force_class_hook(void) {
+    if ((int)cpu.x == g_force_slot) cpu.a = (uint16_t)((cpu.a & 0xff) | (g_force_class << 8));
+    return 0;
+}
 
 int main(int argc, char **argv) {
     const char *data_dir = NULL, *user_dir = NULL;
@@ -110,6 +119,9 @@ int main(int argc, char **argv) {
             unsigned b, a;
             if (sscanf(argv[++i], "%x:%x", &b, &a) == 2) trace[ntrace++] = b << 16 | a;
         }
+        else if (!strcmp(argv[i], "--force-class") && i + 1 < argc) {
+            if (sscanf(argv[++i], "%d=%d", &g_force_slot, &g_force_class) != 2) g_force_slot = -1;
+        }
         else if (!strcmp(argv[i], "--trace-cgram")) g_trace_cgram = 1;
         else if (!strcmp(argv[i], "--log-interp")) { extern int g_interp_log; g_interp_log = 1; }
         else if (!strcmp(argv[i], "--cov") && i + 1 < argc) g_cov_file = fopen(argv[++i], "a");
@@ -147,6 +159,8 @@ int main(int argc, char **argv) {
     }
     g_rom_size = (uint32_t)rom_size;
     itemov_install();
+    if (g_force_slot >= 0) hook_register(HOOK_KEY(3, 0xEC5F, 1, 1), force_class_hook, "force_class");
+    classov_install();
     sram_init(o->no_sram);
     recomp_init();
     for (int t = 0; t < ntrace; t++)

@@ -96,6 +96,8 @@ The installed files `data/base/tables/<schema>.tsv` show every current value.
 
 ### classes (125 rows, one per class or character)
 
+Rows above 125 are new classes, see "New classes" (after the items table).
+
 | Column | Type | Entries | Meaning |
 |---|---|---|---|
 | `name` | text | 125 | class name |
@@ -126,6 +128,32 @@ The installed files `data/base/tables/<schema>.tsv` show every current value.
 | `str`, `int` | s8 | 100 | strength and intelligence bonus when equipped |
 | `res_physical`, `res_fire`, `res_cold`, `res_lightning`, `res_black`, `res_white` | s8 | 100 | resistance bonuses |
 
+#### New classes (ids 126..254)
+
+A mod adds classes by writing rows with ids 126 to 254 in its `classes` TSV (example: `examples/mods/new-class`). A new
+class is a template class, like the game's named characters 102..125: it has its own name, base stats and palette, and
+everything else (growth per level, resistances, movement, weight, cost, leader flag, attacks, class change list, sprite
+sheet) is the one of its **base class**, a regular class 1..101. Rules:
+
+- A new row needs `name`, `hp`, `str`, `agi`, `int`, `cha`, `ali`, `luk` (the base values, as for ids 82..125) and the new
+  column `base_class` (1..101). A missing or empty value is an error that names the file and line.
+- Optional columns: `name_kind` (default 4: the class has its own fixed `name`; 0, 1 or 2 pick a random name from the
+  game's pools like classes 1..81, then `name` is not shown), `palette` (a battle palette word: `ramp_a * 1024 +
+  ramp_b * 32 + set`, decimal or `0x` hex; without it the unit uses the base class's colours) and `flags` (reserved, only 0).
+- The columns `base_class`, `name_kind`, `palette` and `flags` only exist for new classes. Every other class column
+  (`hp_per_level`, `movement`, ...) has no value for a new class: a value in it is an error. A partial row of an existing
+  new class (empty cells are skipped) from a later mod changes single cells.
+- Ids must be consecutive from 126 over all mods (a gap is an error); an id above 254 is an error. `name` is 1..12 bytes
+  (the longest name in the game has 9), same `{XX}` escapes as other names; it is the unit's name. The class label
+  shown with it (the status screen's FIGHTER) is the base class's.
+- Where the game creates units of a class from a table (stage rosters, `encounters`, character records, change
+  class lists), the new id is a byte like any other: the creation routine handles it. Which of these tables accept ids
+  above 125 is not tested yet. For testing, `ogre --force-class SLOT=CLASS` creates the unit of slot SLOT with that class
+  (README "Test flags"). Tested: a unit of the new class shows its name and stats on the status screen and the new palette
+  in battle.
+- Not available yet: class lists and the class viewer, Change Class into a new class, own growth, resistances or
+  movement (docs/TABLES.md "Class overlay").
+
 #### New items (ids 201..254)
 
 A mod can add items by writing rows with ids 201 to 254 in its `items` TSV. The base game has 200 items in tables that
@@ -142,7 +170,7 @@ overlay"). Rules:
   names (names of weapons end with a class glyph such as `{95}` in the game).
 - New items can be used with `give_item` / `take_item` in events (the id in hex, 201 = `C9`) and in the `shops`
   table (shops are not tested in game yet). Stat bonuses work when the item is equipped (tested for `str` and `int`).
-- Not available yet: descriptions of new items, and new classes (docs/TABLES.md).
+- Not available yet: descriptions of new items.
 
 Example: `examples/mods/new-item`.
 
@@ -693,6 +721,7 @@ loop = 512      ; optional: loop start in samples, a multiple of 16
 - `heavy-hands`: +30 base damage in the normal battle mode (`damage_base`).
 - `plain-icecloud`: ICECLOUD without its ice animation (`effect_handler`).
 - `wizard-as-fighter`: class 108 uses Fighter's palette and class data (`class_remap`).
+- `new-class`: adds class 126, ZOLA, with its own stats and palette on the Fighter's data (`classes`).
 - `stage-song`: stage 0 plays the music of type 2 stages (`stage_music_type`).
 - `slow-marsh`: movement type 2 is slow on terrain 0 and 1 (`terrain_speed`).
 - `blocked-shore`: stage 0's meadow and coast tiles get terrain 17 (`[terrain]`); the Lord cannot be sent onto them.
@@ -712,7 +741,7 @@ each one and runs 300 frames headless.
 
 ## Limits
 
-Tables have the sizes of the original game, so mods cannot add new classes yet. Items can be added (ids 201..254, see "New items").
+Tables have the sizes of the original game. Items (ids 201..254, see "New items") and template classes (ids 126..254, see "New classes") can be added.
 Many event opcodes are not named yet. Songs, instruments and instrument samples are. Only the palettes listed under "Palettes" can be edited. Stage dialogue can be edited, but not
 added to beyond the size limit above. Graphics can be replaced but keep their size. Both are tracked in
 [ROADMAP.md](ROADMAP.md) (Milestone 4).

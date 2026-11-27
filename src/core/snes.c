@@ -104,6 +104,7 @@ int g_joy_trace;
 uint8_t mmio_read(uint32_t a) {
     uint32_t b = a >> 16, lo = a & 0xffff;
     if (g_itemov_on) { uint8_t v; if (itemov_try(a, &v)) return v; }
+    if (g_classov_on) { uint8_t v; if (classov_text_try(a, &v)) return v; }
     if (g_joy_trace && ((lo >= 0x4218 && lo <= 0x421f) || lo == 0x4016 || lo == 0x4017 || lo == 0x4212))
         fprintf(stderr, "joyread %04X pc=%02X:%04X\n", lo, cpu.pb, cpu.pc);
     if (!is_sys_bank(b) || lo < 0x2000 || lo >= 0x6000) return g_mdr;
