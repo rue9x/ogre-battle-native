@@ -1,0 +1,64 @@
+; An original short tune for song 0 (the title music), written from scratch in the song listing
+; format. Two tracks: a melody and a bass line.
+base 3400
+  lists L3407 L3407 L3407
+L3407:
+  pattern L340B
+  end
+L340B:
+  tracks L341B L3450 - - - - - -
+L341B:
+  tempo 30
+  master_volume C0
+  volume A0
+  instrument 05
+  pan 0A
+  len 18
+  note c4
+  note e4
+  note g4
+  note e4
+  note c4
+  note e4
+  len 30
+  note g4
+  len 18
+  note f4
+  note a4
+  note c5
+  note a4
+  note f4
+  note a4
+  len 30
+  note c5
+  len 18
+  note g4
+  note b4
+  note d5
+  note b4
+  note g4
+  note b4
+  len 30
+  note d5
+  len 18
+  note c5
+  note g4
+  note e4
+  note g4
+  len 60
+  note c4
+  end
+L3450:
+  volume 90
+  instrument 05
+  pan 0A
+  len 30
+  note c3
+  note c3
+  note f3
+  note f3
+  note g3
+  note g3
+  note c3
+  note c3
+  end

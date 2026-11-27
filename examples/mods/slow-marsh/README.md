@@ -1,0 +1,1 @@
+Slow Water: movement type 2 (Fighter, Knight, Wizard, Lord, ...) moves at speed 200 on terrain 0 and 1 (terrain_speed row 3). See it: move a human unit over water on the stage map. No game data is included.

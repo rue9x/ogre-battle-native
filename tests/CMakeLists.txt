@@ -14,3 +14,9 @@ if(OGRE_TEST_INSTALL)
   add_test(NAME game_headless
            COMMAND $<TARGET_FILE:ogre> --data ${OGRE_TEST_INSTALL} --headless 300 --no-sram --hash)
 endif()
+
+# Example mods: static check always; applied to a real install and run 300 frames when one is given.
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME example_mods
+         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_example_mods.py
+                 ${CMAKE_SOURCE_DIR} $<TARGET_FILE:ogre> "${OGRE_TEST_INSTALL}")

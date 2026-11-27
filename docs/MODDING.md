@@ -565,6 +565,18 @@ loop = 512      ; optional: loop start in samples, a multiple of 16
 - `bargain-potions`: lowers the stored value of items 165 and 166.
 - `tutorial-chat`: rewrites two tutorial lines of dialogue block 117 (own text).
 - `opening-scene`: partial events file that replaces the opening script of stage 0.
+- `recolor-fighters`: pink Fighter with another sprite sheet (`class_palette`, `class_sprite`, `pal_unit_ramps`).
+- `slow-marsh`: movement type 2 is slow on terrain 0 and 1 (`terrain_speed`).
+- `sharp-attack`: instrument 8 gets a sharper attack (`instruments`).
+- `palette-tweaks`: small changes in `pal_terrain`, `pal_battle_ui`, `pal_tarot`, `pal_unit_sets`, `pal_mode7`, `pal_effect` and `[bust_palettes]`.
+- `synth-horn`: `[sample]` replacement; `gen.py` synthesizes the WAV.
+- `own-intro-tiles`: `[graphics]` replacement at the block's size; `gen.py` draws the PNG.
+- `little-tune`: `[song]` with an original tune in the listing format.
+
+Every example has a `README.md` saying what it changes and how to see it. All are written from scratch and
+contain no game data. Mods with `gen.py` need `python3 gen.py <file>` run once (see the README).
+`tests/run_example_mods.py` (CTest `example_mods`) checks them all; with `OGRE_TEST_INSTALL` set it applies
+each one and runs 300 frames headless.
 
 ## Limits
 

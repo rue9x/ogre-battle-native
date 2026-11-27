@@ -1,0 +1,1 @@
+Synth Horn: replaces sample s02 (used by instruments 2..8) with a synthesized tone. Run `python3 gen.py horn.wav` in this directory first; the WAV is generated, not stored. See it: listen to any song using those instruments. No game data is included.

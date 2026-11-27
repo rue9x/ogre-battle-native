@@ -1,0 +1,1 @@
+Palette Tweaks: red first-battle terrain (pal_terrain row 58), a few cells in pal_battle_ui, pal_tarot, pal_unit_sets, pal_mode7 (stage 0 map colour 1), pal_effect (row 6) and portrait 47 (Warren) palette. See it: first battle, stage map, tarot, a spell effect, Warren dialogue. All values are original; no game data is included.

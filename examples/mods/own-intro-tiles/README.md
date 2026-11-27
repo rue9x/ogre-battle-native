@@ -1,0 +1,1 @@
+Own Intro Tiles: replaces graphics block intro_mode7_tiles (128x64, 8-bit) with a diagonal band pattern. Run `python3 gen.py tiles.png` in this directory first; the PNG is generated, not stored. See it: the intro scene. Drawn from scratch; no game data is included.
