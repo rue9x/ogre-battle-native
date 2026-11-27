@@ -16,7 +16,7 @@ static void seterr(char *err, size_t errlen, const char *fmt, ...) {
 
 typedef enum {
     K_NONE, K_HEADER, K_PATTERN, K_REPEAT, K_JUMP, K_LISTEND, K_TRACKS, K_LEN, K_NOTE, K_TIE, K_REST, K_PERC,
-    K_CMD, K_TRACKEND, K_DB
+    K_CMD, K_TRACKEND, K_DB, K_SFXTAB, K_RECORD
 } Kind;
 
 // What a bare "end" means after the previous item.
@@ -38,7 +38,7 @@ static const struct { const char *name; int argc; } CMD[32] = {
     { "global_transpose", 1 }, { "transpose", 1 }, { "tremolo", 3 }, { "tremolo_off", 0 }, { "volume", 1 },
     { "volume_fade", 2 }, { "call", 3 }, { "vibrato_fade", 1 }, { "pitch_env_to", 3 }, { "pitch_env_from", 3 },
     { "pitch_env_off", 0 }, { "tuning", 1 }, { "echo", 3 }, { "echo_off", 0 }, { "echo_params", 3 },
-    { "echo_fade", 3 }, { "pitch_slide", 3 }, { "perc_base", 1 }, { "cmd_FB", 2 }, { "cmd_FC", 0 },
+    { "echo_fade", 3 }, { "pitch_slide", 3 }, { "perc_base", 1 }, { "pan_flag", 2 }, { "cmd_FC", 0 },
     { "cmd_FD", 0 }, { "cmd_FE", 0 }, { "cmd_FF", 0 },
 };
 
@@ -46,6 +46,14 @@ static const char *const NOTE[12] = { "c", "c+", "d", "d+", "e", "f", "f+", "g",
 static const int NOTE_SEMI[7] = { 9, 11, 0, 2, 4, 5, 7 };   // a b c d e f g
 
 static unsigned rd16(const uint8_t *p) { return p[0] | (unsigned)p[1] << 8; }
+
+// Byte offset of the table word of sound effect `id` in the sound effect data: ids 01-7F at (id - 1) * 2 from
+// $1E00, ids 80-9E at $1F00 + (id - 80) * 2. -1 for any other id.
+static long sfx_slot(int id) {
+    if (id >= 1 && id <= 0x7F) return (id - 1) * 2;
+    if (id >= 0x80 && id <= SFX_MAX_ID) return 0x100 + (id - 0x80) * 2;
+    return -1;
+}
 
 // ---- bytes -> text ----
 
@@ -59,11 +67,12 @@ typedef struct {
     uint8_t *tgt;     // byte is a pointer target
     int *stk;         // work list: off << 2 | type
     size_t nstk;
+    int sfx;          // sound effect data (FD takes two track addresses)
     char *err;
     size_t errlen;
 } Exp;
 
-enum { W_LIST, W_PATTERN, W_TRACK };
+enum { W_LIST, W_PATTERN, W_TRACK, W_RECORD };
 
 static int push(Exp *x, size_t off, int type) {
     if (x->kind[off]) return 0;
@@ -141,10 +150,35 @@ static int walk_track(Exp *x, size_t off) {
         else if (b == 0xC9) k = K_REST;
         else if (b < 0xE0) k = K_PERC;
         else { k = K_CMD; len = 1 + (size_t)CMD[b - 0xE0].argc; }
+        int flagcall = x->sfx && b == 0xFD;   // FD a1 a2: call a1 or a2
+        if (flagcall) len = 5;
         if (place(x, off, k, len) != 0) return -1;
         if (b == 0xEF && target(x, rd16(x->d + off + 1), W_TRACK, off) != 0) return -1;
+        if (flagcall && (target(x, rd16(x->d + off + 1), W_TRACK, off) != 0 ||
+                         target(x, rd16(x->d + off + 3), W_TRACK, off) != 0))
+            return -1;
         off += len;
     }
+}
+
+// Sound effect record: up to 4 track pointers (one per voice of the effect slot), ended by a 0000 word when
+// fewer than 4 are given.
+static int walk_record(Exp *x, size_t off) {
+    unsigned t[4];
+    int n = 0;
+    while (n < 4) {
+        if (off + 2 * (size_t)n + 2 > x->n) { seterr(x->err, x->errlen, "sound effect record at %04zX runs past the end", (size_t)x->base + off); return -1; }
+        unsigned w = rd16(x->d + off + 2 * (size_t)n);
+        if ((w >> 8) == 0) {
+            if (w != 0) { seterr(x->err, x->errlen, "sound effect record at %04zX ends with %04X, not 0000", (size_t)x->base + off, w); return -1; }
+            break;
+        }
+        t[n++] = w;
+    }
+    if (place(x, off, K_RECORD, 2 * (size_t)n + (n < 4 ? 2 : 0)) != 0) return -1;
+    for (int k = 0; k < n; k++)
+        if (target(x, t[k], W_TRACK, off) != 0) return -1;
+    return 0;
 }
 
 typedef struct { char *p; size_t n, cap; } Buf;
@@ -170,10 +204,10 @@ static void bput(Buf *b, const char *fmt, ...) {
 
 static void label(Buf *b, unsigned a) { bput(b, "L%04X", a); }
 
-int song_to_text(const uint8_t *data, size_t len, int base, char **text, char *err, size_t errlen) {
+static int to_text(const uint8_t *data, size_t len, int base, int sfx, char **text, char *err, size_t errlen) {
     *text = NULL;
     if (len == 0) { seterr(err, errlen, "empty song"); return -1; }
-    Exp x = { .d = data, .n = len, .base = base, .err = err, .errlen = errlen };
+    Exp x = { .d = data, .n = len, .base = base, .sfx = sfx, .err = err, .errlen = errlen };
     x.kind = calloc(len, 1);
     x.ilen = calloc(len, sizeof *x.ilen);
     x.occ = calloc(len, 1);
@@ -182,15 +216,26 @@ int song_to_text(const uint8_t *data, size_t len, int base, char **text, char *e
     Buf b = { malloc(1024), 0, 1024 };
     int rc = -1;
     if (!x.kind || !x.ilen || !x.occ || !x.tgt || !x.stk || !b.p) { seterr(err, errlen, "out of memory"); goto done; }
-    size_t nl = data[0];
-    if (place(&x, 0, K_HEADER, 1 + 2 * nl) != 0) goto done;
-    for (size_t k = 0; k < nl; k++)
-        if (target(&x, rd16(data + 1 + 2 * k), W_LIST, 1 + 2 * k) != 0) goto done;
+    if (sfx) {
+        if (len < SFX_TABLE_BYTES) { seterr(err, errlen, "sound effect data is shorter than its tables"); goto done; }
+        if (rd16(data + 0xFE) != 0) { seterr(err, errlen, "unexpected data in the spare table word at %04X", base + 0xFE); goto done; }
+        if (place(&x, 0, K_SFXTAB, SFX_TABLE_BYTES) != 0) goto done;
+        for (int id = 1; id <= SFX_MAX_ID; id++) {
+            long pos = sfx_slot(id);
+            if (pos >= 0 && rd16(data + pos) && target(&x, rd16(data + pos), W_RECORD, (size_t)pos) != 0) goto done;
+        }
+    } else {
+        size_t nl = data[0];
+        if (place(&x, 0, K_HEADER, 1 + 2 * nl) != 0) goto done;
+        for (size_t k = 0; k < nl; k++)
+            if (target(&x, rd16(data + 1 + 2 * k), W_LIST, 1 + 2 * k) != 0) goto done;
+    }
     while (x.nstk) {
         int w = x.stk[--x.nstk];
         size_t off = (size_t)w >> 2;
-        int r = (w & 3) == W_LIST ? walk_list(&x, off) : (w & 3) == W_PATTERN ? (x.kind[off] ? 0 : walk_pattern(&x, off))
-                                                                              : walk_track(&x, off);
+        int t = w & 3;
+        int r = t == W_LIST ? walk_list(&x, off) : t == W_PATTERN ? (x.kind[off] ? 0 : walk_pattern(&x, off))
+                : t == W_RECORD ? (x.kind[off] ? 0 : walk_record(&x, off)) : walk_track(&x, off);
         if (r != 0) goto done;
     }
     for (size_t i = 0; i < len; i++)
@@ -199,9 +244,25 @@ int song_to_text(const uint8_t *data, size_t len, int base, char **text, char *e
             goto done;
         }
 
-    bput(&b, "; Ogre Battle song (N-SPC). Items in address order; labels may be renamed, items added or removed.\n"
-             "; db lines are bytes no item covers. Reassembled at install/mod time, at most %d bytes.\n"
-             "base %X\n", SONG_MAX_SIZE, base);
+    if (sfx) {
+        bput(&b, "; Ogre Battle sound effects (N-SPC tracks, docs/AUDIO.md section 5).\n");
+        bput(&b, "; 'sfx ID LABEL' puts the effect with that id (01-7F, 80-9E) on the record at LABEL; ids not listed are unused.\n");
+        bput(&b, "; A record lists up to 4 tracks (one per voice of the effect slot). Items after the sfx lines are in address\n");
+        bput(&b, "; order; labels may be renamed. db lines are bytes no item covers.\n");
+        bput(&b, "; Reassembled at mod time, at most %zu bytes (the size of the original).\n", len);
+        bput(&b, "base %X\n", base);
+        for (int id = 1; id <= SFX_MAX_ID; id++) {
+            long pos = sfx_slot(id);
+            if (pos < 0 || !rd16(data + pos)) continue;
+            bput(&b, "sfx %02X ", id);
+            label(&b, rd16(data + pos));
+            bput(&b, "\n");
+        }
+    } else {
+        bput(&b, "; Ogre Battle song (N-SPC). Items in address order; labels may be renamed, items added or removed.\n"
+                 "; db lines are bytes no item covers. Reassembled at install/mod time, at most %d bytes.\n"
+                 "base %X\n", SONG_MAX_SIZE, base);
+    }
     Ctx ctx = C_NONE;
     for (size_t i = 0; i < len;) {
         unsigned addr = (unsigned)base + (unsigned)i;
@@ -217,8 +278,16 @@ int song_to_text(const uint8_t *data, size_t len, int base, char **text, char *e
             continue;
         }
         const uint8_t *p = data + i;
+        if (k == K_SFXTAB) { i += x.ilen[i]; continue; }
         bput(&b, "  ");
         switch (k) {
+        case K_RECORD:
+            bput(&b, "record");
+            for (size_t q = 0; q < x.ilen[i] / 2 && rd16(p + 2 * q); q++) {   // up to the 0000 terminator
+                bput(&b, " ");
+                label(&b, rd16(p + 2 * q));
+            }
+            break;
         case K_HEADER:
             bput(&b, "lists");
             for (size_t q = 0; q < p[0]; q++) { bput(&b, " "); label(&b, rd16(p + 1 + 2 * q)); }
@@ -247,6 +316,13 @@ int song_to_text(const uint8_t *data, size_t len, int base, char **text, char *e
         case K_REST: bput(&b, "rest"); break;
         case K_PERC: bput(&b, "perc %d", p[0] - 0xCA); break;
         case K_CMD:
+            if (sfx && p[0] == 0xFD) {
+                bput(&b, "flag_call ");
+                label(&b, rd16(p + 1));
+                bput(&b, " ");
+                label(&b, rd16(p + 3));
+                break;
+            }
             bput(&b, "%s", CMD[p[0] - 0xE0].name);
             if (p[0] == 0xEF) { bput(&b, " "); label(&b, rd16(p + 1)); bput(&b, " %02X", p[3]); }
             else for (int q = 1; q < x.ilen[i]; q++) bput(&b, " %02X", p[q]);
@@ -266,6 +342,14 @@ done:
     return rc;
 }
 
+int song_to_text(const uint8_t *data, size_t len, int base, char **text, char *err, size_t errlen) {
+    return to_text(data, len, base, 0, text, err, errlen);
+}
+
+int sfx_to_text(const uint8_t *data, size_t len, char **text, char *err, size_t errlen) {
+    return to_text(data, len, SFX_BASE, 1, text, err, errlen);
+}
+
 // ---- text -> bytes ----
 
 typedef struct { char name[64]; unsigned addr; } Label;
@@ -279,6 +363,9 @@ typedef struct {
     Fixup *fix;
     size_t nfix, capfix;
     int base;
+    int sfx;            // assembling sound effect data
+    size_t limit;       // most bytes
+    uint8_t seen[256];  // sfx ids given
     int line;
     const char *fname;
     char *err;
@@ -297,8 +384,10 @@ static int fail(Asm *a, const char *fmt, ...) {
 }
 
 static int room(Asm *a, size_t k) {
-    if (a->n + k > SONG_MAX_SIZE)
+    if (a->n + k > a->limit) {
+        if (a->sfx) return fail(a, "sound effect data would be larger than %zu bytes (the size of the original)", a->limit);
         return fail(a, "song would be larger than %d bytes (ARAM 3400..4FFF)", SONG_MAX_SIZE);
+    }
     return 0;
 }
 
@@ -325,10 +414,19 @@ static int is_ident(const char *t) {
     return k < sizeof ((Label *)0)->name;
 }
 
+static int add_fixup(Asm *a, size_t pos, const char *t);
+
 // Append a u16 pointer to label t, patched once every label is known.
 static int put_ptr(Asm *a, const char *t) {
     if (!is_ident(t)) return fail(a, "'%s' is not a label", t);
     if (room(a, 2) != 0) return -1;
+    if (add_fixup(a, a->n, t) != 0) return -1;
+    a->out[a->n++] = 0;
+    a->out[a->n++] = 0;
+    return 0;
+}
+
+static int add_fixup(Asm *a, size_t pos, const char *t) {
     if (a->nfix == a->capfix) {
         size_t c = a->capfix ? a->capfix * 2 : 256;
         Fixup *g = realloc(a->fix, c * sizeof *g);
@@ -337,11 +435,9 @@ static int put_ptr(Asm *a, const char *t) {
         a->capfix = c;
     }
     Fixup *f = &a->fix[a->nfix++];
-    f->pos = a->n;
+    f->pos = pos;
     f->line = a->line;
     snprintf(f->name, sizeof f->name, "%s", t);
-    a->out[a->n++] = 0;
-    a->out[a->n++] = 0;
     return 0;
 }
 
@@ -388,7 +484,39 @@ static int assemble(Asm *a, char **tok, int nt, Ctx *ctx) {
         char *end;
         unsigned long n = strtoul(tok[1], &end, 16);
         if (*end || !*tok[1] || (int)n != a->base) return fail(a, "base must be %X", a->base);
-        if (a->n) return fail(a, "base must come before the data");
+        if (a->n > (a->sfx ? (size_t)SFX_TABLE_BYTES : 0)) return fail(a, "base must come before the data");
+        return 0;
+    }
+    if (a->sfx && (!strcmp(op, "lists") || !strcmp(op, "pattern") || !strcmp(op, "repeat") || !strcmp(op, "jump") ||
+                   !strcmp(op, "endlist") || !strcmp(op, "tracks")))
+        return fail(a, "'%s' is for songs; sound effects have sfx lines, records and tracks", op);
+    if (!a->sfx && (!strcmp(op, "sfx") || !strcmp(op, "record") || !strcmp(op, "flag_call")))
+        return fail(a, "'%s' is for sound effect data, not songs", op);
+    if (!strcmp(op, "sfx")) {
+        if (nt != 3) return fail(a, "sfx needs a hex id and a label (or -)");
+        if (hexval(a, tok[1], 1, SFX_MAX_ID, &v) != 0) return -1;
+        long pos = sfx_slot((int)v);
+        if (pos < 0) return fail(a, "sfx id %02X does not exist (01-7F, 80-%02X)", v, SFX_MAX_ID);
+        if (a->seen[v]) return fail(a, "sfx %02X is given twice", v);
+        a->seen[v] = 1;
+        if (strcmp(tok[2], "-")) {
+            if (!is_ident(tok[2])) return fail(a, "'%s' is not a label", tok[2]);
+            if (add_fixup(a, (size_t)pos, tok[2]) != 0) return -1;
+        }
+        return 0;
+    }
+    if (!strcmp(op, "record")) {
+        if (nt < 1 || nt > 5) return fail(a, "record takes 0 to 4 track labels");
+        for (int i = 1; i < nt; i++)
+            if (put_ptr(a, tok[i]) != 0) return -1;
+        if (nt < 5 && (put8(a, 0) != 0 || put8(a, 0) != 0)) return -1;
+        *ctx = C_NONE;
+        return 0;
+    }
+    if (!strcmp(op, "flag_call")) {
+        if (nt != 3) return fail(a, "flag_call needs two track labels");
+        if (put8(a, 0xFD) != 0 || put_ptr(a, tok[1]) != 0 || put_ptr(a, tok[2]) != 0) return -1;
+        *ctx = C_TRACK;
         return 0;
     }
     if (!strcmp(op, "lists")) {
@@ -451,6 +579,7 @@ static int assemble(Asm *a, char **tok, int nt, Ctx *ctx) {
         for (c = 0; c < 32; c++)
             if (ieq(op, CMD[c].name)) break;
         if (c == 32) return fail(a, "unknown command or item '%s'", op);
+        if (a->sfx && c == 0x1D) return fail(a, "in sound effects command FD is written flag_call LABEL LABEL");
         int want = c == 0x0F ? 2 : CMD[c].argc;
         if (nt - 1 != want) return fail(a, "%s takes %d argument(s), got %d", CMD[c].name, want, nt - 1);
         if (put8(a, 0xE0u + (unsigned)c) != 0) return -1;
@@ -466,15 +595,16 @@ static int assemble(Asm *a, char **tok, int nt, Ctx *ctx) {
     return 0;
 }
 
-int song_from_text(const char *text, int base, uint8_t **data, size_t *len, const char *fname, char *err,
-                   size_t errlen) {
+static int from_text(const char *text, int base, int sfx, size_t limit, uint8_t **data, size_t *len,
+                     const char *fname, char *err, size_t errlen) {
     *data = NULL;
     *len = 0;
-    Asm a = { .base = base, .fname = fname, .err = err, .errlen = errlen };
-    a.out = malloc(SONG_MAX_SIZE + 4);
+    Asm a = { .base = base, .sfx = sfx, .limit = limit, .fname = fname, .err = err, .errlen = errlen };
+    a.out = calloc(limit + 4, 1);
     char *copy = strdup(text);
     int rc = -1;
     if (!a.out || !copy) { seterr(err, errlen, "out of memory"); goto done; }
+    if (sfx) a.n = SFX_TABLE_BYTES;   // the two id tables come first; 'sfx' lines fill them
     Ctx ctx = C_NONE;
     char *p = copy;
     a.line = 0;
@@ -512,7 +642,7 @@ int song_from_text(const char *text, int base, uint8_t **data, size_t *len, cons
         a.out[a.fix[i].pos] = (uint8_t)a.labels[k].addr;
         a.out[a.fix[i].pos + 1] = (uint8_t)(a.labels[k].addr >> 8);
     }
-    if (a.n == 0) { seterr(err, errlen, "%s: no song data", fname); goto done; }
+    if (a.n == (sfx ? (size_t)SFX_TABLE_BYTES : 0)) { seterr(err, errlen, "%s: no %s data", fname, sfx ? "sound effect" : "song"); goto done; }
     *data = a.out;
     *len = a.n;
     a.out = NULL;
@@ -520,4 +650,18 @@ int song_from_text(const char *text, int base, uint8_t **data, size_t *len, cons
 done:
     free(a.out); free(copy); free(a.labels); free(a.fix);
     return rc;
+}
+
+int song_from_text(const char *text, int base, uint8_t **data, size_t *len, const char *fname, char *err,
+                   size_t errlen) {
+    return from_text(text, base, 0, SONG_MAX_SIZE, data, len, fname, err, errlen);
+}
+
+int sfx_from_text(const char *text, size_t limit, uint8_t **data, size_t *len, const char *fname, char *err,
+                  size_t errlen) {
+    if (limit < SFX_TABLE_BYTES || limit > SFX_MAX_SIZE) {
+        seterr(err, errlen, "%s: bad sound effect data size %zu", fname, limit);
+        return -1;
+    }
+    return from_text(text, SFX_BASE, 1, limit, data, len, fname, err, errlen);
 }

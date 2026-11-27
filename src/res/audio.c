@@ -41,6 +41,21 @@ static int chain_load(const uint8_t *img, size_t size, int entry, Chain *c, char
     }
 }
 
+int audio_chain_block(const uint8_t *img, size_t size, int entry, int aram, size_t *off, size_t *len, char *err,
+                      size_t errlen) {
+    Chain c;
+    if (entry < 0 || entry >= AUDIO_UPLOAD_COUNT) { seterr(err, errlen, "upload entry %d does not exist", entry); return -1; }
+    if (chain_load(img, size, entry, &c, err, errlen) != 0) return -1;
+    for (int i = 0; i < c.n; i++)
+        if (c.b[i].addr == aram) {
+            *off = c.b[i].off;
+            *len = (size_t)c.b[i].len;
+            return 0;
+        }
+    seterr(err, errlen, "upload chain %d has no block at ARAM %04X", entry, aram);
+    return -1;
+}
+
 // ARAM as the driver sees it after the uploads: the blocks of one or more chains, a later block hiding an
 // earlier one. A sample may run from one block into the next one (chain 0's 5000 block ends at A000,
 // where chain 2 continues), so samples are read and written through this map.

@@ -7,6 +7,7 @@
 #include "res/gfx.h"
 #include "res/ini.h"
 #include "res/music.h"
+#include "res/sfx.h"
 #include "res/stagemap.h"
 #include "res/events.h"
 #include "res/itemext.h"
@@ -95,7 +96,7 @@ static const TableSchema *find_schema(const TableSchema *const *schemas, int n, 
     return NULL;
 }
 
-// Apply the [table], [dialogue], [graphics], [bust_palettes], [stage_map], [terrain], [sample], [song] and [events] sections of one mod.
+// Apply the [table], [dialogue], [graphics], [bust_palettes], [stage_map], [terrain], [sample], [song], [sfx] and [events] sections of one mod.
 static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *const *schemas, int nschemas,
                      uint8_t **img, size_t *size, char *err, size_t errlen) {
     char path_buf[1200], ini_path[300];
@@ -107,7 +108,7 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
     for (int i = 0; i < ini.nsections && rc == 0; i++) {
         const IniSection *s = &ini.sections[i];
         if (!strcmp(s->name, "mod") || !*s->name) continue;
-        enum { TABLE, DIALOGUE, GRAPHICS, SAMPLE, SONG, EVENTS, BUSTPAL, STAGEMAP, TERRAIN } kind;
+        enum { TABLE, DIALOGUE, GRAPHICS, SAMPLE, SONG, EVENTS, BUSTPAL, STAGEMAP, TERRAIN, SFX } kind;
         const char *key;   // the second required key
         if (!strcmp(s->name, "table")) kind = TABLE, key = "schema";
         else if (!strcmp(s->name, "dialogue")) kind = DIALOGUE, key = "block";
@@ -118,6 +119,7 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
         else if (!strcmp(s->name, "bust_palettes")) kind = BUSTPAL, key = "file";
         else if (!strcmp(s->name, "stage_map")) kind = STAGEMAP, key = "stage";
         else if (!strcmp(s->name, "terrain")) kind = TERRAIN, key = "file";
+        else if (!strcmp(s->name, "sfx")) kind = SFX, key = "file";
         else {
             snprintf(err, errlen, "%s:%d: unknown section [%s]", ini_path, s->line, s->name);
             rc = -1;
@@ -125,7 +127,7 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
         }
         const char *file = ini_get(s, "file"), *val = ini_get(s, key);
         if (!file || !val) {
-            if (kind == EVENTS || kind == BUSTPAL || kind == TERRAIN) snprintf(err, errlen, "%s:%d: [%s] needs 'file'", ini_path, s->line, s->name);
+            if (kind == EVENTS || kind == BUSTPAL || kind == TERRAIN || kind == SFX) snprintf(err, errlen, "%s:%d: [%s] needs 'file'", ini_path, s->line, s->name);
             else snprintf(err, errlen, "%s:%d: [%s] needs 'file' and '%s'", ini_path, s->line, s->name, key);
             rc = -1;
             break;
@@ -192,6 +194,9 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
         } else if (kind == SONG) {
             rc = strlen((char *)text) != len ? (snprintf(err, errlen, "%s: contains a NUL byte", label), -1)
                                              : music_apply_text(img, size, song, (char *)text, label, err, errlen);
+        } else if (kind == SFX) {
+            rc = strlen((char *)text) != len ? (snprintf(err, errlen, "%s: contains a NUL byte", label), -1)
+                                             : sfx_apply_text(*img, *size, (char *)text, label, err, errlen);
         } else if (kind == EVENTS) {
             rc = strlen((char *)text) != len ? (snprintf(err, errlen, "%s: contains a NUL byte", label), -1)
                                              : events_from_text((char *)text, img, size, label, err, errlen);

@@ -309,6 +309,27 @@ static const TableColumn instruments_cols[] = {
 };
 static const TableSchema instruments_schema = { "instruments", 45, instruments_cols, 5 };
 
+// Sound effect instruments (docs/AUDIO.md section 5): the table uploaded to ARAM $1C00 (block 0x018C@1C00, file
+// 0x6170D), 66 records of 6 bytes, same layout as the song instruments. The sound effect tracks' `instrument NN`
+// selects record NN. `sample` is not a directory slot: the driver plays slot (sample + 0x40) mod 0x70 (samples 0-18
+// are the slots 64-82), with bit 7 set it makes noise instead (verified (code) 0D84; srcn $40 seen for sample 0).
+static const TableColumn sfx_instruments_cols[] = {
+    { .name = "sample", .kind = COL_U8, .offset = 0x6170D, .count = 66, .stride = 6 },
+    { .name = "adsr1", .kind = COL_U8, .offset = 0x6170E, .count = 66, .stride = 6 },
+    { .name = "adsr2", .kind = COL_U8, .offset = 0x6170F, .count = 66, .stride = 6 },
+    { .name = "gain", .kind = COL_U8, .offset = 0x61710, .count = 66, .stride = 6 },
+    { .name = "pitch", .kind = COL_U16, .offset = 0x61711, .count = 66, .stride = 6 },
+};
+static const TableSchema sfx_instruments_schema = { "sfx_instruments", 66, sfx_instruments_cols, 5 };
+
+// Sound effect requests of the menus (05:AAC3: index in A, value = table byte at 05:AB5A + index, sent to the
+// sound driver on port 1). Value 1-7F = sound effect id, 80-DF = id (value - 80) of the second request variant,
+// E0-FE = id 80-9E. 0 = nothing. 37 entries: the highest index any caller uses is 36.
+static const TableColumn sfx_request_cols[] = {
+    NUM("sound", COL_U8, 0x2AB5A, 37),
+};
+static const TableSchema sfx_request_schema = { "sfx_request", 37, sfx_request_cols, 1 };
+
 // Battle sprite sheet per class: byte table 01:E357 indexed by class id (row id = class); value = master table
 // index of the sheet, loaded by 03:8957 (0x25 = the Lord, whose sheet 37/38 is chosen by $7E:F620). Values 0-49
 // are the battle_sprite_NN sheets. Only the 101 non-unit classes are covered: the bytes where the table would
@@ -525,7 +546,7 @@ static const TableSchema *const all[] = {
     &class_change_schema, &recruit_schema, &messages_schema,
     &pal_battle_ui_schema, &pal_terrain_schema, &pal_tarot_schema, &pal_unit_ramps_schema,
     &class_palette_schema, &pal_unit_sets_schema, &pal_mode7_schema, &pal_effect_schema,
-    &instruments_schema, &class_sprite_schema, &class_remap_schema, &attack_names_schema, &terrain_speed_schema,
+    &instruments_schema, &sfx_instruments_schema, &sfx_request_schema, &class_sprite_schema, &class_remap_schema, &attack_names_schema, &terrain_speed_schema,
     &locations_schema, &stage_links_schema, &stage_names_schema, &scene_titles_schema, &location_labels_schema,
     &music_menu_schema, &scene_music_schema, &stage_music_type_schema, &music_type_entry_schema,
     &attack_element_schema, &target_order_schema, &target_pattern_schema, &damage_base_schema,

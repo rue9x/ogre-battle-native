@@ -7,6 +7,7 @@
 #include "res/dialogue.h"
 #include "res/audio.h"
 #include "res/music.h"
+#include "res/sfx.h"
 #include "res/events.h"
 #include "res/gfx.h"
 #include "res/stagemap.h"
@@ -87,6 +88,7 @@ int main(int argc, char **argv) {
         terrain_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
         audio_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
         music_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
+        sfx_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
         events_write_pack(tmp, rom, rom_size, err, sizeof err) != 0) {
         fprintf(stderr, "error: %s\n", err);
         fs_rmtree(tmp);

@@ -13,8 +13,8 @@ root, exe = sys.argv[1], sys.argv[2]
 install = sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] else None
 mods_dir = os.path.join(root, "examples", "mods")
 fail = 0
-GEN_OUT = {"synth-horn": "horn.wav", "own-intro-tiles": "tiles.png", "pond": "map.tsv"}
-NEEDS_INSTALL = {"pond"}   # gen.py reads the user's own install (a stage map file must be complete)
+GEN_OUT = {"synth-horn": "horn.wav", "own-intro-tiles": "tiles.png", "pond": "map.tsv", "sfx-retune": "sfx.txt"}
+NEEDS_INSTALL = {"pond", "sfx-retune"}   # gen.py reads the user's own install (a stage map file must be complete)
 
 
 def err(msg):

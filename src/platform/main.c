@@ -16,9 +16,10 @@
 // --trace-call BB:AAAA: print the registers each time the game enters that routine (reverse engineering).
 static int trace_call(void) {
     uint32_t sp = cpu.s;
-    fprintf(stderr, "call %02X:%04X frame %u A=%04X X=%04X Y=%04X DB=%02X D=%04X dp48=%02X%02X stack %02X %02X %02X\n",
+    fprintf(stderr, "call %02X:%04X frame %u A=%04X X=%04X Y=%04X DB=%02X D=%04X dp48=%02X%02X stack %02X %02X %02X wram[D2..D6]=%02X %02X %02X %02X %02X\n",
             cpu.pb, cpu.pc, g_frame_count, cpu.a, cpu.x, cpu.y, cpu.db, cpu.d, g_wram[(cpu.d + 0x49) & 0xffff],
-            g_wram[(cpu.d + 0x48) & 0xffff], g_wram[(sp + 1) & 0xffff], g_wram[(sp + 2) & 0xffff], g_wram[(sp + 3) & 0xffff]);
+            g_wram[(cpu.d + 0x48) & 0xffff], g_wram[(sp + 1) & 0xffff], g_wram[(sp + 2) & 0xffff], g_wram[(sp + 3) & 0xffff],
+            g_wram[0xD2], g_wram[0xD3], g_wram[0xD4], g_wram[0xD5], g_wram[0xD6]);
     return 0;   // let the original code run
 }
 

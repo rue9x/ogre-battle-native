@@ -47,6 +47,9 @@ file = events.txt
 file = title.txt
 song = 0                ; 0..19
 
+[sfx]                   ; all sound effects as text (see "Sound effects")
+file = sfx.txt
+
 [sample]                ; one section per instrument sample (see "Samples")
 file = horn.wav
 name = s02              ; a section name from data/base/audio/samples.ini
@@ -351,6 +354,12 @@ id	type
 
 Ids stay inside a song that exists (uploads 4-23) and a head the song has; nothing checks that.
 
+### sfx_instruments (66 rows) and sfx_request (37 rows)
+
+`sfx_instruments` is the instrument table of the sound effects (columns as `instruments`; `sample` is the directory slot
+minus 64 for slots 64-82, see [AUDIO.md](AUDIO.md) section 5.3). `sfx_request` (`sound`) is the sound each menu event
+requests: 1-7F = sound effect id, E0-FE = id 80-9E, 0 = none (rows are the request index + 1).
+
 ### instruments (45 rows)
 
 The sound driver's instruments (row = instrument number + 1, the number used by `instrument NN`
@@ -636,6 +645,16 @@ Exported files assemble back to the original bytes. A song may grow up to 7168 b
 longer fits in its old place it is moved to the 2 MB area automatically. Instrument numbers refer
 to the `instruments` table.
 
+### Sound effects
+
+The installer exports every sound effect as one file, `data/base/audio/sfx.txt`, in the song listing format
+(see [AUDIO.md](AUDIO.md) section 5): `sfx 68 L2B98` says that effect 68 is the record at `L2B98`, `record L2B9C ...`
+lists the up to 4 tracks (one per voice) of an effect, and the tracks use the song commands (`instrument NN` picks a
+`sfx_instruments` row). `flag_call` and `pan_flag` are the two commands that depend on the request flag. Copy the file
+into a mod, edit it and add `[sfx]` / `file = sfx.txt`. The text must stay within the original 5383 bytes (the sound
+driver's data block cannot grow); ids you leave out are silent. Use a cold start to hear a change (a save state keeps the old
+driver data).
+
 ## Samples
 
 The installer exports the 49 instrument samples as `data/base/audio/samples/<name>.wav` (16-bit
@@ -683,6 +702,8 @@ loop = 512      ; optional: loop start in samples, a multiple of 16
 - `synth-horn`: `[sample]` replacement; `gen.py` synthesizes the WAV.
 - `own-intro-tiles`: `[graphics]` replacement at the block's size; `gen.py` draws the PNG.
 - `little-tune`: `[song]` with an original tune in the listing format.
+
+- `sfx-retune`: `[sfx]` with effect 68 (menu confirm) a fifth higher; `gen.py` reads your install's `sfx.txt`.
 
 Every example has a `README.md` saying what it changes and how to see it. All are written from scratch and
 contain no game data. Mods with `gen.py` need `python3 gen.py <file>` run once (see the README).

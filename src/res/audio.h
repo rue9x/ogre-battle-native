@@ -41,3 +41,8 @@ int audio_write_pack(const char *pack_dir, const uint8_t *img, size_t size, char
 // sample are updated. label names the file in errors. On error the image is unchanged.
 int audio_apply_wav(uint8_t *img, size_t size, const char *name, const uint8_t *wav, size_t wavlen, long loop,
                     const char *label, char *err, size_t errlen);
+
+// File offset and length of the data block that upload chain `entry` (a raw chain, not an LZ block) writes to
+// ARAM address `aram`. Returns 0, or -1 with a message.
+int audio_chain_block(const uint8_t *img, size_t size, int entry, int aram, size_t *off, size_t *len, char *err,
+                      size_t errlen);

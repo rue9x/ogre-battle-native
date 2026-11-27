@@ -24,7 +24,7 @@ Source formats:
 | 2 | `0D:8000` (`0x68000`) | chain | samples `0x3A40@A000`, `0x23F0@DB00` |
 | 3 | `0D:BA44` (`0x6BA44`) | chain | the second block of id 2 alone |
 | 4-23 | `8E:8000` .. `8F:A99C` (`0x70000` ..) | LZ | one block each to `$3400`: songs 0-19 (section 3) |
-| 24 | `8F:B3ED` (`0x7B3ED`) | LZ | `0x2ADB@1E00`: replaces the id 0 block at `$1E00` (sequence data; use not traced) |
+| 24 | `8F:B3ED` (`0x7B3ED`) | LZ | `0x2ADB@1E00`: an 11 KB N-SPC song (the ending, `scene_music` 23); overwrites the id 0 block at `$1E00` (sound effects, section 5) |
 | 25-29 | `00:8000` | - | unused (dummy pointers) |
 | 30-36 | `08:8000` .. `08:CCB9` (`0x40000` ..) | chain | `4@18F0` (directory entry 60), a sample `@E900`, `6@1DF8` (instrument parameters): 7 alternative samples for slot 60 |
 
@@ -59,8 +59,8 @@ plays higher, scale not verified). Record *i* uses sample *i*. In a battle and a
 directory entry below 45 has exactly that record's SRCN, ADSR and GAIN in the DSP. The song command `instrument NN`
 selects record NN (`E0`). Mods edit it as the `instruments` table.
 
-The `$1C00` table (66 records of 6 bytes, samples up to `$5C`, record 84 at `$1DF8` written by uploads 30-36) has the
-same layout; it is probably used for sound effects and is not verified.
+The `$1C00` table (66 records of 6 bytes) has the same layout and is the instrument table of the sound effects (section
+5.3); record 84 at `$1DF8` is written by uploads 30-36.
 
 ## 3. Songs - format verified, scene mapping partly verified
 
@@ -193,8 +193,85 @@ Export (installer): `data/base/audio/songs/song_NN.txt` (text listing of the son
 Import (`[song]` mod section): the text is assembled, wrapped in an upload chain and LZ-compressed; it is written in
 place when it fits, otherwise moved to the expansion area with the upload table pointer updated.
 
-## 4. Open questions
+## 5. Sound effects
+
+Grades: **verified (game)** = seen in a run (DSP registers, `--wav`, traces), **verified (code)** = read in the 65816 or
+SPC700 disassembly (`tools/spc700.py`), **guess**.
+
+### 5.1 Request path
+
+* The 65816 side sends 3 bytes per `0C:8157` call (done every frame by the main loop): `$D4` -> port 0 (song head or music
+  command), `$D5` -> port 1 (sound effect for slot A), `$D6` -> port 2 (slot B). `$D2` is the handshake counter on port 3;
+  the three bytes are cleared after a send, and nothing is sent while all three are 0. verified (code, `0C:8157`); a
+  menu confirm seen as `$D5` = `$68` in `--trace-call 0C:8157`: verified (game).
+* The SPC700 reads the ports at `$163C`/`$1662` into `$D8`-`$DA`; `$0566` moves `$D9`/`$DA` to `$CF`/`$D0`; `$0891` (called
+  by the effect tick `$0620`) turns each non-zero value into a sound id: `$FF` = stop that slot, `$E0`-`$FE` = id
+  `value - $60` (`$80`-`$9E`), `$80`-`$DF` = id `value & $7F` with the **request flag** set (`$A5`), `$01`-`$7F` = id as is.
+  verified (code). The flag is read by `pan_flag` (`FB`) and `flag_call` (`FD`) in tracks; no effect that a menu plays
+  was seen using a different path with it set: meaning of the flag beyond that is guess.
+* Static senders: `05:AAC3` (A = index, value = table byte `05:AB5A + index`, sent as `$D5`; skipped while `$165A` is
+  non-zero, the "sound effects off" option); `04:AB47` and `03:809B`/`03:80A5` send what is in `$D5`/`$D6` (`$165A` clears
+  them). Callers of `05:AAC3` use indices 1, 0A, 20, 21, 24 and computed ones (`05:B28F`). The table has 37 entries
+  (highest index used 36), exported as `sfx_request`. Values stored directly (`LDA #imm`, `STA $D5/$D6`, scan of banks
+  00-0B): `$66` (menus and battle, many sites), `$68` (`04:ABF5`..), `$6C` (`04:AC0F`, `04:B369`, `04:B924`), `$6D`,
+  `$52`, `$21`, `$01`, `$5A`, `$5C`, `$A0` (id `$20`, flag), `$DC` (id `$5C`, flag), `$ED`, `$EE`, `$F0`, `$F3`; on port 2
+  `$33`, `$53`, `$66`. verified (code). Seen in a run: `$68` (world map X/A), `$66` (world map B), `$71` (world map
+  cursor/scroll, every 2nd frame), `$4E`, `$42`, `$74`, `$33` (battle, `03:809B`), `$68` and `$66` on the title/new game
+  menus. verified (game). What each event is called beyond that is not mapped.
+* Two slots: slot A (port 1) plays on DSP voices 0-3, slot B (port 2) on voices 4-7, effect track *k* on voice
+  `4 * slot + k`. A playing effect mutes the music on its voices (`$0181`/`$0182` = `$80` while a slot plays, `$60` = voice
+  mask). verified (game: a 2-track id from port 1 gave mask `03`, from port 2 mask `30`; voice 0 `SRCN` `$40` while id
+  `$6C` played) and (code, `08DA`, `12F4`).
+
+### 5.2 Data layout (ARAM `$1E00`, image offset `0x6189D`, `0x1507` bytes)
+
+* It is the last block of upload chain 0 (section 1; chain 0 is raw, so it cannot be relocated or grown). Upload 24 is not
+  sound effect data: it is an 11 KB N-SPC *song* assembled at `$1E00` (1 phrase list, 1 pattern, 8 tracks; it parses with
+  the song format and exports with `base 1E00`), which overwrites the effects while it plays (`scene_music` 23, the
+  ending). verified (code).
+* Table 1: `$1E00`, u16 record pointer for id `n` at `$1E00 + 2 * (n - 1)`, ids `01`-`7F` (the word at `$1EFE` is 0).
+  Table 2: `$1F00`, ids `80`-`9E` (31 words), then records. 157 ids are used (`01`-`7E`, `80`-`9E`). verified (code
+  `08F7`-`0902`, `08EB`).
+* Record: up to 4 u16 track pointers, one per voice; a word with high byte 0 ends it (all are `0000`), no terminator
+  after 4. verified (code `090D`-`093F`).
+* Track: the song track format (section 3) played by the same driver code. Observed commands: `E0 E1 E3 E4 EA EB ED EE EF F1
+  F3 FB FD FE`. `FB a b` (pan, same store as `E1`) uses `a` when the request flag is set, else `b`; `FD p1 p2` (4 bytes)
+  calls `p1` when the flag is set, else `p2` (like `EF`, return address kept; used by id `2C`, not seen playing). verified
+  (code `107B`, `119F`). `FE` has no argument (handler `0C69`, purpose not decoded); `FF 00` follows one track as 2
+  bytes no item covers.
+* Following every record and track (including both `FD` targets) from the 157 ids covers the whole block except the
+  word at `$1EFE`, one `00 00` and one `FF 00` pair, which the export keeps as `db` lines. Text -> bytes of the whole
+  export is byte-identical to the original block (tested on the real ROM). verified (code, tool run).
+* Effect tracks run in the driver's second tick (`$0620`, `$59` = 1) with their own track state; that is why they use the
+  `$1C00` instruments. The timing relation to the music tempo was not studied: guess.
+
+### 5.3 Instruments
+
+Instrument `E0 nn` in an effect track selects record `nn` of the table at `$1C00` (image `0x6170D`, 66 records of 6 bytes:
+sample, ADSR1, ADSR2, GAIN, pitch u16), not `$1A00`. verified (code `0D84`: `$59` set -> `$1C00 + 6 * nn`, and note + `$40`),
+verified (game: record 0 -> `SRCN $40`). The `sample` byte is not a directory slot: the DSP plays slot
+`(sample + $40) mod $70`, so samples 0-18 are directory slots 64-82 (the second directory piece, section 2) and
+`$32`-`$5C` fall back to slots 2-`$2C`; bit 7 set means noise (the low 5 bits are the DSP noise clock, `0DB5`).
+Instruments `FC`-`FF` read `$1DF8 + 6 * (nn - $FC)` (the slot 60 record of the uploads 30-36). Bit 7 of `nn` is ignored for
+the lookup (`$7F` mask, 11 distinct values `86`-`BD` occur). Exported as `sfx_instruments` (66 rows).
+
+### 5.4 Export and mods
+
+* `data/base/audio/sfx.txt` (installer): the song text format with `base 1E00`, `sfx ID LABEL` lines (ids not listed =
+  unused), `record LABEL...` (0-4 tracks), tracks, `flag_call L1 L2` (`FD`), `pan_flag a b` (`FB`), `db` for the rest.
+* `[sfx] file = x.txt` (mod.ini): assembles the text and writes it over the block; the rest of the block is zeroed; the
+  text may not be longer than `0x1507` bytes (an error says so). `sfx_instruments` and `sfx_request` are `[table]` mods
+  (change a pitch, or which sound a menu event plays).
+* **Mod effect on `--wav`** (cold start, `--script` with `1200 1205 START` and `1260 1265 A`, 1400 frames; the A press makes `$D5` = `$68`
+  at frame 1261): an `[sfx]` mod changing effect `68` from `c5` to `g5` makes the recording differ from game frame 1262.3
+  (sample 672106 at 32 kHz) to 0.18 s later; an `sfx_instruments` pitch change for instrument `0A` and an `sfx_request`
+  change of index 3 to `$66` differ at the same moment; an `[sfx]` mod with the unchanged export is identical. verified
+  (game). A save state keeps the driver's ARAM, so a mod is heard from a state only after the driver is uploaded
+  again (boot): test from a cold start. Example: `examples/mods/sfx-retune`.
+* Limits: the total size, and at most 4 tracks per effect; the ids and the voice split are fixed by the driver.
+
+## 6. Open questions
 
 1. The scenes marked guess in section 3c (town and ending music, attract demo head, the `$1667` battle).
-2. The `$1C00` instrument table (sound effects?) and the pitch scale of the instrument records.
-3. Where sound effects live (upload 24 at `$1E00` or part of the driver data).
+2. The pitch scale of the instrument records.
+3. What each sound effect id is used for (section 5.1 lists the ids seen), the `FE` command, the meaning of the request flag.
