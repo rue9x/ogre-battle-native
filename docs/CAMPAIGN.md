@@ -154,8 +154,8 @@ score and a few units and items. Grades: **verified (game)** = seen running (hea
    verified (code); verified (game): n = 0 loaded `$20`, n = 6 loaded `$21` (`--trace-call 05:9E85`). The 9 entries
    `special 13..21` all point at the empty script `SBD43`; `05:B932` never returns above 12. verified (code)
 5. Each script starts with `say 1` (the title card, "The New Kingdom of Zenobia"), shows the epilogue pages for the
-   recruited units, then `op_55` (`05:C6DF`, scene set-up) ... `op_56` (`05:C6FE`, ends in `05:C832`) `op_57`. verified (code).
-   Scripts 0..12 are the only users of `op_55/56/57` (13 of each in the listing). verified (code, listing)
+   recruited units, then `scene_begin` (`05:C6DF`, scene set-up) ... `credits` (`05:C6FE`, ends in `05:C832`) `scene_end`. verified (code).
+   Scripts 0..12 are the only users of `scene_begin` / `credits` / `scene_end` (`55/56/57`) (13 of each in the listing). verified (code, listing)
 
 ### 4.2 The selector `05:B932` (all 13 results verified (game))
 
@@ -178,7 +178,7 @@ Inputs, all in WRAM unless noted:
 | 12 | stage 29 | `SBD3B` | 150 | "Dragon's Haven was protected by you ... To live in the Light, or to live in the dark. Only you may decide!" |
 | 0 | score >= 125, all 15 key items, class `$67` (103 VALKYRIE, Rauny by the text) and class `$63` (99 GENERAL, Tristan by the text) in the army | `SB97C` | 149 | the full epilogue: toast, then one page per surviving pair (Lans/Warren `$6A/$6C`, Gilbert/Canopus `$6D/$70`, Yushis/Fogel `$6E/$65`, Slust/Fenril `$7B/$7C`, Debonair group), Tristan and Rauny crowned, the hero leaves for Rodisti |
 | 1 | score >= 125, not n = 0, items `$BA` `$BB` `$07` all held, `$F620 == 0` | `SBA7D` | 149 | Tristan king, Rauny queen; the hero speaks to the people |
-| 2 | same, `$F620 != 0` | `SBB1E` | 149 | the same epilogue as 1 (variant with `op_32` text) |
+| 2 | same, `$F620 != 0` | `SBB1E` | 149 | the same epilogue as 1 (variant with `if_lord_sprite_zero` text) |
 | 3 | score >= 125, the three items not all held, `$F620 == 0`, class `$67` present | `SBBBF` | 149 | Rauny takes the throne; the hero and Rauny (Tristan leaves with Lans for Rodisti) |
 | 4 | same but `$F620 != 0`, class `$63` present | `SBBEB` | 149 | Tristan and Rauny's wedding; the hero stays at Tristan's side |
 | 5 | `$F620 == 0`, class `$67` absent | `SBC12` | 150 | "hero leaves" (Tristan offers the throne; the hero leaves for other lands) |
@@ -200,10 +200,10 @@ verified (game); the pages of number 6 seen in screenshots.
 
 - Title card `say 1`, then the pages of the script on the night-blue map backdrop, busts through the usual picture opcodes.
   `{VAR 00}` is the Lord's name. verified (game, number 6).
-- After `op_55` (`05:C6DF`) the backdrop changes (sunset castle in the shots) and the closing lines ("And thus a new kingdom was
+- After `scene_begin` (`05:C6DF`) the backdrop changes (sunset castle in the shots) and the closing lines ("And thus a new kingdom was
   born ...") are shown. `05:C75D` reads the number (0 for n < 7, 1 for 7, 8, 12, 2 for 9, 10, 11); what `05:C6F3` does with the
   result is **not traced** (guess: the epilogue picture / palette variant).
-- `op_56` calls `05:C832`: a test of `00:FFF0` (`$FE` would restart through `00:8000`; the ROM has `$FF`), then the credits
+- `credits` (`56`) calls `05:C832`: a test of `00:FFF0` (`$FE` would restart through `00:8000`; the ROM has `$FF`), then the credits
   scene: `05:AA7F` with A = `$17` (= `scene_music` 23 = upload 24, the ending song, `docs/AUDIO.md` 3a; the call is verified
   (game), that the song plays is a guess), LZ blocks `2F:8C74` (512 bytes, a palette) to `7F:0000`, `2F:8D84` (11648 bytes) to
   `7F:4000`, `2F:840E` (8192 bytes) to `7F:0000` then VRAM `$3000`, and the credits loop `05:C897..C91F` (lines end with `$F0`).

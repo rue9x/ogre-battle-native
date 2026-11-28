@@ -127,6 +127,24 @@ int main(int argc, char **argv) {
         CHECK(events_to_text(c, IMG, &x2, err, sizeof err) == 0 && !strcmp(x1, x2));
         free(c); free(x1); free(x2); free(b); free(ne);
     }
+    // opcodes named in OGRE-63: each name gives the same bytes as its op_XX form, and the export uses the name
+    {
+        static const char *const NA = "    add_alignment 05\n    if_alignment_below 10 Lb\n    if_alignment_at_least 10 Lb\n    ask 0C\n"
+            "    ask_retry 0C\n    if_lord_unit Lb\n    if_not_lord_unit Lb\n    if_boss_fought Lb\n    if_boss_not_fought Lb\n"
+            "    if_lord_sprite_zero Lb\n    if_lord_sprite_nonzero Lb\n    if_cannot_recruit 01 Lb\n    if_can_recruit 01 Lb\n"
+            "    if_dark Lb\n    if_not_dark Lb\n    clear_picture_area\n    find_random_item\n    nop_31\n    set_unit_sprite 02\n"
+            "    begin_battle\n    scene_begin\n    credits\n    scene_end\n    end_hide_unit_b\n    end_remove_unit\n    end_hide_unit\n";
+        static const char *const OP = "    op_0B 05\n    op_39 10 Lb\n    op_3A 10 Lb\n    op_04 0C\n    op_25 0C\n    op_14 Lb\n    op_15 Lb\n"
+            "    op_1C Lb\n    op_1D Lb\n    op_32 Lb\n    op_33 Lb\n    op_34 01 Lb\n    op_35 01 Lb\n    op_36 Lb\n    op_37 Lb\n"
+            "    op_3B\n    op_24\n    op_31\n    op_51 02\n    op_52\n    op_55\n    op_56\n    op_57\n    op_3C\n    op_38\n    op_08\n";
+        char *n1 = repl(txt, "    op_08\n", NA), *n2 = repl(txt, "    op_08\n", OP), *x1;
+        CHECK(apply(base, n1, &b, err) == 0 && apply(base, n2, &c, err) == 0 && !memcmp(b, c, IMG));
+        CHECK(events_to_text(c, IMG, &x1, err, sizeof err) == 0);
+        CHECK(strstr(x1, "    add_alignment 05\n") && strstr(x1, "    if_alignment_at_least 10 ") && strstr(x1, "    ask_retry 0C\n") &&
+              strstr(x1, "    if_boss_fought ") && strstr(x1, "    if_can_recruit 01 ") && strstr(x1, "    begin_battle\n") &&
+              strstr(x1, "    credits\n") && strstr(x1, "    end_remove_unit\n") && !strstr(x1, "op_0B") && !strstr(x1, "op_52"));
+        free(x1); free(b); free(c); free(n1); free(n2);
+    }
     // edit: change a say
     char *e = repl(txt, "say 160", "say 7");
     CHECK(apply(base, e, &b, err) == 0 && b[OFF + 0x890B] == 0x5F + 7 && b[OFF + 0x88E4] == 0x1F);

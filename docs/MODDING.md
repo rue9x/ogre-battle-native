@@ -655,7 +655,8 @@ file = events.txt
   (show string N of the stage's dialogue file, `dialogue/NNN.tsv`), `set_flag N`, `if_flag N L`,
   `if_not_flag N L`, `if_stage_flag L`, `show_picture N` (bust or picture above the text; also `_left`, `_right`, `_framed`), `say_ext N`, `jump L`,
   `add_goth N`, `give_item N` / `take_item N`, `recruit N`, `if_has_item N L`, `if_char_in_army N L`, `end`, and `op_XX` with hex
-  arguments for opcodes that are not named yet. All names are in [EVENTS.md](EVENTS.md).
+  arguments (every opcode has a name now; `op_XX` still imports). All names are in [EVENTS.md](EVENTS.md), with the
+  rest of the vocabulary: `add_alignment`, `add_chaos_frame`, `ask`, `if_choice_zero`, `if_can_recruit`, `begin_battle` and more. Event flags go from 0 to 0x216.
 - `tables`: which script runs when. `stage_start 0 S88E4` is the opening of stage 0; `town 3 2 L`
   is the script of town 2 of stage 3. Every entry must stay; point it at any label.
 - Scripts may grow as long as each region still fits its original size; the error says how many
@@ -663,6 +664,10 @@ file = events.txt
 
 Example: the first stage opens with a different line by changing the first `say 1` under `S88E4:`
 to `say 5`.
+
+When scripts run: `stage_start` is not a stage start. Its script runs when a unit meets enemy unit `$14` (before that battle),
+`town` scripts run when a unit enters a town (EVENTS.md, "When each script runs"). The opening `S88E4` also needs event flag
+214. `tests/run_event_check.py` shows the route to see an edited `S88E4` in game.
 
 ### Partial form
 

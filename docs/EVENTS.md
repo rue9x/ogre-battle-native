@@ -24,63 +24,89 @@ condition tests is in the table below.
 
 ## Opcode meanings
 
-Event flags are bytes at `7E:8D08 + n` (n = 0..0x2FF); a set flag is 1.
+Event flags are bytes at `7E:8D08 + n`; a set flag is 1. The scripts use n = 0..0x216. Flags above that overlap other WRAM data (the bytes from `7E:8F28` on are a palette mirror), so keep to 0..0x217.
 
 | Opcode | Listing name | Meaning | Status |
 |---|---|---|---|
 | `00` | `end` | end of script | verified |
 | `01 r` | `jump L` | relative jump | verified |
-| `02 b` / `58 b` / `59 b` | `set_flag N` | flag `b`, `$100 + b`, `$200 + b` = 1 (`05:C232`, `C22E`, `C22A`) | verified (code) |
+| `02 b` / `58 b` / `59 b` | `set_flag N` | flag `b`, `$100 + b`, `$200 + b` = 1 (`05:C232`, `C22E`, `C22A`) | verified (game: `set_flag 5`, `105`, `205` set the bytes `8D0D`, `8E0D`, `8F0D`; `if_flag` / `if_not_flag` read them back) |
 | `0A w w` | `add_goth N` | adds a 32-bit amount (low word, high word) to the player's Goth at `$1578` (30000 in `ogre.state`) | verified (code, WRAM) |
-| `1E w r` | `if_flag N L` | branch when flag N is set (`05:C3E2`) | verified (code) |
-| `1F w r` | `if_not_flag N L` | branch when flag N is clear (`05:C3F4`) | verified (code) |
-| `20 r` | `if_stage_flag L` | branch when `$1723 + stage` is non-zero (`05:C406`) | verified (code) |
-| `03 b` | `say_ext N` | show string N (hex) through the same routine as `say` (`05:BF93`); reaches strings above 160 | verified (code) |
+| `1E w r` | `if_flag N L` | branch when flag N is set (`05:C3E2`) | verified (game) |
+| `1F w r` | `if_not_flag N L` | branch when flag N is clear (`05:C3F4`) | verified (game) |
+| `20 r` | `if_stage_flag L` | branch when `$1723 + stage` is non-zero (`05:C406`) | verified (game: poke `$1723` = 1) |
+| `03 b` | `say_ext N` | show string N (hex) through the same routine as `say` (`05:BF93`); reaches strings above 160 | verified (game: `say_ext 10` calls `05:BF93` with A = `$10`) |
 | `41 b` / `42 b` / `43 b` / `44 b` | `show_picture_left` / `show_picture` / `show_picture_right` / `show_picture_framed` | picture / bust N above the text box: left, centre, right, centre with side frames (`05:BB24`: slot `$1662`, positions `05:BCB9`, loader `05:BC3E`) | verified (game: 2F = Warren in the stage-0 opening, 05 = a town picture) |
-| `0C b` .. `0F b` | `picture_left` / `picture_center` / `picture_right` / `picture_framed` | the same four positions through the same routine; how they differ from `41-44` is not known. `picture_framed` (699 uses, N = 0..0B) comes right before most town lines | positions verified (game) |
-| `21 r` | `if_not_stage_flag L` | branch when `$1723 + stage` is zero (`05:C41A`) | verified (code) |
-| `26` / `27` / `28` / `29` | `hide_left` / `hide_center` / `hide_right` / `hide_framed` | remove the picture of slot 0 / 2 / 4 / 6 (the slots of `picture_left` .. `picture_framed`; `05:BD7D`); `4F` / `50` do the same for slots 8 / A | verified (code; the opening hides Warren with `hide_center` before showing picture 40) |
-| `12 w w r` / `13 w w r` | `if_goth_below LO HI L` / `if_goth_at_least LO HI L` | branch when the 32-bit Goth (`$1578`) is below / at least the 32-bit value (low word, high word, hex) | code read |
-| `2E r` / `2F r` / `30 r` | `if_choice_0` / `if_choice_1` / `if_choice_2` | branch when `$1271` is 0 / 1 / 2; `$1271` is written by the text engine (`00:E719`..`00:E96E`), taken to be the answer picked in a dialogue choice | code read, name inferred |
-| `09 b` | `add_chaos_frame N` | adds signed N to `$157C`, clamped to 0..100 (`05:872F`); `$157C` is 53 in `ogre.state`, so it is taken to be the Chaos Frame (reputation) | code read, name inferred |
-| `10 b r` / `11 b r` | `if_chaos_frame_below N L` / `if_chaos_frame_at_least N L` | branch when `$157C` < N / >= N | code read, name inferred |
+| `0C b` .. `0F b` | `picture_left` / `picture_center` / `picture_right` / `picture_framed` | the same four positions through the same routine (`05:BB24`) as `41-44`, with bit 8 of the slot parameter clear. `picture_framed` (699 uses, N = 0..0B) comes right before most town lines | verified (game: `picture_center 2F` and `show_picture 2F` show the same picture in the same slot; the `41-44` form sets bit 8 of the slot parameter (`$0100`, `05:BB04`) and the picture fades in differently for the first ~30 frames, then the screens are identical) |
+| `21 r` | `if_not_stage_flag L` | branch when `$1723 + stage` is zero (`05:C41A`) | verified (game) |
+| `26` / `27` / `28` / `29` | `hide_left` / `hide_center` / `hide_right` / `hide_framed` | remove the picture of slot 0 / 2 / 4 / 6 (the slots of `picture_left` .. `picture_framed`; `05:BD7D`); `4F` / `50` do the same for slots 8 / A | verified (game: after `hide_center` the picture of the opening is gone) |
+| `12 w w r` / `13 w w r` | `if_goth_below LO HI L` / `if_goth_at_least LO HI L` | branch when the 32-bit Goth (`$1578`) is below / at least the 32-bit value (low word, high word, hex) | verified (game: Goth 30000 is below 8000 hex and at least 6000 hex) |
+| `2E r` / `2F r` / `30 r` | `if_choice_0` / `if_choice_1` / `if_choice_2` | branch when `$1271` is 0 / 1 / 2; `$1271` is written by the text engine (`00:E719`..`00:E96E`), taken to be the answer picked in a dialogue choice | verified (game: `$1271` poked to 1 takes `if_choice_1` only) |
+| `09 b` | `add_chaos_frame N` | adds signed N to `$157C`, clamped to 0..100 (`05:872F`); `$157C` is 53 in `ogre.state`, so it is taken to be the Chaos Frame (reputation) | verified (game: `$157C` 53 -> 58, `add_chaos_frame F0` -> 37; the ending score reads it, CAMPAIGN.md section 4) |
+| `10 b r` / `11 b r` | `if_chaos_frame_below N L` / `if_chaos_frame_at_least N L` | branch when `$157C` < N / >= N | verified (game: 53 is below 36 hex and at least 30 hex) |
 | `05 b` / `06 b` | `take_item N` / `give_item N` | `take_item` removes one item N: it lowers the count byte of the first `$157E` slot holding N (a slot is item id, count; 62 slots), else clears N from the 100-entry list at `7E:F5BC` (`05:BA72`). `give_item` adds one item N to the first free `$157E` slot or stack (`05:BAAC` -> `02:8EF1`, sound `$21`, popup set up by `05:C113`). Item ids in the scripts run `$6F-$B8`; ids `$C9`-`$FE` (201..254) are the new items of the item overlay (docs/MODDING.md) (quest items, e.g. `$BC-$C7` are all taken at once at `SB2A7`) | verified (game: `give_item 6A` twice then `take_item 6A` leaves `$157E` = `6A 01`) |
-| `54 b` | `give_item_99 N` | the same routine as `give_item` with count 99 (`05:BAB1`); one use, after twelve `take_item` | code read |
+| `54 b` | `give_item_99 N` | the same routine as `give_item` with count 99 (`05:BAB1`); one use, after twelve `take_item` | verified (game: `give_item_99 6A` puts `6A 63` in `$157E`) |
 | `1A b r` / `1B b r` | `if_has_item N L` / `if_not_has_item N L` | branch when item N is / is not in `$157E` or in the `7E:F5BC` list (`05:BA49`). Formerly named `if_in_army` / `if_not_in_army`; those names still import | verified (game: true after `give_item`) |
-| `07 b` | `recruit N` | adds the character record N (8 bytes at `05:E7AD + 8*(N-1)`, read by `05:8299`) to the army through `03:EB83` and plays sound `$23` (`05:BF84`). Always followed by `add_chaos_frame 03` in the scripts | verified (game: `recruit 01` puts character `6A` in `$07BA[10]` and unit slot `0A` in `$0E81`; a new class id in the record works too, see TABLES.md "Class overlay phase 3". The stage-0 opening `S88E4` is not run at a stage start: `05:B881` needs a unit entering town index 20, so test `recruit` from a town script) |
+| `07 b` | `recruit N` | adds the character record N (8 bytes at `05:E7AD + 8*(N-1)`, read by `05:8299`) to the army through `03:EB83` and plays sound `$23` (`05:BF84`). Always followed by `add_chaos_frame 03` in the scripts | verified (game: `recruit 01` puts character `6A` in `$07BA[10]` and unit slot `0A` in `$0E81`; a new class id in the record works too, see TABLES.md "Class overlay phase 3". The stage-0 opening `S88E4` is not run at a stage start: `05:B881` runs it when a unit meets enemy unit `$14` (`$22` = `$14`), before that battle, and only with flag 214 set; see "When each script runs". A `recruit` can also be tested from a town script) |
 | `2A b r` / `2B b r` | `if_char_in_unit N L` / `if_char_not_in_unit N L` | branch when character id N is / is not one of the 5 members of unit `$20` (`$0E81 + 5 * $19CD[$20]`, ids from `$07BA`, `05:BA1A`) | verified (game) |
 | `2C b r` / `2D b r` | `if_char_in_army N L` / `if_char_not_in_army N L` | branch when character id N is / is not among the 100 characters of `$07BA` (`05:BA05`); the id is the unit's class id (row id of `classes.tsv`, e.g. `6A` = 106 KNIGHT) | verified (game) |
 | `16 b r` / `17 b r` | `if_unit_leader N L` / `if_not_unit_leader N L` | branch when the character id of the first member of unit `$20` (`05:BF30`) equals / differs from N | verified (game: `$07BA[0]` = `50` in `ogre.state`) |
-| `14 r` / `15 r` | `op_14` / `op_15` | branch when `$20` is zero / non-zero; `$20` is the unit the event runs for | verified (game: `$20` = 0 in `ogre.state`) |
+| `14 r` / `15 r` | `if_lord_unit L` / `if_not_lord_unit L` | branch when `$20` is zero / non-zero; `$20` is the unit the event runs for and unit slot 0 is the Lord's unit (CAMPAIGN.md section 4) | verified (game: `$20` = 0 in `ogre.state`; `op_14` / `op_15` still import) |
 | `18 r` / `19 r` | `if_choice_zero L` / `if_choice_nonzero L` | branch when `$1271` is zero / non-zero (`18` does the same as `if_choice_0`); the answer of the last `op_04` / `op_25` prompt | verified (game: `19` branched with `$1271` = 1) |
-| `1C r` / `1D r` | `op_1C` / `op_1D` | branch when `$1630` is non-zero / zero (read at `05:C3C6`); not named, `$1630` is not understood | verified (game, branch sense) |
+| `1C r` / `1D r` | `if_boss_fought L` / `if_boss_not_fought L` | branch when `$1630` is non-zero / zero. `05:9030` stores 1 after a battle whose other unit (`$22`) is `$14`; `05:81B9` clears it when a stage starts. The `stage_start` scripts of stage 2 and up begin with `if_boss_fought`, so the boss talk is not repeated; `02:D3E5` and `05:CF49` read it too | verified (code); branch sense verified (game) |
 | `22 b r` / `23 b r` | `if_stage_flag_of N L` / `if_not_stage_flag_of N L` | like `20` / `21` for stage N (hex): branch when `$1723 + N` is non-zero / zero | verified (game: poke `$1724` = 1) |
-| `32 r` / `33 r` | `op_32` / `op_33` | branch when `$7E:F620` is zero / non-zero (`F620` picks the Lord's sprite sheet 37/38) | verified (game, branch sense) |
-| `0B b` | `op_0B` | adds signed N to `$0C1A`, clamped to 0..100, like `09` but without the refresh call; used in pairs with `add_chaos_frame` of opposite sign, so `$0C1A` is the second reputation-like value, not identified | verified (game: `$0C1A` 72 -> 77) |
-| `39 b r` / `3A b r` | `op_39` / `op_3A` | branch when `$0C1A` < N / >= N | verified (game) |
+| `32 r` / `33 r` | `if_lord_sprite_zero L` / `if_lord_sprite_nonzero L` | branch when `7E:F620` is zero / non-zero. `F620` is the answer of the choice at `04:EF9A` (new game) and picks the Lord's sprite sheet 37/38; the ending rules test it as `sprite` | verified (game, branch sense); name from code |
+| `0B b` | `add_alignment N` | adds signed N to `$0C1A`, clamped to 0..100, like `09` but without the refresh call. `$0C1A` is the alignment of the Lord (the `ali` stat, 72 in `ogre.state`; CAMPAIGN.md section 4). It is used in pairs with `add_chaos_frame` of opposite sign | verified (game: 72 -> 77, clamps at 100) |
+| `39 b r` / `3A b r` | `if_alignment_below N L` / `if_alignment_at_least N L` | branch when `$0C1A` < N / >= N | verified (game) |
 | `3D b` .. `40 b` | `fade_palette_left` / `_center` / `_right` / `_framed` | fade the picture in slot 0 / 2 / 4 / 6 to the palette N over 32 frames (`05:BDC1`; bit 7 of N adds `$48`); `3E` first plays sound `$0A` through `05:AAC3` | verified (game: `fade_palette_center 05` recolours picture `2F`) |
 | `45 b b` .. `48 b b` | `picture_left_pal` / `_center_pal` / `_right_pal` / `_framed_pal` | picture N (first byte) with palette P (second byte) in the slot of `0C`..`0F` (`05:BACB`..) | verified (game: `46 2F 05` shows Warren in palette 5) |
 | `49 b b` .. `4C b b` | `show_picture_left_pal` / `show_picture_pal` / `show_picture_right_pal` / `show_picture_framed_pal` | the same for the slots of `41`..`44` (`05:BB01`..) | verified (game: `4A 2F 05`) |
 | `4D w` / `4E w` | `show_wide_picture` / `show_wide_picture_b` | wide picture in slot 8 / A made of two pictures: the low byte of the word is the first, the high byte the second (`05:BAEE`, `05:BAF7`; slots 8 and A are 16 tiles wide) | verified (game: `4D 470E`) |
 | `4F` / `50` | `hide_wide_picture` / `hide_wide_picture_b` | remove the picture of slot 8 / A (`05:BD8D`, `05:BD91`) | verified (game: `4F`) |
 | `53` | `play_scene_song` | start the scene song (`05:AA52`): song 10 (`scene_music` 12) when `$1667` is set, else the song of the stage type; see AUDIO.md 3a | verified (code); the stage song itself verified (game) |
-| `04 b` / `25 b` | `op_04` / `op_25` | open a prompt (`05:C005`: calls `00:DC40`, `05:9E85` with X = N and the stage in A, `00:DC79`); the answer lands in `$1271`. `op_04` is followed by `op_18` / `op_19`, `op_25` repeats `op_04` until `$1270` is not negative and is followed by `if_choice_N` | code read |
-| `08` / `3C` / `38` | `op_08` / `op_3C` / `op_38` | end of script, bit 0 of `$2C` set, plus an action on the unit `$20`: `08` and `3C` call `05:BF4F` / `05:BF3F` (clear its sprite/palette slots, `05:9565`); `38` clears `$19A6`, `$1A45` and sets `$1905` = `$7FFF` for it. Always last in a script | code read |
-| `24` | `op_24` | random item find: `05:C065` rolls 0..9 against a threshold from the level byte `7E:F490`; on success it picks item `8 + rand(92)` and gives it like `give_item` (`05:C01E`). Always follows `op_31` | code read |
-| `31` | `op_31` | calls an `RTS`: no effect | verified (code) |
-| `34 b r` / `35 b r` | `op_34` / `op_35` | call `05:BF5F` (record N as for `recruit`, check `03:EB33`) and branch when the carry result is set / clear. In the tests `35` branched for N = 1, 2, 8 before the recruit | code read |
-| `36 b r` / `37 b r` | `op_36` / `op_37` | branch when `$14C8` >= 2 / < 2 (`$14C8` = 0 in `ogre.state`; stored as `min($14C8, 2)` in `7E:F927`) | code read |
-| `3B` | `op_3B` | clears the picture area: fills `7F:0000..` through `00:A0EC` and `00:8510` (`05:BEB6`) | code read |
-| `51 b` | `op_51` | sets up a unit sprite: palette from `05:95A8` for `$19E1`, graphics `N + 8` through `05:8241` and `00:DEBE` (`05:C672`) | code read |
-| `52` | `op_52` | increments `$1667`, stops the music (`05:AA7F`), plays sound `$1E`, then runs `00:B194`, `06:9F07`, `00:DC6C`, `00:A6D1`, `05:9FED`; comes right before a battle starts in the scripts | code read |
-| `55` / `56` / `57` | `op_55` / `op_56` / `op_57` | scene setup (`05:C6DF`: `00:DC6C`, `00:A6D1`, `00:DDD6`, sets `$2D` = 1) and scene teardown (`05:C6FE` / `05:C702`); `56` and `57` always come as a pair at the end. Only the 13 ending scripts use them: `56` runs the credits (`05:C832`, ending song `scene_music` 23); see CAMPAIGN.md section 4 | verified (game: credits shown) |
+| `04 b` / `25 b` | `ask N` / `ask_retry N` | open a prompt: string N of the stage dialogue block is the question and a choice box is shown (`05:C005`: `00:DC40`, `05:9E85`, `00:DC79`). N = `0C` is "Shall I repeat that?" with YES (answer 0) and NO (answer 1). The answer lands in `$1271`; `ask` is followed by `if_choice_zero` / `if_choice_nonzero`, `ask_retry` repeats `ask` until `$1270` is not negative and is followed by `if_choice_N`. Formerly `op_04` / `op_25` | verified (game: screenshot of `ask 0C` with the boxes YES / NO; the auto-dismiss A picks YES and `if_choice_zero` branches) |
+| `08` / `3C` / `38` | `end_hide_unit` / `end_hide_unit_b` / `end_remove_unit` | end of script, bit 0 of `$2C` set, plus an action on the unit `$20`: `08` and `3C` clear the unit's map sprite and palette slot (`05:BF4F` / `05:BF3F`, then `05:9565`), `38` also clears `$19A6`, `$1A45` and sets `$1905` = `$7FFF` for it. In the scripts they follow a refused offer and a negative `add_chaos_frame` (the unit leaves, the Lord loses reputation). Always last in a script. Formerly `op_08` / `op_3C` / `op_38` | verified (code) |
+| `24` | `find_random_item` | random item find: `05:C065` rolls 0..9 against a threshold from the level byte `7E:F490`; on success it picks item `8 + rand(92)` and gives it like `give_item` (`05:C01E`). Always follows `nop_31`. Formerly `op_24` | verified (code) |
+| `31` | `nop_31` | calls an `RTS`: no effect. Formerly `op_31` | verified (code) |
+| `34 b r` / `35 b r` | `if_cannot_recruit N L` / `if_can_recruit N L` | call `05:BF5F` (record N as for `recruit`, check `03:EB33`) which returns 1 when the recruit would be refused (carry set: no room in the army or the class limit), and branch when it is 1 / 0. Formerly `op_34` / `op_35` | verified (game: with room in the army `if_can_recruit 01` branches and `if_cannot_recruit 01` does not) |
+| `36 b r` / `37 b r` | `if_dark L` / `if_not_dark L` | branch when `$14C8` >= 2 / < 2. `$14C8` is the day-night shading step 0..3 (a 4-step cycle written at `00:B02D`, reset to 0 at `00:B1A9`, drives the colour gradient set up at `00:B0A1`); `7E:F927` keeps `min($14C8, 2)`. Formerly `op_36` / `op_37` | verified (game, branch sense: `$14C8` poked to 3); the step names are from code |
+| `3B` | `clear_picture_area` | clears the picture area: fills `7F:0000..` through `00:A0EC` and `00:8510` (`05:BEB6`); the scripts use it after a refused prompt to remove the bust. Formerly `op_3B` | verified (code) |
+| `51 b` | `set_unit_sprite N` | sets up a unit sprite for the unit `$20`: palette from `05:95A8` for `$19E1`, graphics `N + 8` through `05:8241` and `00:DEBE` (`05:C672`); two uses at the end of the stage-21 scenes. Formerly `op_51` | verified (code) |
+| `52` | `begin_battle` | increments `$1667`, stops the music (`05:AA7F`), plays sound `$1E`, then runs `00:B194` (resets `$14C8`), `06:9F07`, `00:DC6C`, `00:A6D1`, `05:9FED`; comes right before a battle starts in the scripts (SB102 then `set_unit_sprite 03`). Formerly `op_52` | verified (code) |
+| `55` / `56` / `57` | `scene_begin` / `credits` / `scene_end` | scene setup (`05:C6DF`: `00:DC6C`, `00:A6D1`, `00:DDD6`, sets `$2D` = 1), the credits (`05:C832`, ending song `scene_music` 23) and scene teardown (`05:C702`). `credits` and `scene_end` always come as a pair at the end. Only the 13 ending scripts use them; see CAMPAIGN.md section 4. Formerly `op_55` / `op_56` / `op_57` | verified (game: credits shown) |
 | `5A` | `end_flag` | end of script, sets bit 0 of `$2C` | verified (code) |
 | `5B-5F` | `nop XX` | no effect | verified (code) |
 | `60-FF` | `say N` | show string N = op - `$5F` of the stage's dialogue block | verified (game) |
-| others | `op_XX` | listed above without a name: effect read from the code, name not clear enough | |
+| none | | every opcode `00-5A` has a name above; `op_XX` still imports and gives the same byte | |
 
 The stage-0 opening (`$88E4`): `if_not_flag 214`, `if_flag 215`, `set_flag 215`, `show_picture 2F`, `say 1`, `say 2`, `hide_center`,
 `picture_center 40`, `say 3`, `hide_center`, `show_picture 2F`, `say 4`, `end`.
+
+## When each script runs
+
+The table names in the listing (`stage_start`, `stage_script2`, `town`, `list2`, `special`) are older guesses. What the
+callers do (all in bank `$05`):
+
+| Table | Name | Caller | When |
+|---|---|---|---|
+| `07:8782` | `stage_start` | `05:B881` (from `05:8FDE`) | a unit meets enemy unit `$14` (`$22` = `$14`): the boss-meeting script, run before that battle. Not a stage start |
+| `07:87BE` | `stage_script2` | `05:B8A6` (from `05:9084`) | after the battle round, for the same unit `$14`, when `05:9598` is non-zero |
+| `07:84AE` | `town` | `05:B801` (from `05:8961`, `05:8A8E`) | a unit enters town `$26` of the stage (Y = town index) |
+| `07:87FA` | `list2` | `05:B841` (from `05:8B16`) | a second visit action on town `$26` |
+| `07:B950` | `special` | `05:B8D6` (from `05:C78E`) | the ending, number from `05:B932` |
+
+The opening script of stage 0 (`S88E4`) is the `07:8782` entry. It is why an edit of it showed nothing when the game
+was started from `stage0-start.state` or `worldmap.state`: those only reach the stage map, and the script needs the
+unit to meet enemy unit `$14`. The same applies to every `stage_start` script. It also skips everything unless event
+flag 214 is set (the player visited town 3, `S8993`, which sets 214 and recruits character 01).
+
+Route to see an edit (verified, `tests/run_event_check.py`): load `ogre.state` (stage 0 just before the first battle),
+poke the flag byte `7E:8F1C` to 1 (`--poke16 1:8F1C=1`; flag 214 = `7E:8D08 + 0x214`, flag 215 stays clear) and run with
+`--auto-dismiss`. The "has met with the enemy" box closes and about 100 frames later `05:C132` runs `S88E4` (`--trace-call
+05:C132`, X = `88E4`) and the lines show (`say 1`..`4` unchanged). From a fresh stage start the way is: visit town 3 with
+a unit, then attack the enemy leader. A mod that replaces `S88E4` with `show_picture 10`, `say 5`, `end` shows another
+picture and string 5 ("The Walled City of Zeltenia ...") at the same place. A mod can also reach its own script through
+the `town` table (`town 0 0 NAME`); the regions are full, so a new script needs room taken from another one.
 
 ## Entry tables (bank `$07`, 30 stages, index `$15FC`)
 
@@ -92,7 +118,7 @@ The stage-0 opening (`$88E4`): `if_not_flag 214`, `if_flag 215`, `set_flag 215`,
 | `07:87BE` | per stage: one script | `05:B8AE` |
 | `07:B950` | 22 scripts (index from `05:B932`), at `$B97C-$BD43` | `05:B8D6` |
 
-The scripts of the first four tables occupy `$88E4-$B94F` (5 bytes unused). The first stage's opening dialogue is the
+The scripts of the first four tables occupy `$88E4-$B94F` (5 bytes unused). The first stage's boss-meeting dialogue is the
 `07:8782` script of stage 0 (`$88E4`), which shows strings 1-4 of dialogue block 117.
 
 ## Campaign: stage names and titles (bank `$11`)

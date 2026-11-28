@@ -50,6 +50,13 @@ if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE})
 endif()
 
+# Event scripts in game (docs/EVENTS.md): an edited script runs, and every conditional opcode branches as named.
+if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
+  add_test(NAME event_scripts
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_event_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE})
+endif()
+
 # New classes in stage rosters, recruits and level-up (OGRE-61): same inputs as the ending check, plus stage0-start.state
 # next to ogre.state.
 if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)

@@ -63,6 +63,14 @@ static const struct { const char *name; int op; } NAMED[] = {
     { "show_picture_framed_pal", 0x4C },
     { "show_wide_picture", 0x4D }, { "show_wide_picture_b", 0x4E }, { "hide_wide_picture", 0x4F },
     { "hide_wide_picture_b", 0x50 }, { "play_scene_song", 0x53 },
+    { "add_alignment", 0x0B }, { "if_alignment_below", 0x39 }, { "if_alignment_at_least", 0x3A },
+    { "ask", 0x04 }, { "ask_retry", 0x25 }, { "if_lord_unit", 0x14 }, { "if_not_lord_unit", 0x15 },
+    { "if_boss_fought", 0x1C }, { "if_boss_not_fought", 0x1D }, { "if_lord_sprite_zero", 0x32 },
+    { "if_lord_sprite_nonzero", 0x33 }, { "if_cannot_recruit", 0x34 }, { "if_can_recruit", 0x35 },
+    { "if_dark", 0x36 }, { "if_not_dark", 0x37 }, { "end_remove_unit", 0x38 }, { "end_hide_unit", 0x08 },
+    { "end_hide_unit_b", 0x3C }, { "clear_picture_area", 0x3B }, { "find_random_item", 0x24 },
+    { "nop_31", 0x31 }, { "set_unit_sprite", 0x51 }, { "begin_battle", 0x52 }, { "scene_begin", 0x55 },
+    { "credits", 0x56 }, { "scene_end", 0x57 },
 };
 
 static int rd16(const uint8_t *p) { return p[0] | p[1] << 8; }

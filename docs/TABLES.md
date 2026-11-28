@@ -289,8 +289,9 @@ stage 24) in the same 8-byte layout as the `characters` records of `recruit N`, 
   TSV start at 1, so stage 0 record 0 is id 1). Stages other than 0 were not reached from the available save states;
   their records are read the same way, but no new class was placed in them in game.
 - The `recruit N` opcode (`05:BF84`) reads the same 8-byte layout at `05:E7AD` (`characters`). The old test did not fail
-  because of the recruit: the opening script (`07:8782`, `S88E4`) runs through `05:B881`, which needs a unit that enters
-  the town index 20 (`$22` = `$14`, called from `05:8FDE`), and no unit does that in the saved states or from a scene card.
+  because of the recruit: the opening script (`07:8782`, `S88E4`) runs through `05:B881`, which runs when a unit meets
+  enemy unit `$14` (`$22` = `$14`, called from `05:8FDE`), before that battle, and only with event flag 214 set (docs/EVENTS.md,
+  "When each script runs"); it is not a stage start, so the stage-start states never reach it.
   Verified (game): a new script in a town table (`town 0 0 my_scene` with `recruit 01`, the opening replaced by `end` to
   free room in region A) runs when a unit enters that town in stage 0 (`05:B820` -> `05:C132`), and the army gets a unit of
   raw class 126 in a free slot (`$07BA`: slot 5, again slot 10 on the next visit), `$085A` = base class.
