@@ -216,7 +216,7 @@ verified (game); the pages of number 6 seen in screenshots.
   ends a page. Background words are `$1400` (castle part) or 0. Rows that are not letter pairs (Japanese staff names, the
   Quest/Imagineer logo at rows 154+) are graphics; the block is loaded by the inline pointer at `05:C873`
   (file `0x2C873`), so a bigger block can move. verified (code, block dump).
-- What happens after the credits was not followed.
+- After the credits and a copyright screen ("(c)1994 QUEST AND IMAGINEER ...") the game shows a last screen ("Chaos Frame 55 pt.", "Conquest 1 days", the Tarot card) and waits forever; no pad button or click leaves it. verified (game). The whole run is reproducible from a cold boot with `tools/late_states.py` (name `FIRESEAL`, `docs/UI.md`). Scenes and credits run by a timer and take no input.
 
 ### 4.4 Data and what mods can change
 

@@ -59,7 +59,7 @@ add_library(ogre_engine STATIC
   src/ui/ui.c
   src/game/text_engine.c src/game/world_map.c src/game/scroll_map.c src/game/tarot_deck.c src/game/widget_menu.c src/game/prompts.c src/game/battle_menu.c
   src/game/title_screen.c src/game/save_slots.c src/game/icon_rows.c src/game/name_entry.c src/game/options_screen.c
-  src/game/unit_picker.c
+  src/game/unit_picker.c src/game/music_mode.c
   "${GEN_DIR}/interp.c"
   ${RECOMP_SOURCES})
 target_include_directories(ogre_engine PUBLIC src src/core)

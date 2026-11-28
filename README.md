@@ -114,6 +114,7 @@ into controller presses:
 | Map widget menus (unit commands, X menu, army screen icon bars) | `02:ED39` | `src/game/widget_menu.c` |
 | Battle command bar (Tarot card / attack plan / retreat) | `03:CB02` | `src/game/battle_menu.c` |
 | Stage map menus (edit units / options / save, save submenu, save slots) | `04:AD5A`, `04:B169`, `04:B30B` | `src/game/icon_rows.c` |
+| Music Mode (hidden sound test: click plays, wheel changes the line, right click stops) | `04:E8D9` | `src/game/music_mode.c` |
 | Edit Units: pick a unit panel (after VIEW STATUS and other unit commands) | `02:AF09` | `src/game/unit_picker.c` |
 | Edit Units: unit command bar, character pick in a panel (status page follows the pointer), formation grid | `02:ED39` | `src/game/widget_menu.c` |
 
@@ -255,4 +256,5 @@ Headless test tools:
   ran (use `--interp` so the PC is the original code), the DMA source, and the colour index range. Off by default.
 - `--dump-apu F:file`: write the APU state at frame F (64 KB audio RAM, SPC700 state, then the DSP registers).
 - `tools/fuzzscript.py` generates randomized input scripts; `tools/soak.py` runs them at scale (see above).
+- `tools/late_states.py` builds Music Mode, ending and credits states from a cold boot (docs/UI.md).
 - `tools/probe.py` explores from a save state and writes a screenshot montage.

@@ -60,3 +60,10 @@ if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
                      $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE_DIR})
   endif()
 endif()
+
+# Late-game states from a cold boot (OGRE-62; tools/late_states.py): Music Mode, ending, credits. Needs an install.
+if(OGRE_TEST_INSTALL)
+  add_test(NAME late_states
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_late_states_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL})
+endif()
