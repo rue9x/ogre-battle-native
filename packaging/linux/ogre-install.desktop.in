@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Ogre Battle installer
+Comment=Install the game data from your own Ogre Battle (USA) ROM: drop ogre.sfc on the window
+Exec=@DIR@/ogre-install
+Path=@DIR@
+Terminal=false
+Categories=Game;

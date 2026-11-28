@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Ogre Battle
+Comment=Ogre Battle: The March of the Black Queen (native build; needs installed game data)
+Exec=@DIR@/ogre
+Path=@DIR@
+Terminal=false
+Categories=Game;StrategyGame;

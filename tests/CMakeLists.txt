@@ -39,6 +39,15 @@ add_test(NAME soak_tool
 add_test(NAME package_check
          COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_package_check.py ${CMAKE_SOURCE_DIR})
 
+# ogre-install window (headless dummy video driver). The valid-ROM part runs when a ROM is given:
+# cmake -B build -DOGRE_TEST_ROM=/path/ogre.sfc (or env OGRE_TEST_ROM). The ROM is never copied into the repo.
+if(NOT OGRE_TEST_ROM AND DEFINED ENV{OGRE_TEST_ROM})
+  set(OGRE_TEST_ROM "$ENV{OGRE_TEST_ROM}")
+endif()
+add_test(NAME installer_gui
+         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_installer_gui.py
+                 $<TARGET_FILE:ogre-install> "${OGRE_TEST_ROM}")
+
 # Ending selection (docs/CAMPAIGN.md section 4): needs an install and the user's save state ogre.state (neither is in
 # the repo): cmake -B build -DOGRE_TEST_INSTALL=... -DOGRE_TEST_STATE=/path/ogre.state (or env OGRE_TEST_STATE).
 if(NOT OGRE_TEST_STATE AND DEFINED ENV{OGRE_TEST_STATE})

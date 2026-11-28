@@ -12,6 +12,17 @@ converts it into game data on your disk. The game then runs from that data and n
 
 ## 2. Install
 
+**Without a terminal.** Open the package folder and start `ogre-install` (double-click it in your file
+manager; `./install-desktop-entries.sh` adds "Ogre Battle" and "Ogre Battle installer" to your
+application menu). A window opens. Drag `ogre.sfc` onto it. The window tells you if the file is not
+the right ROM (wrong file, wrong version or region), says when it skipped a copier header, shows
+progress, and ends with a **Play** button that starts the game. A wrong file changes nothing. SDL2 has
+no file-chooser dialog, so dropping the file is the only way to pick it. The window needs a display;
+without one `ogre-install` runs as the command line. If the game shows "Game data not installed",
+start `ogre-install` the same way.
+
+**Command line.**
+
 ```sh
 tar xzf ogre-0.1.0-linux-x86_64.tar.gz
 cd ogre-0.1.0-linux-x86_64          # keep ogre, ogre-install and data/ together
@@ -21,9 +32,9 @@ cd ogre-0.1.0-linux-x86_64          # keep ogre, ogre-install and data/ together
 The installer checks the ROM, writes `data/base/` (the converted game data), creates `user/` and
 `mods/`, and verifies the result against the ROM. Run it again after a new release if the game
 reports an unsupported pack format. `--dest DIR` installs somewhere else; then start the game with
-`--data DIR`.
+`--data DIR`. `--no-gui` forces the console even where a window is possible.
 
-The package folder holds `ogre`, `ogre-install`, `README.md`, `LICENSE` (GPL-3.0 for this
+The package folder holds `ogre`, `ogre-install`, `install-desktop-entries.sh` and `packaging/` (the menu entries), `README.md`, `LICENSE` (GPL-3.0 for this
 program's code only; it grants no rights to the game), `docs/` and `examples/mods/`.
 
 ## 3. Run

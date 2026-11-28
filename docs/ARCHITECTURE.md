@@ -12,7 +12,10 @@ Ogre Battle native is two programs and a set of data files.
 
 - **`ogre-install`** (`src/installer/`) validates the user's ROM, converts it into the resource
   pack in `data/base/`, and writes `data/base/manifest.ini`. It is the only program that reads
-  `ogre.sfc`.
+  `ogre.sfc`. With no arguments and a display it opens a small SDL window (`gui.c`): drop the ROM
+  on it, see the result in plain words and progress, press Play. The window and the command line
+  share one install routine (`install.c`); the game executable never contains window code for
+  reading the ROM.
 - **`ogre`** (`src/platform/`) loads the resource pack and the enabled mods, builds the game's
   program image from them, and runs it. It never opens the ROM.
 
@@ -32,7 +35,7 @@ code rather than a rewrite.
 | `src/ui/` | clickable targets for the native mouse interface | core |
 | `src/game/` | per-screen native UI modules that hook game routines (see README "Mouse") | core, ui |
 | `src/platform/` | SDL2 frontend: window, audio device, input, paths, save states, screenshots, headless test harness | everything |
-| `src/installer/` | installer command line | res |
+| `src/installer/` | installer: command line and the drop-the-ROM window | res (+ SDL2 for the window) |
 | `tools/` | Python code generators and reverse-engineering tools | — |
 | `tests/` | automated tests (CTest) | res, core |
 

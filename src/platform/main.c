@@ -154,7 +154,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "Game data not installed (%s): %s\n", paths_pack(), err);
         if (!o->headless)
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Ogre Battle",
-                                     "Game data not installed. Run ogre-install with your Ogre Battle (USA) ROM (ogre.sfc).", NULL);
+                                     "Game data not installed. Start ogre-install (next to this program) and drop your Ogre Battle (USA) ROM, ogre.sfc, onto its window. Or run: ogre-install path/to/ogre.sfc", NULL);
         return 1;
     }
     g_rom_base_size = (uint32_t)rom_size;

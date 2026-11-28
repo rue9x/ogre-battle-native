@@ -26,7 +26,12 @@ This produces `build/ogre` (the game) and `build/ogre-install` (the installer).
 
 ## Installing the game data
 
-Run the installer with your *Ogre Battle (USA)* ROM (`ogre.sfc`; a 512-byte copier header is
+**No terminal:** start `ogre-install` with no arguments (double-click it). A small window opens: drop
+`ogre.sfc` onto it. It says in plain words if the file is wrong, shows progress, and ends with a Play
+button. It needs a display; without one it runs as the command line below. `ogre-install --no-gui`
+never opens the window.
+
+Or run the installer on the command line with your *Ogre Battle (USA)* ROM (`ogre.sfc`; a 512-byte copier header is
 accepted). The ROM must be the 12 Mbit dump with CRC32 `ACFDB7B8`.
 
 ```sh
@@ -64,7 +69,7 @@ cmake -S . -B build-recomp -DOGRE_RECOMP=ON && cmake --build build-recomp -j
 - **Cross-compiling from Linux:**
   `cmake -S . -B build-win -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64.cmake -DSDL2_DIR=<SDL2-mingw>/x86_64-w64-mingw32/lib/cmake/SDL2`
 
-Run `ogre-install.exe` (or drag your ROM onto it) before starting `ogre.exe`.
+Run `ogre-install.exe` (it opens a window: drop your ROM onto it, or drag the ROM onto the .exe) before starting `ogre.exe`.
 
 ## Controls
 

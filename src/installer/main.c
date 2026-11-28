@@ -1,28 +1,31 @@
 // ogre-install: validate the user's Ogre Battle (USA) ROM and write the resource pack the game
-// runs from. This is the only program that reads the ROM. It does not use SDL.
+// runs from. This is the only program that reads the ROM. With no arguments and a display it opens
+// a window (gui.c); otherwise it is a command-line program.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "res/fsutil.h"
-#include "res/dialogue.h"
-#include "res/audio.h"
-#include "res/music.h"
-#include "res/sfx.h"
-#include "res/events.h"
-#include "res/gfx.h"
-#include "res/stagemap.h"
-#include "res/endrules.h"
-#include "res/credits.h"
-#include "res/image.h"
-#include "res/pack.h"
 #include "res/rom.h"
+#include "installer/install.h"
+#include "installer/gui.h"
 
 static void usage(void) {
     fprintf(stderr,
             "usage: ogre-install [path/to/ogre.sfc] [--dest DIR]\n"
             "  Reads the ROM (default: ogre.sfc in the current directory, then next to this program)\n"
             "  and installs the game data into DIR/data/base (default DIR: this program's directory).\n"
-            "  Also creates DIR/user (saves) and DIR/mods.\n");
+            "  Also creates DIR/user (saves) and DIR/mods.\n"
+            "  With no arguments (and a display) a window opens: drop the ROM onto it.\n"
+            "  --no-gui            never open the window; use the console\n");
+}
+
+// Console progress lines (the command-line output; the window ignores these and draws its own).
+static void cli_event(void *ud, InstallEvent ev, const char *text, int step, int total) {
+    (void)ud; (void)step; (void)total;
+    if (ev == IEV_READING) printf("Reading %s\n", text);
+    else if (ev == IEV_ROM_OK) printf("ROM is Ogre Battle (USA), CRC32 %08X: ok\n", ROM_CRC32);
+    else if (ev == IEV_WRITING) printf("Writing game data to %s\n", text);
+    else if (ev == IEV_DONE) printf("Verified. Install complete. Run the game from %s\n", text);
 }
 
 static void finish(int code, int interactive) {
@@ -37,13 +40,17 @@ static void finish(int code, int interactive) {
 
 int main(int argc, char **argv) {
     const char *rom_arg = NULL, *dest_arg = NULL;
+    int no_gui = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--dest") && i + 1 < argc) dest_arg = argv[++i];
         else if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) { usage(); return 0; }
+        else if (!strcmp(argv[i], "--no-gui")) no_gui = 1;
         else if (argv[i][0] != '-' && !rom_arg) rom_arg = argv[i];
         else { fprintf(stderr, "unknown argument: %s\n", argv[i]); usage(); return 1; }
     }
-    int interactive = argc == 1;
+    // No arguments: open the window if there is a display. Without one, fall through to the console.
+    if (argc == 1 && gui_run() != GUI_NO_DISPLAY) return 0;
+    int interactive = argc == 1 || (no_gui && argc == 2);
     char exe_dir[1100] = ".", rom_path[1200], dest[1100], err[512];
     int have_exe = fs_exe_dir(exe_dir, sizeof exe_dir) == 0;
 
@@ -62,67 +69,11 @@ int main(int argc, char **argv) {
     else if (have_exe) snprintf(dest, sizeof dest, "%s", exe_dir);
     else { fprintf(stderr, "error: cannot find this program's directory; use --dest DIR\n"); finish(1, interactive); }
 
-    printf("Reading %s\n", rom_path);
-    uint8_t *rom;
-    size_t rom_size;
-    if (rom_load(rom_path, &rom, &rom_size, err, sizeof err) != ROM_OK) {
-        fprintf(stderr, "error: %s\n", err);
+    char err2[512];
+    if (install_run(rom_path, dest, cli_event, NULL, err2, sizeof err2, NULL) != 0) {
+        fprintf(stderr, "error: %s\n", err2);
         finish(1, interactive);
     }
-    printf("ROM is Ogre Battle (USA), CRC32 %08X: ok\n", ROM_CRC32);
-
-    // Write the pack to base.tmp and swap it in, so a failed install never leaves a half pack.
-    char data[1200], tmp[1300], base[1300], sub[1200];
-    snprintf(data, sizeof data, "%s/data", dest);
-    snprintf(tmp, sizeof tmp, "%s/base.tmp", data);
-    snprintf(base, sizeof base, "%s/base", data);
-    fs_rmtree(tmp);
-    if (fs_mkdir_p(data) != 0) { fprintf(stderr, "error: cannot create %s\n", data); finish(1, interactive); }
-    printf("Writing game data to %s\n", base);
-    if (pack_write(tmp, rom, rom_size, err, sizeof err) != 0) {
-        fprintf(stderr, "error: %s\n", err);
-        fs_rmtree(tmp);
-        finish(1, interactive);
-    }
-    if (dialogue_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
-        gfx_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
-        stagemap_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
-        terrain_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
-        audio_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
-        music_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
-        sfx_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
-        events_write_pack(tmp, rom, rom_size, err, sizeof err) != 0 ||
-        endrules_write_pack(tmp, err, sizeof err) != 0 ||
-        credits_write_pack(tmp, rom, rom_size, err, sizeof err) != 0) {
-        fprintf(stderr, "error: %s\n", err);
-        fs_rmtree(tmp);
-        finish(1, interactive);
-    }
-    if (fs_replace_dir(tmp, base) != 0) {
-        fprintf(stderr, "error: cannot replace %s\n", base);
-        fs_rmtree(tmp);
-        finish(1, interactive);
-    }
-    snprintf(sub, sizeof sub, "%s/user", dest);
-    int bad = fs_mkdir_p(sub) != 0;
-    snprintf(sub, sizeof sub, "%s/mods", dest);
-    bad |= fs_mkdir_p(sub) != 0;
-    if (bad) { fprintf(stderr, "error: cannot create user/ and mods/ in %s\n", dest); finish(1, interactive); }
-
-    // Verify: the image rebuilt from the installed pack must equal the ROM exactly.
-    uint8_t *img;
-    size_t img_size;
-    if (image_build(base, &img, &img_size, err, sizeof err) != 0) {
-        fprintf(stderr, "error: verification failed: %s\n", err);
-        finish(1, interactive);
-    }
-    if (img_size != rom_size || memcmp(img, rom, rom_size) != 0) {
-        fprintf(stderr, "error: verification failed: installed data differs from the ROM\n");
-        finish(1, interactive);
-    }
-    free(img);
-    free(rom);
-    printf("Verified. Install complete. Run the game from %s\n", dest);
     finish(0, interactive);
     return 0;
 }
