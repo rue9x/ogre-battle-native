@@ -127,6 +127,56 @@ int main(int argc, char **argv) {
         free(cp);
     }
 
+    // mod check report (OGRE-65): changes per mod, overlaps, errors with file:line
+    {
+        fs_rmtree(root);
+        put("a/mod.ini", "[mod]\nname = Mod A\n[table]\nfile = t.tsv\nschema = units\n");
+        put("a/t.tsv", "id\thp\tmp\n1\t50\t3\n2\t51\t\n");
+        put("b/mod.ini", "[mod]\npriority = 1\n[table]\nfile = t.tsv\nschema = units\n");
+        put("b/t.tsv", "id\thp\n2\t9\n3\t9\n");
+        put("c/mod.ini", "[mod]\npriority = 2\n[table]\nfile = t.tsv\nschema = units\n");
+        put("c/t.tsv", "id\tmp\n2\t9\n");   // other column of the same row: no overlap
+        uint8_t *p = calloc(1, N);
+        size_t sz = N;
+        ModReport rep;
+        CHECK(mod_apply_all_report(root, schemas, 1, &p, &sz, &rep, err, sizeof err) == 0);
+        CHECK(rep.nmods == 3 && rep.nerr == 0);
+        int na = 0;
+        for (int i = 0; i < rep.nt; i++) na += rep.t[i].mod == 0;
+        CHECK(na == 3);   // id 1 hp, id 1 mp, id 2 hp (the empty mp cell is not a change)
+        ModConflict *cf;
+        int nc = mod_report_conflicts(&rep, &cf);
+        CHECK(nc == 1 && cf[0].mod_a == 0 && cf[0].mod_b == 1 && strstr(cf[0].what, "units: id 2 hp"));
+        CHECK(strstr(cf[0].where_a, "mods/a/t.tsv:3") && strstr(cf[0].where_b, "mods/b/t.tsv:2"));
+        free(cf);
+        mod_report_free(&rep);
+
+        // whole-list touches overlap every item of the group and each other
+        ModReport w = { 0 };
+        ModInfo mi[3] = { { "x", "X", 0, 1 }, { "y", "Y", 0, 1 }, { "z", "Z", 0, 1 } };
+        w.mods = mi;
+        w.nmods = 3;
+        ModTouch tt[] = { { 0, "events", "script S1", "x/e.txt", 4 }, { 1, "events", "", "y/e.txt", 0 },
+                          { 2, "events", "", "z/e.txt", 0 }, { 2, "sfx", "", "z/s.txt", 0 }, { 0, "song", "song 1", "x/s", 0 },
+                          { 1, "song", "song 2", "y/s", 0 } };
+        w.t = tt;
+        w.nt = 6;
+        nc = mod_report_conflicts(&w, &cf);
+        CHECK(nc == 3);   // x vs y, x vs z, y vs z; no overlap for sfx or the two songs
+        free(cf);
+
+        // a broken mod: error names file and line, the other mods still run and are listed
+        put("b/t.tsv", "id\tnope\n2\t9\n");
+        CHECK(mod_apply_all_report(root, schemas, 1, &p, &sz, &rep, err, sizeof err) == -1);
+        CHECK(rep.nerr == 1 && strstr(rep.errors[0], "mods/b/t.tsv:1:") && strstr(rep.errors[0], "nope"));
+        CHECK(mod_report_print(&rep, tmpfile()) == 1);
+        int nb = 0, nc2 = 0;
+        for (int i = 0; i < rep.nt; i++) { nb += rep.t[i].mod == 1; nc2 += rep.t[i].mod == 2; }
+        CHECK(nb == 0 && nc2 == 1);
+        mod_report_free(&rep);
+        free(p);
+    }
+
     fs_rmtree(root);
     return g_failures != 0;
 }

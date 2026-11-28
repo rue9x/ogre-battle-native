@@ -81,6 +81,10 @@ int table_decode(const TableSchema *s, const uint8_t *img, size_t size, char **o
 int table_encode(const TableSchema *s, const char *text, const char *fname, uint8_t *img, size_t size,
                  int overlay, char *err, size_t errlen);
 
+// Optional observer (mod check, OGRE-65): called by table_encode for every cell that is written (non-empty, id and
+// column valid), with the text line of the row. NULL = off.
+extern void (*g_table_touch)(const TableSchema *s, long id, const TableColumn *c, int line);
+
 // Schema registry (src/res/schemas.c).
 const TableSchema *const *schemas_all(int *count);
 const TableSchema *schema_find(const char *name);

@@ -78,6 +78,27 @@ name = intro_mode7_tiles  ; a section name from data/base/graphics/graphics.ini
 Mods load by `priority` (lower first), then by directory name. When two mods change the same
 cell, the one loaded later wins.
 
+### Checking mods
+
+`./ogre --check-mods` applies every enabled mod in load order without starting the game or opening
+a window, and prints:
+
+- the mods in load order (disabled ones are marked and skipped), each with what it changes, one
+  line per kind: `table classes: 4 items: id 1 hp, ...`, `dialogue block 117: string 4, ...`,
+  `song: song 0`, `events: script S88E4`, `sample`, `graphics`, `stage_map` and whole-list sections
+  such as `endings` and `credits`;
+- conflicts: an item written by two or more mods, naming both mods with file and line (the first
+  mod and the later one that wins). Items are a table cell (id and column), a dialogue string, a
+  song, sample, graphics block or stage map, an events script or table line. A whole-list section
+  (`[endings]`, `[credits]`, `[sfx]`, `[terrain]`, a full events listing) overlaps every other change
+  of the same kind. New rows of `items` and `classes` (above the base range) are listed as `new id N`.
+  A conflict is a warning, not an error: it can be intended (a mod that patches another);
+- errors, each with mod, file and line, as the game prints them. A mod stops at its first
+  error. The other mods are still checked.
+
+The exit status is 1 when there is an error, otherwise 0 (also with conflicts). Use `--data DIR` for
+another install. Fix a conflict by changing the `priority` of one mod or by removing the overlap.
+
 ## Table files (TSV)
 
 Tables are tab-separated text: open them in any spreadsheet program and save as TSV.

@@ -65,6 +65,16 @@ try:
         print("%-18s %s" % (n, "ok (applied, 300 frames)" if ok else "FAIL"))
         if not ok:
             err("%s: rc=%d\n%s" % (n, r.returncode, log[-800:]))
+    # all examples together: --check-mods must list every mod and report no error (conflicts are allowed)
+    inst = os.path.join(tmp, "inst_all")
+    os.makedirs(inst)
+    os.symlink(os.path.join(install, "data"), os.path.join(inst, "data"))
+    shutil.copytree(os.path.join(tmp, "mods"), os.path.join(inst, "mods"))
+    r = subprocess.run([exe, "--data", inst, "--check-mods"], capture_output=True, text=True, timeout=600)
+    ok = r.returncode == 0 and "mod check: ok" in r.stdout and all(("(%s)" % n) in r.stdout for n in names)
+    print("%-18s %s" % ("--check-mods", "ok" if ok else "FAIL"))
+    if not ok:
+        err("--check-mods over all examples: rc=%d\n%s" % (r.returncode, (r.stdout + r.stderr)[-800:]))
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 sys.exit(1 if fail else 0)

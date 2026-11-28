@@ -99,6 +99,95 @@ static const TableSchema *find_schema(const TableSchema *const *schemas, int n, 
     return NULL;
 }
 
+
+// ---- change log for --check-mods ----
+
+static ModReport *g_rep;       // set while mod_apply_all_report runs
+static int g_rep_mod;          // index of the mod being applied
+static const char *g_rep_file; // file label of the table being encoded
+
+static void touch(const char *group, const char *item, const char *file, int line) {
+    ModReport *r = g_rep;
+    if (!r) return;
+    if (r->nt && !strcmp(r->t[r->nt - 1].group, group) && !strcmp(r->t[r->nt - 1].item, item) && r->t[r->nt - 1].mod == g_rep_mod)
+        return;   // the same item twice in a row
+    if (r->nt == r->cap) {
+        r->cap = r->cap ? r->cap * 2 : 256;
+        r->t = realloc(r->t, (size_t)r->cap * sizeof *r->t);
+    }
+    ModTouch *t = &r->t[r->nt++];
+    t->mod = g_rep_mod;
+    t->group = strdup(group);
+    t->item = strdup(item);
+    t->file = strdup(file);
+    t->line = line;
+}
+
+static void table_touch(const TableSchema *s, long id, const TableColumn *c, int line) {
+    char group[100], item[100];
+    snprintf(group, sizeof group, "table %s", s->name);
+    snprintf(item, sizeof item, "id %ld %s", id, c->name);
+    touch(group, item, g_rep_file, line);
+}
+
+// Lines of a tab-separated file: first cell of each data row (after the header) as a number. Calls fn(id, line).
+static void scan_ids(const char *text, void (*fn)(long id, int line, void *u), void *u) {
+    int line = 0, hdr = 0;
+    for (const char *p = text; *p;) {
+        const char *e = strchr(p, '\n');
+        size_t n = e ? (size_t)(e - p) : strlen(p);
+        line++;
+        if (n && p[0] != '#' && p[0] != '\r') {
+            if (!hdr) hdr = 1;
+            else {
+                char *end;
+                long id = strtol(p, &end, 10);
+                if (end != p) fn(id, line, u);
+            }
+        }
+        p += n + (e ? 1 : 0);
+    }
+}
+
+typedef struct { const char *group, *file; long min; const char *prefix; } IdScan;
+static void id_note(long id, int line, void *u) {
+    const IdScan *s = u;
+    if (id < s->min) return;
+    char item[64];
+    snprintf(item, sizeof item, "%s%ld", s->prefix, id);
+    touch(s->group, item, s->file, line);
+}
+
+// Partial events file: "script NAME" sections and table lines after "tables". A full listing ("region ...")
+// replaces everything.
+static void scan_events(const char *text, const char *file) {
+    int line = 0, in_tables = 0;
+    for (const char *p = text; *p;) {
+        const char *e = strchr(p, '\n');
+        size_t n = e ? (size_t)(e - p) : strlen(p);
+        char buf[256];
+        snprintf(buf, sizeof buf, "%.*s", (int)(n < sizeof buf - 1 ? n : sizeof buf - 1), p);
+        line++;
+        char *sc = strchr(buf, ';');
+        if (sc) *sc = 0;
+        char *save, *t0 = strtok_r(buf, " \t\r", &save), *t1 = t0 ? strtok_r(NULL, " \t\r", &save) : NULL;
+        char *t2 = t1 ? strtok_r(NULL, " \t\r", &save) : NULL;
+        if (t0 && !strcmp(t0, "region")) { touch("events", "", file, line); return; }
+        if (t0 && !strcmp(t0, "tables")) in_tables = 1;
+        else if (t0 && in_tables && t1) {
+            char item[120];
+            snprintf(item, sizeof item, "table line %s %s", t0, t1);
+            (void)t2;
+            touch("events", item, file, line);
+        } else if (t0 && !in_tables && !strcmp(t0, "script") && t1) {
+            char item[120];
+            snprintf(item, sizeof item, "script %s", t1);
+            touch("events", item, file, line);
+        }
+        p += n + (e ? 1 : 0);
+    }
+}
+
 // Apply the [table], [dialogue], [graphics], [bust_palettes], [stage_map], [terrain], [sample], [song], [sfx] and [events], [endings] and [credits] sections of one mod.
 static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *const *schemas, int nschemas,
                      uint8_t **img, size_t *size, char *err, size_t errlen) {
@@ -187,6 +276,7 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
         char path[1300], label[600];
         snprintf(path, sizeof path, "%s/%s/%s", mods_dir, m->dir, file);
         snprintf(label, sizeof label, "mods/%s/%s", m->dir, file);
+        g_rep_file = label;
         uint8_t *text;
         size_t len;
         if (fs_read_file(path, &text, &len) != 0) {
@@ -244,10 +334,82 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
                 rc = table_encode(ts, (char *)text, label, *img, *size, 1, err, errlen);
             }
         }
+        if (rc == 0 && g_rep) {
+            char num[32];
+            switch (kind) {
+            case TABLE: {   // new rows of items and classes are split off before table_encode: log them here
+                int is_items = !strcmp(ts->name, "items"), is_classes = !strcmp(ts->name, "classes");
+                if (is_items || is_classes) {
+                    IdScan sc = { is_items ? "table items" : "table classes", label, is_items ? ITEMEXT_FIRST : CLASSEXT_FIRST, "new id " };
+                    scan_ids((char *)text, id_note, &sc);
+                }
+                break;
+            }
+            case DIALOGUE: {
+                char g[40];
+                snprintf(g, sizeof g, "dialogue block %d", block);
+                IdScan sc = { g, label, 0, "string " };
+                scan_ids((char *)text, id_note, &sc);
+                break;
+            }
+            case GRAPHICS: touch("graphics", val, label, 0); break;
+            case SAMPLE: touch("sample", val, label, 0); break;
+            case SONG: snprintf(num, sizeof num, "song %d", song); touch("song", num, label, 0); break;
+            case SFX: touch("sfx", "", label, 0); break;
+            case EVENTS: scan_events((char *)text, label); break;
+            case BUSTPAL: break;   // logged cell by cell by table_encode
+            case STAGEMAP: snprintf(num, sizeof num, "stage %d", stage); touch("stage_map", num, label, 0); break;
+            case TERRAIN: touch("terrain", "", label, 0); break;
+            case ENDINGS: touch("endings", "", label, 0); break;
+            case CREDITS: touch("credits", "", label, 0); break;
+            }
+        }
         free(text);
     }
     ini_free(&ini);
     return rc;
+}
+
+int mod_apply_all_report(const char *mods_dir, const TableSchema *const *schemas, int nschemas, uint8_t **img,
+                         size_t *size, ModReport *rep, char *err, size_t errlen) {
+    ModInfo *mods;
+    int n;
+    itemext_reset();
+    classext_reset();
+    endrules_reset();
+    memset(rep, 0, sizeof *rep);
+    if (mod_list(mods_dir, &mods, &n, err, errlen) != 0) return -1;
+    rep->mods = mods;
+    rep->nmods = n;
+    g_rep = rep;
+    g_table_touch = table_touch;
+    int rc = 0;
+    for (int i = 0; i < n; i++) {
+        if (!mods[i].enabled) continue;
+        char e[2048];
+        g_rep_mod = i;
+        if (apply_mod(mods_dir, &mods[i], schemas, nschemas, img, size, e, sizeof e) != 0) {
+            char m[2200];
+            snprintf(m, sizeof m, "mod '%s': %s", mods[i].name, e);
+            rep->errors = realloc(rep->errors, (size_t)(rep->nerr + 1) * sizeof *rep->errors);
+            rep->errors[rep->nerr++] = strdup(m);
+            rc = -1;
+        }
+    }
+    g_rep = NULL;
+    g_table_touch = NULL;
+    if (rc == 0 && itemext_finalize(&g_itemext, err, errlen) != 0) rc = -1;
+    if (rc == 0 && classext_finalize(&g_classext, err, errlen) != 0) rc = -1;
+    return rc;
+}
+
+void mod_report_free(ModReport *rep) {
+    for (int i = 0; i < rep->nt; i++) { free(rep->t[i].group); free(rep->t[i].item); free(rep->t[i].file); }
+    free(rep->t);
+    for (int i = 0; i < rep->nerr; i++) free(rep->errors[i]);
+    free(rep->errors);
+    mod_list_free(rep->mods, rep->nmods);
+    memset(rep, 0, sizeof *rep);
 }
 
 int mod_apply_all(const char *mods_dir, const TableSchema *const *schemas, int nschemas, uint8_t **img,

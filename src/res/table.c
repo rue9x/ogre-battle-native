@@ -505,6 +505,8 @@ static int list_parse(const char *cell, uint8_t *out, size_t *n, char *err, size
     return 0;
 }
 
+void (*g_table_touch)(const TableSchema *s, long id, const TableColumn *c, int line);
+
 int table_encode(const TableSchema *s, const char *text, const char *fname, uint8_t *img, size_t size,
                  int overlay, char *err, size_t errlen) {
     if (check_fit(s, size, err, errlen) != 0) return -1;
@@ -607,6 +609,7 @@ int table_encode(const TableSchema *s, const char *text, const char *fname, uint
                        c->name, c->count, id);
                 goto done;
             }
+            if (g_table_touch) g_table_touch(s, id, c, lineno);
             if (col_blob(c->kind)) {
                 uint8_t *d;
                 size_t n;

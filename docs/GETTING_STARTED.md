@@ -33,7 +33,7 @@ program's code only; it grants no rights to the game), `docs/` and `examples/mod
 ```
 
 Options: `--data DIR` (install directory, default: the executable's directory), `--user DIR`
-(saves and screenshots, default `<install>/user`), `--no-mods` (start without mods).
+(saves and screenshots, default `<install>/user`), `--no-mods` (start without mods), `--check-mods` (list mod changes and conflicts, no window).
 Quick check without a window: `./ogre --headless 300`.
 
 ## 4. Saves
@@ -54,7 +54,8 @@ cp -r examples/mods/hardy-fighters mods/
 ```
 
 Set `enabled = false` in a mod's `mod.ini`, or delete its directory, to turn it off. `./ogre --no-mods`
-skips all mods for one run. Mods are applied on every start and never change `data/base/`.
+skips all mods for one run. `./ogre --check-mods` applies the mods without starting the game and lists
+what each mod changes, which mods overlap (the later one wins) and any error with file and line. Mods are applied on every start and never change `data/base/`.
 Details: [MODDING.md](MODDING.md).
 
 ## 6. Controls

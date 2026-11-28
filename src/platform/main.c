@@ -43,6 +43,7 @@ static void usage(void) {
             "  --user DIR          where saves, save states and screenshots go (default: <install>/user)\n"
             "  --no-sram           don't read or write the save file\n"
             "  --no-mods           don't apply mods from <install>/mods\n"
+            "  --check-mods        apply the mods without running the game; list changes, conflicts and errors\n"
             "  --interp            run everything through the interpreter (no recompiled code)\n"
             "  --headless N        run N frames without a window\n"
             "  --script FILE       scripted joypad input: 'from to BUTTON,BUTTON' per line\n"
@@ -73,7 +74,7 @@ int main(int argc, char **argv) {
     const char *data_dir = NULL, *user_dir = NULL;
     Options *o = &opt;
     uint32_t trace[8];
-    int ntrace = 0;
+    int ntrace = 0, check_mods = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--interp")) g_use_recomp = 0;
         else if (!strcmp(argv[i], "--data") && i + 1 < argc) data_dir = argv[++i];
@@ -91,6 +92,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--diag")) { extern int g_diag; g_diag = 1; }
         else if (!strcmp(argv[i], "--no-sram")) o->no_sram = 1;
         else if (!strcmp(argv[i], "--no-mods")) o->no_mods = 1;
+        else if (!strcmp(argv[i], "--check-mods")) check_mods = 1;
         else if (!strcmp(argv[i], "--poke16") && i + 1 < argc && o->npokes < 64) {
             // F:ADDR=VALUE (hex address, decimal value): debug write to WRAM at frame F
             sscanf(argv[++i], "%d:%x=%d", &o->pokes[o->npokes].f, &o->pokes[o->npokes].a, &o->pokes[o->npokes].v); o->npokes++;
@@ -156,6 +158,19 @@ int main(int argc, char **argv) {
         return 1;
     }
     g_rom_base_size = (uint32_t)rom_size;
+    if (check_mods) {
+        char mods[1200];
+        snprintf(mods, sizeof mods, "%s/mods", paths_install());
+        int nschemas;
+        const TableSchema *const *schemas = schemas_all(&nschemas);
+        ModReport rep;
+        int rc = mod_apply_all_report(mods, schemas, nschemas, &g_rom, &rom_size, &rep, err, sizeof err);
+        int nerr = mod_report_print(&rep, stdout);
+        if (rc != 0 && !nerr) { fprintf(stdout, "error: %s\n", err); nerr = 1; }
+        mod_report_free(&rep);
+        printf("%s\n", nerr ? "mod check: errors found" : "mod check: ok");
+        return nerr ? 1 : 0;
+    }
     if (!o->no_mods) {
         char mods[1200];
         snprintf(mods, sizeof mods, "%s/mods", paths_install());
