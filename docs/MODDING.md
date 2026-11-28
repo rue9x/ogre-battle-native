@@ -181,7 +181,7 @@ sheet) is the one of its **base class**, a regular class 1..101. Rules:
 - The class name is shown in the class list of Change Class, its confirm text and the class label of the status screen
   (and of the unit list); the name of the unit (name kind 4) is the same text.
 - The columns `base_class`, `name_kind`, `palette`, `flags` and `change_from` only exist for new classes. Every other
-  class column that is not named above (`attack_front`, `compatibility`, ...) has no value for a new class: a value in it is an error.
+  class column that is not named above (`compatibility`, ...) has no value for a new class: a value in it is an error.
   A partial row of an existing new class (empty cells are skipped) from a later mod changes single cells.
 - Ids must be consecutive from 126 over all mods (a gap is an error); an id above 254 is an error. `name` is 1..12 bytes
   (the longest name in the game has 9), same `{XX}` escapes as other names.
@@ -196,15 +196,20 @@ sheet) is the one of its **base class**, a regular class 1..101. Rules:
   - `stage_units` (302 rows, see below): the units a stage creates when it loads, one record per unit; the leader's
     `class` can be a new class (seen in game: stage 0 record 0 gives unit slot 100 the class, its name, stats and hp).
   - `encounters` (30 rows): neutral monsters on the stage map take the id in `class1`..`class3` (checked in the code only:
-    the creation routine is the same as for the other two, no encounter battle was run).
+    the creation routine is the same as for the other two; a new-class enemy fought in a battle poked into the first battle's enemy).
   The event regions are full in the unchanged game, so a mod that adds a script (`script my_scene`, `tables` /
   `town 0 0 my_scene`) has to shorten another one in the same file (`script S88E4` / `end` makes room).
 - Tested in game: a unit created with the class shows its name and stats and the new palette in battle; Change Class
   offers and applies it (`examples/mods/new-class`); own resistances are in the unit's resistance arrays; own growth
   (hp +30 and str +20 per level in the test mod) shows at a level-up after a battle; own movement type and cost.
-- Not available: own attacks (`attack_front`, `attack_back`, `attack_counts`) or sprite sheet. There is no class label in a
-  battle (the box at the bottom shows the attack name); the unit's own name (name kind 4) is the class name on the map
-  screens, in Change Class and on the status screen.
+- Own attacks, counts and sprites (OGRE-64): `attack_front`, `attack_back` (attack codes, as in `classes`), `front_count`,
+  `back_count` (0..15 attacks per battle in the front / back row), `sprite` (battle sprite sheet 0..49, a `battle_sprite_NN`
+  index, 37 = the Lord's sheet) and `map_sprite` (map sprite 0..49) are optional columns of a new row; an empty cell keeps the
+  base class's value. `sprite` and `map_sprite` only exist for new classes. Seen in game: a new-class unit casts its own
+  attack in battle (the box shows its name) and attacks as often as its count says, as a player unit and as an enemy, with the
+  own sprite on the battle screen and on the map (`examples/mods/new-class`, docs/TABLES.md "Class overlay phase 4").
+- There is no class label in a battle (the box at the bottom shows the attack name); the unit's own name (name kind 4) is the
+  class name on the map screens, in Change Class and on the status screen.
 
 #### New items (ids 201..254)
 

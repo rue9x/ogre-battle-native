@@ -24,6 +24,13 @@
 //   04:BAC9 .. BB2E              level-up: own growth per level
 //   04:BB80 / 04:BB88            resistances copied per slot (and at creation, in 03:ECDB): own values
 //
+// Phase 4 (OGRE-64): own attacks, attack counts and sprites
+//   03:8AD1 / 03:8AD4   battle: the attack code of a unit (attack_front / attack_back, `LDA ($0A),Y` at 03:8AE9)
+//   03:EF5C             unit placed: the attack count byte (`LDA $F50C,X` at 03:EF66)
+//   03:8948             battle: sprite sheet of the unit (`LDA 01:E357,X` at 03:8957)
+//   03:DF3D / 03:DFCC / 03:DFDC   battle: sprite sheet of the unit (`LDA 01:E357,X` at 03:DFE1)
+//   02:9594 02:C275 02:F9C7 05:CF5D 03:E391   map sprite (`LDA 01:E068,X` / `01:E067,X`) in lists, on the map and in battle
+//
 // The name text is served at 11:6000..11:7FFF (see snes.c mmio_read), which is unmapped on the cartridge.
 #include <stdio.h>
 #include "cpu.h"
@@ -397,6 +404,109 @@ static int hk_cpl_BADF(void) {
     return 1;
 }
 
+// ---------------------------------------------------------------- phase 4 (OGRE-64): attacks, counts, sprites
+// Every hook below runs the block with interp_one() up to the read of the base class's table, lets it read, and then
+// replaces the value in A with the mod's own one when the unit's raw class ($07BA) is a new class that has one. The rest
+// of the block runs as it is, so the flags and registers are those of the original.
+
+// New class index of the unit (id of $07BA) when it has the own column g, else -1.
+static int own_of(uint32_t unit, int g) {
+    int i = classext_index(cx(), g_wram[(0x7BA + unit) & 0x1ffff]);
+    return i >= 0 && cx()->has_own[g][i] ? i : -1;
+}
+static void put_a8(uint32_t v) { SETA8(v); NZ8(v); }
+
+// 03:8AD1 / 03:8AD4 (m1 x0): the attack code of the unit in battle slot $F936: `LDA ($0A),Y` with $0A the attack_front
+// (03:F571 + class) or attack_back (03:F5D6 + class) column.
+static int hk_attack(void) {
+    if (run_to(0x8AE9)) return 1;
+    uint32_t unit = g_wram[(0xE81 + g_wram[0xF936]) & 0x1ffff];
+    int back = (dp8(0xA) | dp8(0xB) << 8) == 0xF5D6;
+    int g = back ? CLASSEXT_OWN_ATK_BACK : CLASSEXT_OWN_ATK_FRONT;
+    int i = own_of(unit, g);
+    if (i < 0 || interp_one()) { finish_block(); return 1; }
+    put_a8(cx()->own[g][i]);
+    finish_block();
+    return 1;
+}
+
+// 03:EF5C (m1 x0 / m1 x1): the count byte of a unit placed in position $F9AA (X = battle position): `LDA $F50C,X`
+// (front count in the high nibble, back count in the low nibble); the own nibbles replace the base class's.
+static int hk_count(void) {
+    uint32_t unit = g_wram[(0xE81 + (cpu.x & 0xffff)) & 0x1ffff];
+    int f = own_of(unit, CLASSEXT_OWN_FRONT_COUNT), b = own_of(unit, CLASSEXT_OWN_BACK_COUNT);
+    if (f < 0 && b < 0) return 0;
+    if (run_to(0xEF66) || interp_one()) { finish_block(); return 1; }
+    uint32_t v = cpu.a & 0xff;
+    if (f >= 0) v = (v & 0x0f) | (uint32_t)(cx()->own[CLASSEXT_OWN_FRONT_COUNT][f] << 4);
+    if (b >= 0) v = (v & 0xf0) | cx()->own[CLASSEXT_OWN_BACK_COUNT][b];
+    put_a8(v);
+    finish_block();
+    return 1;
+}
+
+// 03:82F4 / 03:82FE (m1 x0): battle start copies the placement byte `$0DCD,Y` (count in the high nibble, position in the low
+// nibble) of the unit of battle slot Y into $F996 (03:8300). Units that were not placed by 03:EF5C (enemies, units of
+// a mod that changes a class) get their own count here: the front count for a position below 5, else the back count.
+static int hk_count_battle(void) {
+    uint32_t y = cpu.y & 0xffff;
+    uint32_t unit = g_wram[(0xE81 + y) & 0x1ffff];
+    int f = own_of(unit, CLASSEXT_OWN_FRONT_COUNT), b = own_of(unit, CLASSEXT_OWN_BACK_COUNT);
+    if (f < 0 && b < 0) return 0;
+    if (run_to(0x8300) || interp_one()) { finish_block(); return 1; }
+    uint32_t v = cpu.a & 0xff;
+    if ((v & 0x0f) < 5) { if (f >= 0) v = (v & 0x0f) | (uint32_t)(cx()->own[CLASSEXT_OWN_FRONT_COUNT][f] << 4); }
+    else if (b >= 0) v = (v & 0x0f) | (uint32_t)(cx()->own[CLASSEXT_OWN_BACK_COUNT][b] << 4);
+    put_a8(v);
+    finish_block();
+    return 1;
+}
+
+// Block that runs to the read at read_pc and overrides it with the unit's own column g. unit is the unit id.
+static int override_at(uint16_t read_pc, uint32_t unit, int g) {
+    int i = own_of(unit, g);
+    if (i < 0) { finish_block(); return 1; }
+    if (run_to(read_pc) || interp_one()) { finish_block(); return 1; }
+    put_a8(cx()->own[g][i]);
+    finish_block();
+    return 1;
+}
+
+// 03:8948 (m1 x0): battle sprite sheet of the unit in slot $F936 (03:8957).
+static int hk_sheet_8948(void) {
+    return override_at(0x8957, g_wram[(0xE81 + g_wram[0xF936]) & 0x1ffff], CLASSEXT_OWN_SPRITE);
+}
+
+// 03:DF3D (m1 x0): reads the unit's effective class into $02 (03:DF53, X = the unit). The sheet readers further on
+// (03:DFCC and 03:DFDC, `LDA 01:E357,X` with X = $02) do not have the unit any more, so it is kept here.
+static uint32_t s_sheet_unit = 0xffff;
+static int hk_sheet_DF3D(void) {
+    if (run_to(0xDF58)) return 1;
+    s_sheet_unit = cpu.x & 0xff;
+    finish_block();
+    return 1;
+}
+static int sheet_site(uint16_t read_pc) {
+    uint32_t unit = s_sheet_unit;
+    if (unit >= 0x100 || g_wram[0x85A + unit] != dp8(2)) { finish_block(); return 1; }
+    return override_at(read_pc, unit, CLASSEXT_OWN_SPRITE);
+}
+static int hk_sheet_DFCC(void) { return sheet_site(0xDFE1); }
+static int hk_sheet_DFDC(void) { return sheet_site(0xDFE1); }
+
+// Map sprite (`01:E068 + class - 1`, byte per class). X = the unit at 02:9594, 02:F9C7, 05:CF5D (the effective class was
+// read through it), $0E81[$0E] at 03:E391 (the unit of battle position dp $0E; the read is 01:E067 + class).
+static int hk_msprite_9594(void) { return override_at(0x9599, cpu.x & 0xff, CLASSEXT_OWN_MAPSPRITE); }
+static int hk_msprite_F9C7(void) { return override_at(0xF9CC, cpu.x & 0xff, CLASSEXT_OWN_MAPSPRITE); }
+static int hk_msprite_CF5D(void) { return override_at(0xCF5F, cpu.x & 0xff, CLASSEXT_OWN_MAPSPRITE); }
+static int hk_msprite_C275(void) {
+    if (run_to(0xC27B)) return 1;
+    return override_at(0xC280, cpu.x & 0xff, CLASSEXT_OWN_MAPSPRITE);
+}
+static int hk_msprite_E391(void) {
+    return override_at(0xE392, g_wram[(0xE81 + (dp8(0xE) | dp8(0xF) << 8)) & 0x1ffff], CLASSEXT_OWN_MAPSPRITE);
+}
+
 static void register_phase2(void) {
 #define H(b, a, m, x, fn) hook_register(HOOK_KEY(b, a, m, x), fn, #fn)
     H(2, 0x872B, 1, 0, hk_name_872B);
@@ -432,6 +542,21 @@ static void register_phase2(void) {
     for (int x = 0; x < 2; x++) H(4, 0xBADF, 0, x, hk_cpl_BADF);
     H(4, 0xBB88, 1, 1, hk_res_BB88);
     H(4, 0xBB80, 1, 0, hk_res_BB80);
+    H(3, 0x8AD1, 1, 0, hk_attack);
+    H(3, 0x8AD4, 1, 0, hk_attack);
+    H(3, 0x82F4, 1, 0, hk_count_battle);
+    H(3, 0x82FE, 1, 0, hk_count_battle);
+    H(3, 0xEF5C, 1, 0, hk_count);
+    H(3, 0xEF5C, 1, 1, hk_count);
+    H(3, 0x8948, 1, 0, hk_sheet_8948);
+    H(3, 0xDF3D, 1, 0, hk_sheet_DF3D);
+    H(3, 0xDFCC, 1, 0, hk_sheet_DFCC);
+    H(3, 0xDFDC, 1, 0, hk_sheet_DFDC);
+    H(2, 0x9594, 1, 0, hk_msprite_9594);
+    H(2, 0xC275, 1, 0, hk_msprite_C275);
+    H(2, 0xF9C7, 1, 0, hk_msprite_F9C7);
+    H(5, 0xCF5D, 1, 0, hk_msprite_CF5D);
+    H(3, 0xE391, 1, 0, hk_msprite_E391);
 #undef H
 }
 

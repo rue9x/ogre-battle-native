@@ -16,6 +16,10 @@
 #define CLASSEXT_TEXT_BASE 0x6000u
 #define CLASSEXT_TEXT_SIZE 0x2000
 
+// Optional own columns of a new class (index into ClassExt.own / has_own)
+enum { CLASSEXT_OWN_MOVE, CLASSEXT_OWN_WEIGHT, CLASSEXT_OWN_COST, CLASSEXT_OWN_CPL, CLASSEXT_OWN_ATK_FRONT, CLASSEXT_OWN_ATK_BACK,
+       CLASSEXT_OWN_FRONT_COUNT, CLASSEXT_OWN_BACK_COUNT, CLASSEXT_OWN_SPRITE, CLASSEXT_OWN_MAPSPRITE, CLASSEXT_NOWN };
+
 typedef struct {
     int n;                                // after classext_finalize: ids 126 .. 125+n are defined
     uint8_t defined[CLASSEXT_MAX];
@@ -33,8 +37,9 @@ typedef struct {
     uint8_t res[6][CLASSEXT_MAX];         // res_physical, res_fire, res_cold, res_lightning, res_black, res_white
     uint8_t has_res[6][CLASSEXT_MAX];
     // OGRE-61: own movement type (0..9), weight (0..255), cost (u16) and cost_per_level (0..255)
-    uint16_t own[4][CLASSEXT_MAX];
-    uint8_t has_own[4][CLASSEXT_MAX];
+    // OGRE-64: own attack codes, attack counts (0..15 per row) and sprite sheets (0..49), see CLASSEXT_OWN_*
+    uint16_t own[CLASSEXT_NOWN][CLASSEXT_MAX];
+    uint8_t has_own[CLASSEXT_NOWN][CLASSEXT_MAX];
     uint8_t req[4][CLASSEXT_MAX];         // req_level, req_ali_min, req_ali_max, req_cha_min (Change Class into this class)
     uint8_t change_from[CLASSEXT_MAX][13];// bit n: Change Class of a unit of regular class n (1..101) offers this class
     char src[CLASSEXT_MAX][96];           // file:line of the row, for messages

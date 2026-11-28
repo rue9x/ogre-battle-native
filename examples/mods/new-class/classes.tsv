@@ -2,6 +2,8 @@
 # palette = ramp_a * 1024 + ramp_b * 32 + set (as in class_palette): here ramp 5, ramp 28, set 2 (Fighter has 21, 28, 2).
 # change_from: regular classes (space separated) whose Change Class list offers the new class; req_* are its requirements.
 # hp_per_level .. int_per_level and res_* are own growth and resistances (empty: the base class's).
-id	name	hp	str	agi	int	cha	ali	luk	base_class	name_kind	palette	change_from	req_level	req_ali_min	req_ali_max	req_cha_min	hp_per_level	str_per_level	res_fire
-126	ZOLA	321	111	112	113	114	115	116	1	4	0x1782	1 2	1	0	100	0	30	20	90
-127	MIRO	100	50	50	50	50	50	50	5	4		1	1	0	100	0			
+# attack_front, attack_back (attack codes), front_count, back_count (attacks per battle, 0..15), sprite (battle sprite sheet 0..49) and
+# map_sprite (map sprite 0..49) are the own attacks, counts and sprites: ZOLA casts ICECLOUD (102) 5 times in front, 6 in the back.
+id	name	hp	str	agi	int	cha	ali	luk	base_class	name_kind	palette	change_from	req_level	req_ali_min	req_ali_max	req_cha_min	hp_per_level	str_per_level	res_fire	attack_front	attack_back	front_count	back_count	sprite	map_sprite
+126	ZOLA	321	111	112	113	114	115	116	1	4	0x1782	1 2	1	0	100	0	30	20	90	102	102	5	6	12	13
+127	MIRO	100	50	50	50	50	50	50	5	4		1	1	0	100	0									

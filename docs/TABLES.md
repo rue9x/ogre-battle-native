@@ -607,3 +607,40 @@ pointer table in the hook (recommended) versus relocating bank 11 text (needs ev
 **Open questions.** (a) stage roster / AI id storage; (b) which `11:BA2F` reader indexes by `$07BA` and which by
 `$085A`; (c) a save state with the unit screens open, to `--watch` `11:BA2F`, `01:E523`, `09:ABC2` (not reached by
 the three states); (d) bit 6 of `$08FA` and the tables at `01:E0E5..E194`.
+
+## Class overlay phase 4 (OGRE-64): own attacks, hit counts and sprites
+
+A new class can set `attack_front`, `attack_back` (attack codes, 0..255), `front_count`, `back_count` (0..15), `sprite` (battle sprite
+sheet, 0..49) and `map_sprite` (map sprite, 0..49) in its `classes` row; an empty cell keeps the base class's value. `sprite` and
+`map_sprite` exist only for new classes (`class_sprite` has no rows above 101 and `01:E068` is not a table of the schema yet).
+
+Readers found by sweeping the code (`tools/disasm.py`, a recursive scan of the coverage blocks for the operands `F571`, `F5D6`,
+`F50C`, `E357`, `E067`, `E068`) and `OGRE_WATCH` runs of the first battle. All of them index by the effective class (`$085A`), so the
+hooks read the raw class (`$07BA`) of the same unit and replace the value in A after the original read:
+
+| Data | Reader | Unit | Hook (block entry, M1 X0) |
+|---|---|---|---|
+| attack code `03:F571 + class` (front, position < 5) / `03:F5D6 + class` (back) | `03:8AE9 LDA ($0A),Y` (`03:8ACA` loads the base) | `$0E81[$F936]` | `03:8AD1`, `03:8AD4` (two entries of the same code) |
+| count byte `03:F50C + class` | `03:EF66` in `03:EF5C` (a unit is placed: organise, level-up, creation) | `$0E81[X]` | `03:EF5C` (M1 X0 and X1) |
+| count copy at battle start | `03:8300 LDA $0DCD,Y` (high nibble to `$F996`, low nibble = position) | `$0E81[Y]` | `03:82F4`, `03:82FE`; a position < 5 takes the front count, else the back count |
+| battle sprite sheet `01:E357 + class` | `03:8957` | `$0E81[$F936]` | `03:8948` |
+| same, second loader | `03:DFE1` (reached through `03:DFCC` or `03:DFDC`) | the unit of `03:DF3D` (X at `03:DF53`, kept for these two) | `03:DF3D`, `03:DFCC`, `03:DFDC` |
+| map sprite `01:E068 + class - 1` | `02:9599`, `02:C280`, `02:F9CC`, `05:CF5F` (X = unit) and `03:E392` (`01:E067`) | X, or `$0E81[dp $0E]` | `02:9594`, `02:C275`, `02:F9C7`, `05:CF5D`, `03:E391` |
+
+`01:F2E8` and `01:F5B9` also read `01:E357` but are in no block reached by the saved states (not hooked). Each hook runs the block with
+`interp_one()` up to the read, lets it read, replaces A and runs the rest, so flags and the Lord special case (sheet 0x25, map sprite
+0x26 chosen by `$F620`) stay as in the original. The attack code is also an attack name (`attack_names`, `01:E3BD`) and effect.
+
+Verified (game, `ogre.state`, first battle, `--auto-dismiss`, 2500 frames; script `tests/run_class_battle_check.py`):
+- Player: fighter slot 1 poked to class 126 (base 1) with attack 102 and counts 5 / 6: `$F93A` = 102 (16 without the columns), the
+  box shows ICECLOUD, `$F996` of the unit is 5 (1 without), `$F941` 9 (4 without); sheet 12 shows another sprite.
+- Enemy: unit 100 (the Wizard) poked to class 126 (base 19), attack 66 and count 3: `$F93A` = 0x42 (0x2C without), `$F996` of the enemy 2 (1
+  without; 3 minus one used attack) and sheet 1 draws a fighter sprite; the enemy fights normally. A creation from a `stage_units`
+  record is the same path as the roster test (OGRE-61); no battle was started from stage 0.
+- Map: the Lord of stage 0 poked to a class with map sprite 13 (base 78) is drawn with another sprite on the stage map.
+- Recompiled and `--interp` runs give the same per-frame hash with the mod, and the no-mod hash is unchanged.
+
+Gaps: a unit placed only by the organise screen was not run (the unit's `$0DCD` byte is checked at battle start instead; `03:EF5C`
+itself was not seen running in game: the new-game party is not made through `03:EC5F`, so `--force-class` cannot reach it); the unit list / status screens' use of `02:9594`, `02:C275`, `02:F9C7`
+was not seen in game (same replacement as the map and battle sites); an `encounters` battle was not started (the enemy was tested
+by poking the class into an enemy unit, creation from `encounters` / `stage_units` was tested in OGRE-61).

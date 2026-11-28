@@ -55,7 +55,9 @@ int main(void) {
     CHECK(split("126\tX\t1\t1\t1\t1\t1\t1\t1\t102\t\t\t\t\n", "e.tsv", &rest, err) == -1 && strstr(err, "base_class") && strstr(err, "1..101"));
     CHECK(split("126\tX\t1\t1\t1\t1\t1\t1\t1\t5\t3\t\t\t\n", "e.tsv", &rest, err) == -1 && strstr(err, "name_kind"));
     CHECK(split("126\tX\t1\t1\t1\t1\t1\t1\t1\t5\t\t\t1\t\n", "e.tsv", &rest, err) == -1 && strstr(err, "flags"));
-    CHECK(split("126\tX\t1\t1\t1\t1\t1\t1\t1\t5\t\t\t\t9\n", "e.tsv", &rest, err) == -1 && strstr(err, "'attack_front'") && strstr(err, "base_class"));
+    CHECK(split("126\tX\t1\t1\t1\t1\t1\t1\t1\t5\t\t\t\t9\n", "e.tsv", &rest, err) == 0);    // attack_front is an own column since OGRE-64
+    free(rest);
+    CHECK(g_classext.has_own[CLASSEXT_OWN_ATK_FRONT][0] && g_classext.own[CLASSEXT_OWN_ATK_FRONT][0] == 9);
     CHECK(split("126\tX\t1\t1\t1\t1\t1\t1\t\t5\t\t\t\t\n", "e.tsv", &rest, err) == -1 && strstr(err, "e.tsv:2:") && strstr(err, "'luk'"));
     CHECK(split("126\tX\t70000\t1\t1\t1\t1\t1\t1\t5\t\t\t\t\n", "e.tsv", &rest, err) == -1 && strstr(err, "'hp'"));
     CHECK(split("126\tX\t1\t300\t1\t1\t1\t1\t1\t5\t\t\t\t\n", "e.tsv", &rest, err) == -1 && strstr(err, "'str'"));
@@ -103,6 +105,31 @@ int main(void) {
         classext_reset();
         CHECK(classext_split(t4, "m2.tsv", &rest, err, sizeof err) == -1 && strstr(err, "movement") && strstr(err, "m2.tsv:2:"));
         free(t4);
+    }
+    classext_reset();
+    {   // OGRE-64: own attacks, attack counts and sprite sheets (sprite and map_sprite exist only for new classes)
+        char *t5 = malloc(600);
+        strcpy(t5, "id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tattack_front\tattack_back\tfront_count\tback_count\tsprite\tmap_sprite\n"
+                   "126\tZOLA\t300\t50\t51\t52\t53\t54\t55\t12\t102\t66\t5\t6\t12\t13\n"
+                   "127\tBO\t99\t1\t2\t3\t4\t5\t6\t2\t\t\t\t\t\t\n");
+        CHECK(classext_split(t5, "m.tsv", &rest, err, sizeof err) == 0);
+        free(rest);
+        CHECK(classext_finalize(&g_classext, err, sizeof err) == 0);
+        const ClassExt *x = &g_classext;
+        CHECK(x->has_own[CLASSEXT_OWN_ATK_FRONT][0] && x->own[CLASSEXT_OWN_ATK_FRONT][0] == 102 && x->own[CLASSEXT_OWN_ATK_BACK][0] == 66);
+        CHECK(x->own[CLASSEXT_OWN_FRONT_COUNT][0] == 5 && x->own[CLASSEXT_OWN_BACK_COUNT][0] == 6);
+        CHECK(x->own[CLASSEXT_OWN_SPRITE][0] == 12 && x->own[CLASSEXT_OWN_MAPSPRITE][0] == 13);
+        CHECK(!x->has_own[CLASSEXT_OWN_ATK_FRONT][1] && !x->has_own[CLASSEXT_OWN_SPRITE][1] && !x->has_own[CLASSEXT_OWN_FRONT_COUNT][1]);
+        strcpy(t5, "id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tfront_count\n126\tX\t1\t1\t1\t1\t1\t1\t1\t5\t16\n");
+        classext_reset();
+        CHECK(classext_split(t5, "m3.tsv", &rest, err, sizeof err) == -1 && strstr(err, "front_count") && strstr(err, "m3.tsv:2:"));
+        strcpy(t5, "id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tsprite\n126\tX\t1\t1\t1\t1\t1\t1\t1\t5\t50\n");
+        classext_reset();
+        CHECK(classext_split(t5, "m4.tsv", &rest, err, sizeof err) == -1 && strstr(err, "sprite"));
+        strcpy(t5, "id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tsprite\n1\tF\t1\t1\t1\t1\t1\t1\t1\t5\t3\n");
+        classext_reset();
+        CHECK(classext_split(t5, "m5.tsv", &rest, err, sizeof err) == -1 && strstr(err, "only exists for new classes"));
+        free(t5);
     }
     classext_reset();
     {
