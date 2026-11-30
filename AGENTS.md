@@ -20,3 +20,14 @@ Auto-Clarity: plain prose for security warnings, irreversible actions, step orde
 Boundaries: code, comments, commits, PRs, docs written normal; existing comments kept unless asked.
 Floor: code, commands, paths, numbers and error strings verbatim; never drop not/never/no/only.
 <!-- caveman-end -->
+
+## Working rules for agents (token budget)
+
+Every tool result stays in context and is re-read on every later call. Keep it small.
+
+- Read docs by section, never whole. Use `grep -n '^#' docs/X.md` to find the heading, then read only that range. `docs/MODDING.md` and `docs/TABLES.md` are about 15k tokens each.
+- Never print full build or test output. Pipe it to a file and show only the result: `ctest ... > /tmp/ct.log 2>&1; tail -5 /tmp/ct.log`, then `grep` the failures.
+- Cap disassembly, hex dumps and listings to the lines you need (`head`, `sed -n`, `grep -A`).
+- Commit work in progress often on the item branch (`wip:` commits are fine; squash before the PR). A restart after a rate limit then resumes from the branch instead of from scratch.
+- Before merging, run `tools/merge_gate.sh <pr>` (add `--merge` to merge on a full pass). It prints one summary line; the full log stays on disk.
+- Keep one item to one coherent change. If an item grows past its acceptance criteria, stop and report instead of extending it.
