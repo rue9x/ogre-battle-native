@@ -347,6 +347,35 @@ keep the rows below `7F:5000` (the staging area of `05:BC67`, which the sheet co
 busts in one sheet and in different sheets (80, 82, 127), the original pictures give the same screen with and without the mod's
 busts (also next to a mod bust), and the recompiled and `--interp` runs give the same per-frame hash with the mod.
 
+## 3.11 Tilemaps, backdrop sheets and palettes as mod data (OGRE-73) - verified in game
+
+**Tilemaps.** 82 blocks of little endian u16 words (most are BG map entries `vhopppcc cccccccc`), exported at install as
+`data/base/tilemaps/tilemap_NNN.tsv` (4 digit hex cells, 32 per row, `# ` comment first line) and listed in `tilemaps.ini`
+(size, cell count, source). `src/res/tilemap.c` holds the table (from `tools/gfxdump.py --list`): `tilemap_000..019` the 20
+u16 layouts at `0x2105E..` (one per stage 0-19), `tilemap_020` the tarot frame tilemap (`0B:A67B`), `tilemap_021..026`
+`0xC2EF9`, `0xC3419`, `0xC3547`, `0xCB58F`, `0xCB981`, `0xD6742` (fixed offsets), `tilemap_027..081` the master blocks 72..126. The 22
+tarot cards (master 50-71, which `gfxdump` also calls tilemap blocks) are tile sheets, not tilemaps. The `[tilemap]` mod section
+(docs/MODDING.md) replaces one; blocks found by offset must pack into their original space, master blocks move to the expansion area.
+
+Verified on screen (first battle of `ogre.state`, stage 19, replacing a block by a constant fill and comparing screenshots, then
+the test `backdrop_mods`): `tilemap_019` is the battle floor layout (the isometric terrain, 11 rows of 32 cells) of stage 19, so
+`tilemap_000..018` are the floors of the other stages by position; `tilemap_021` (`18:AEF9`, 32 x 32 cells) is the battle screen
+layout: the desk and book backdrop, panel frames and text boxes. A scan of all 82 blocks in that battle found no other block on
+screen. The other blocks (other screens, HDMA-like data, the 55 master blocks) are exported and replaceable but which screen
+reads them is not verified; some may not be BG maps at all (they are plain words either way).
+
+**Backdrop sheets.** `backdrop_00..02` (master 271..273) hold the pictures 0..11 of the event scripts (`05:BC3E`: block =
+271 + (id >> 2), picture `id & 3` is one 128x64 half): a script that shows picture 00 shows `backdrop_00`, pictures 08..0B
+show `backdrop_02` (verified with a flat replacement, test `backdrop_mods`). `cloud_backdrop`, `castle_backdrop` and `town_backdrop` are
+exported and replaceable like all sheets; no available state reaches the screens that draw them, so nothing was seen in game for them. The
+battle screen's desk art is none of the 172 sheets (a scan replacing every sheet changed only the terrain sheet, the font,
+`battle_ui_tiles` and `menu_panel_tiles` there); it is drawn from tile data that is not exported yet.
+
+**Palettes.** `pal_mode7` (4 sets of 256 colours at `0A:E000`) and `pal_effect` (spell palettes at `04:DFAD`) were already
+exported as tables (3.6). They are verified in game by `backdrop_mods`: a changed `pal_effect` colours spell effects in the first
+battle; a changed `pal_mode7` colours the stage map when it loads from the world-map scroll (a save state taken after the load
+keeps the old colours, because the game copies the palette to WRAM when the map loads).
+
 ## 4. Mode 7 map (`0x1022D5`)
 
 49152 bytes = 3 sets of 256 8bpp tiles (16 KB each), matching the Mode 7 VRAM char layout (the 128x128 map bytes go
@@ -404,7 +433,7 @@ SNES order (16 tiles per row), so PNG -> tiles -> `lz_compress` (`src/res/lz.c`)
 4. The Mode 7 palette of the stage maps: not stored as a ROM run or inside an LZ block (built at runtime).
 5. (resolved, OGRE-45) `class_sprite` has only 101 valid rows; the "sheets" 52, 65, 66, 69 ... that rows 102+ pointed at
    were the bytes of the attack name list at `01:E3BD`, not sheet numbers.
-6. Contents of the 55 master 72-126 tilemap/data blocks and the 37 `unclassified` blocks (tilemaps/data/HDMA).
+6. Which screen reads each of the 82 tilemap blocks of 3.11 (only `tilemap_019` and `tilemap_021` are verified), and the other `unclassified` blocks (HDMA, data).
 6. Battle sprite sheets larger than 4096 bytes: which parts go to which OBJ VRAM area; OAM sprite compositions.
 7. Audio blocks `0x70000..0x7C88F`: loaded at boot to `7F:0000` (`0C:80A1` table); assumed music sequence data.
 8. Other stored (csize 0) blocks outside the master table.

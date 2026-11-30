@@ -5,6 +5,7 @@
 #include "res/dialogue.h"
 #include "res/fsutil.h"
 #include "res/gfx.h"
+#include "res/tilemap.h"
 #include "res/sprites.h"
 #include "res/ini.h"
 #include "res/music.h"
@@ -212,7 +213,7 @@ static int apply_new_stage(const char *dir, const char *label, const char *text,
     return 0;
 }
 
-// Apply the [table], [dialogue], [graphics], [sprite_sheet], [map_sprite], [bust], [new_stage], [bust_palettes], [stage_map], [terrain], [sample], [song], [sfx] and [events], [endings] and [credits] sections of one mod.
+// Apply the [table], [dialogue], [graphics], [tilemap], [sprite_sheet], [map_sprite], [bust], [new_stage], [bust_palettes], [stage_map], [terrain], [sample], [song], [sfx] and [events], [endings] and [credits] sections of one mod.
 static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *const *schemas, int nschemas,
                      uint8_t **img, size_t *size, char *err, size_t errlen) {
     char path_buf[1200], ini_path[300];
@@ -224,11 +225,12 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
     for (int i = 0; i < ini.nsections && rc == 0; i++) {
         const IniSection *s = &ini.sections[i];
         if (!strcmp(s->name, "mod") || !*s->name) continue;
-        enum { TABLE, DIALOGUE, GRAPHICS, SAMPLE, SONG, EVENTS, BUSTPAL, STAGEMAP, TERRAIN, SFX, ENDINGS, CREDITS, SPRITESHEET, MAPSPRITE, NEWSTAGE, BUST } kind;
+        enum { TABLE, DIALOGUE, GRAPHICS, SAMPLE, SONG, EVENTS, BUSTPAL, STAGEMAP, TERRAIN, SFX, ENDINGS, CREDITS, SPRITESHEET, MAPSPRITE, NEWSTAGE, BUST, TILEMAP } kind;
         const char *key;   // the second required key
         if (!strcmp(s->name, "table")) kind = TABLE, key = "schema";
         else if (!strcmp(s->name, "dialogue")) kind = DIALOGUE, key = "block";
         else if (!strcmp(s->name, "graphics")) kind = GRAPHICS, key = "name";
+        else if (!strcmp(s->name, "tilemap")) kind = TILEMAP, key = "name";
         else if (!strcmp(s->name, "sample")) kind = SAMPLE, key = "name";
         else if (!strcmp(s->name, "song")) kind = SONG, key = "song";
         else if (!strcmp(s->name, "events")) kind = EVENTS, key = "file";
@@ -297,6 +299,12 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
             rc = -1;
             break;
         }
+        const TilemapBlock *tb = kind == TILEMAP ? tilemap_find(val) : NULL;
+        if (kind == TILEMAP && !tb) {
+            snprintf(err, errlen, "%s:%d: unknown tilemap '%s' (see data/base/tilemaps/tilemaps.ini)", ini_path, s->line, val);
+            rc = -1;
+            break;
+        }
         long loop = -1;
         if (kind == SAMPLE) {
             const char *lv = ini_get(s, "loop");
@@ -357,6 +365,9 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
                                              : gfx_apply_bust_palettes(img, size, (char *)text, label, err, errlen);
         } else if (kind == GRAPHICS) {
             rc = gfx_apply_png(img, size, gb, text, len, label, err, errlen);
+        } else if (kind == TILEMAP) {
+            rc = strlen((char *)text) != len ? (snprintf(err, errlen, "%s: contains a NUL byte", label), -1)
+                                             : tilemap_apply(img, size, tb, (char *)text, label, err, errlen);
         } else if (kind == SPRITESHEET) {
             rc = sprites_apply_sheet(img, size, sprite, text, len, label, err, errlen);
         } else if (kind == MAPSPRITE) {
@@ -406,6 +417,7 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
                 break;
             }
             case GRAPHICS: touch("graphics", val, label, 0); break;
+            case TILEMAP: touch("tilemap", val, label, 0); break;
             case SAMPLE: touch("sample", val, label, 0); break;
             case SONG: snprintf(num, sizeof num, "song %d", song); touch("song", num, label, 0); break;
             case SFX: touch("sfx", "", label, 0); break;

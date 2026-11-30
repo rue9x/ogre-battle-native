@@ -1,5 +1,5 @@
 # Plain C tests, no framework. Each test is an executable that exits 0 on success.
-foreach(t test_ini test_crc32 test_pack test_rom test_table test_text test_mod test_lz test_dialogue test_png test_gfx test_brr test_audio test_song test_sfx test_events test_bust test_stagemap test_terrain test_itemext test_classext test_endrules test_credits test_sprites test_stageext)
+foreach(t test_ini test_crc32 test_pack test_rom test_table test_text test_mod test_lz test_dialogue test_png test_gfx test_brr test_audio test_song test_sfx test_events test_bust test_stagemap test_terrain test_itemext test_classext test_endrules test_credits test_sprites test_stageext test_tilemap)
   add_executable(${t} ${t}.c)
   target_link_libraries(${t} PRIVATE ogre_res m)
   add_test(NAME ${t} COMMAND ${t})
@@ -96,6 +96,13 @@ if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
     add_test(NAME bust_art
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_bust_check.py
                      $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE_DIR} "${OGRE_TEST_RECOMP}")
+    # Battle screen layout, tilemaps, backdrop sheet and effect / Mode 7 palettes replaced by mods (OGRE-73); needs the ROM and worldmap.state too
+    if(OGRE_TEST_ROM AND EXISTS "${OGRE_TEST_STATE_DIR}/worldmap.state")
+      add_test(NAME backdrop_mods
+               COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_backdrop_check.py
+                       ${CMAKE_SOURCE_DIR} $<TARGET_FILE:ogre> $<TARGET_FILE:ogre-install> ${OGRE_TEST_ROM} ${OGRE_TEST_STATE_DIR}
+                       "${OGRE_TEST_RECOMP}")
+    endif()
   endif()
 endif()
 

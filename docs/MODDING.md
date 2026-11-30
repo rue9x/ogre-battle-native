@@ -100,11 +100,11 @@ a window, and prints:
 
 - the mods in load order (disabled ones are marked and skipped), each with what it changes, one
   line per kind: `table classes: 4 items: id 1 hp, ...`, `dialogue block 117: string 4, ...`,
-  `song: song 0`, `events: script S88E4`, `sample`, `graphics`, `sprite_sheet: sheet 50`, `map_sprite: slot 52`, `stage_map` and whole-list sections
+  `song: song 0`, `events: script S88E4`, `sample`, `graphics`, `sprite_sheet: sheet 50`, `map_sprite: slot 52`, `tilemap: tilemap_019`, `stage_map` and whole-list sections
   such as `endings` and `credits`;
 - conflicts: an item written by two or more mods, naming both mods with file and line (the first
   mod and the later one that wins). Items are a table cell (id and column), a dialogue string, a
-  song, sample, graphics block, new sprite sheet or map sprite slot or stage map, the new stage, an events script or table line. A whole-list section
+  song, sample, graphics block, tilemap, new sprite sheet or map sprite slot or stage map, the new stage, an events script or table line. A whole-list section
   (`[endings]`, `[credits]`, `[sfx]`, `[terrain]`, a full events listing) overlaps every other change
   of the same kind. New rows of `items` and `classes` (above the base range) and the new stage are listed as `new id N`.
   A conflict is a warning, not an error: it can be intended (a mod that patches another);
@@ -551,6 +551,9 @@ id	c1	c2	c3
 58	#F80000	#B80000	#780000
 ```
 
+Backdrop pictures `backdrop_00..02` (event scripts: pictures 0..11) are replaced as `[graphics]` sheets; the Mode 7 and effect palettes are the
+tables above (they are seen when the stage map loads and while a spell effect plays). Battle screen and floor layouts: see "Tilemaps".
+
 The exported PNG of a sheet with a known palette (`palette = rom ...` in `graphics.ini`) shows
 the original colours; a palette mod does not change the PNGs.
 
@@ -700,6 +703,29 @@ table (`source = master N`) moves to the 2 MB area when the packed data no longe
 dialogue. A block found from code (`source = offset 0x...`) must stay in place. If its packed data
 does not fit in the original space, the game stops with an error that names the file. Simple
 edits usually pack smaller than the original; noisy ones may not.
+
+### Tilemaps (battle layouts and other screen maps)
+
+The installer also exports the game's tilemap and layout blocks as `data/base/tilemaps/tilemap_NNN.tsv` (82 files) and
+`tilemaps.ini` (size, cell count and source of each). A cell is one 16-bit word as 4 hex digits: for a BG map the SNES entry
+`vhopppcc cccccccc` (flip bits, palette, tile number). Rows have 32 cells; the layout of the file does not matter when you
+edit, only the order of the cells. Replace one with:
+
+```ini
+[tilemap]
+file = floor.tsv
+name = tilemap_019
+```
+
+- The file must have exactly the number of cells in `tilemaps.ini` (blank lines and lines starting with `#` are skipped). A bad cell, a missing
+  cell or too many cells are errors that name the file, the line and the column.
+- `tilemap_019` is the battle floor of stage 19 (the first battle), `tilemap_000..018` are the floors of the other stages by position (not
+  checked in game), `tilemap_021` is the 32 x 32 layout of the whole battle screen (desk backdrop, panels, text boxes).
+  The others are listed in [GRAPHICS.md](GRAPHICS.md) 3.11; which screen reads them is not verified for most.
+- Blocks with `source = master N` move to the 2 MB area when they pack bigger; `source = offset` blocks must pack into the original space.
+- The tile numbers and palette bits refer to the tile sheets and palettes the screen loads: new patterns of the game's own tiles
+  need no other change; new art is a [graphics] sheet (for the scene pictures `backdrop_00..02`) and a palette table.
+- `--check-mods` lists `tilemap: tilemap_019`. Example: `examples/mods/own-backdrop`.
 
 ### New unit art
 
@@ -1059,6 +1085,7 @@ loop = 512      ; optional: loop start in samples, a multiple of 16
 - `sharp-attack`: instrument 8 gets a sharper attack (`instruments`).
 - `palette-tweaks`: small changes in `pal_terrain`, `pal_battle_ui`, `pal_tarot`, `pal_unit_sets`, `pal_mode7`, `pal_effect` and `[bust_palettes]`.
 - `synth-horn`: `[sample]` replacement; `gen.py` synthesizes the WAV.
+- `own-backdrop`: `[tilemap]` replacement of the battle screen layout (`tilemap_021`) and the first battle's floor (`tilemap_019`); `gen.py` writes the cells.
 - `own-intro-tiles`: `[graphics]` replacement at the block's size; `gen.py` draws the PNG.
 - `little-tune`: `[song]` with an original tune in the listing format.
 

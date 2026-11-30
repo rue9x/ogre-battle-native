@@ -10,12 +10,13 @@
 #include "res/events.h"
 #include "res/gfx.h"
 #include "res/stagemap.h"
+#include "res/tilemap.h"
 #include "res/endrules.h"
 #include "res/credits.h"
 #include "res/image.h"
 #include "res/pack.h"
 
-#define STEPS 13
+#define STEPS 14
 
 #define EV(ev, text, step) do { if (fn) fn(ud, ev, text, step, STEPS); } while (0)
 
@@ -55,6 +56,8 @@ int install_run(const char *rom_path, const char *dest, InstallEventFn fn, void 
     if (dialogue_write_pack(tmp, rom, rom_size, err, errlen) != 0) goto fail_tmp;
     EV(IEV_STEP, "Writing graphics", ++s);
     if (gfx_write_pack(tmp, rom, rom_size, err, errlen) != 0) goto fail_tmp;
+    EV(IEV_STEP, "Writing tilemaps", ++s);
+    if (tilemap_write_pack(tmp, rom, rom_size, err, errlen) != 0) goto fail_tmp;
     EV(IEV_STEP, "Writing stage maps", ++s);
     if (stagemap_write_pack(tmp, rom, rom_size, err, errlen) != 0) goto fail_tmp;
     EV(IEV_STEP, "Writing terrain", ++s);
