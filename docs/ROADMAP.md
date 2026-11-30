@@ -53,6 +53,7 @@ Done screens are listed in the README "Mouse" table; the screen-by-screen audit 
 | Graphics recompression for mod replacements | `[graphics]` mod section (PNG to tiles, LZ recompression, in place or relocated) done; palette tables as `[table]` mods (`pal_terrain`, `pal_battle_ui`, `pal_tarot`, `pal_unit_ramps`) done; `class_palette` / `pal_unit_sets` (unit colours per class) done; portrait palettes (`[bust_palettes]`, relocatable) done; effect palettes todo |
 | Music / samples | upload protocol and layout documented (`docs/AUDIO.md`); instrument samples exported as WAV, `[sample]` mod section (BRR encoding, in place) done; 20 songs exported as text (N-SPC listing), `[song]` mod section (assemble, recompress, relocate) done; `instruments` table (verified against the DSP) done; sound effects exported as text (`[sfx]` mod section, `sfx_instruments` and `sfx_request` tables, docs/AUDIO.md section 5) done; full BGM scene mapping todo |
 | Table relocation so mods can add classes and items | todo (survey and plan for classes: docs/TABLES.md, OGRE-49) |
+| New stage (id 30) as a mod: map, roster, name, title, world-map place and unlock rule (`[new_stage]`, `docs/CAMPAIGN.md` section 7) | done; one stage, reads the base stage's towns, scripts and music (OGRE-68) |
 | Event scripts and campaigns | event script interpreter and tables decoded (`docs/EVENTS.md`), all 1713 scripts exported as a listing, `[events]` mod section done; most opcode meanings, campaign structure todo |
 
 ## Milestone 5: platforms and release

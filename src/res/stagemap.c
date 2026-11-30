@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "res/fsutil.h"
+#include "res/lz.h"
 #include "res/lzblock.h"
 #include "res/png.h"
 #include "res/table.h"
@@ -159,6 +160,43 @@ static int hexv(int c) {
     return -1;
 }
 
+// Parse the TSV text (H rows of W two digit hex cells) into the block buffer. 0, or -1 with a message naming label:line:column.
+static int parse_cells(uint8_t *all, const StageMapInfo *m, const char *text, const char *label, char *err, size_t errlen) {
+    int W = 32 * m->w, H = 32 * m->h, line = 0, y = 0;
+    const char *p = text;
+    while (*p) {
+        const char *nl = strchr(p, '\n');
+        const char *end = nl ? nl : p + strlen(p);
+        const char *lend = end;
+        line++;
+        if (lend > p && lend[-1] == '\r') lend--;
+        if (lend == p || *p == '#') { p = nl ? nl + 1 : end; continue; }
+        if (y >= H) { seterr(err, errlen, "%s:%d: more than %d rows", label, line, H); return -1; }
+        int x = 0;
+        const char *c = p;
+        for (;;) {
+            const char *t = c;
+            while (t < lend && *t != '\t') t++;
+            int col = x + 1;
+            if (x >= W) { seterr(err, errlen, "%s:%d:%d: more than %d columns", label, line, col, W); return -1; }
+            int h1 = t - c == 2 ? hexv(c[0]) : -1, h2 = t - c == 2 ? hexv(c[1]) : -1;
+            if (h1 < 0 || h2 < 0) {
+                seterr(err, errlen, "%s:%d:%d: bad tile number '%.*s' (two hex digits)", label, line, col, (int)(t - c), c);
+                return -1;
+            }
+            *tile_at(all, m, x, y) = (uint8_t)(h1 << 4 | h2);
+            x++;
+            if (t >= lend) break;
+            c = t + 1;
+        }
+        if (x != W) { seterr(err, errlen, "%s:%d:%d: expected %d columns, found %d", label, line, x + 1, W, x); return -1; }
+        y++;
+        p = nl ? nl + 1 : end;
+    }
+    if (y != H) { seterr(err, errlen, "%s:%d: expected %d rows, found %d", label, line, H, y); return -1; }
+    return 0;
+}
+
 int stagemap_apply(uint8_t **img, size_t *size, int stage, const char *text, const char *label, char *err,
                    size_t errlen) {
     StageMapInfo m;
@@ -169,38 +207,8 @@ int stagemap_apply(uint8_t **img, size_t *size, int stage, const char *text, con
     uint8_t *orig = malloc((size_t)m.cols * m.rows * BLOCK_BYTES);
     if (!orig) { free(all); seterr(err, errlen, "out of memory"); return -1; }
     memcpy(orig, all, (size_t)m.cols * m.rows * BLOCK_BYTES);
-    int W = 32 * m.w, H = 32 * m.h, rc = -1, line = 0, y = 0;
-    const char *p = text;
-    while (*p) {
-        const char *nl = strchr(p, '\n');
-        const char *end = nl ? nl : p + strlen(p);
-        const char *lend = end;
-        line++;
-        if (lend > p && lend[-1] == '\r') lend--;
-        if (lend == p || *p == '#') { p = nl ? nl + 1 : end; continue; }
-        if (y >= H) { seterr(err, errlen, "%s:%d: more than %d rows", label, line, H); goto done; }
-        int x = 0;
-        const char *c = p;
-        for (;;) {
-            const char *t = c;
-            while (t < lend && *t != '\t') t++;
-            int col = x + 1;
-            if (x >= W) { seterr(err, errlen, "%s:%d:%d: more than %d columns", label, line, col, W); goto done; }
-            int h1 = t - c == 2 ? hexv(c[0]) : -1, h2 = t - c == 2 ? hexv(c[1]) : -1;
-            if (h1 < 0 || h2 < 0) {
-                seterr(err, errlen, "%s:%d:%d: bad tile number '%.*s' (two hex digits)", label, line, col, (int)(t - c), c);
-                goto done;
-            }
-            *tile_at(all, &m, x, y) = (uint8_t)(h1 << 4 | h2);
-            x++;
-            if (t >= lend) break;
-            c = t + 1;
-        }
-        if (x != W) { seterr(err, errlen, "%s:%d:%d: expected %d columns, found %d", label, line, x + 1, W, x); goto done; }
-        y++;
-        p = nl ? nl + 1 : end;
-    }
-    if (y != H) { seterr(err, errlen, "%s:%d: expected %d rows, found %d", label, line, H, y); goto done; }
+    int rc = -1;
+    if (parse_cells(all, &m, text, label, err, errlen) != 0) goto done;
     // Store into a copy of the image so a failure leaves it unchanged.
     uint8_t *cp = malloc(*size);
     if (!cp) { seterr(err, errlen, "out of memory"); goto done; }
@@ -290,4 +298,44 @@ int terrain_apply(uint8_t **img, size_t *size, const char *text, const char *lab
     }
     free(d);
     return rc;
+}
+
+// A map for a new stage (OGRE-68): the TSV text has the size of the map (W x H cells, each 64, 96 or 128) and is cut into
+// 64x64 blocks (x first, cells outside W x H are 0), each LZ compressed.
+int stagemap_new(const char *text, const char *label, StageMapNew *out, char *err, size_t errlen) {
+    int W = 0, H = 0;
+    for (const char *p = text; *p;) {            // size: columns of the first data row, number of data rows
+        const char *nl = strchr(p, '\n');
+        const char *end = nl ? nl : p + strlen(p);
+        const char *lend = end;
+        if (lend > p && lend[-1] == '\r') lend--;
+        if (lend != p && *p != '#') {
+            if (!H) { W = 1; for (const char *c = p; c < lend; c++) if (*c == '\t') W++; }
+            H++;
+        }
+        p = nl ? nl + 1 : end;
+    }
+    if (W < 64 || W > 128 || W % 32 || H < 64 || H > 128 || H % 32) {
+        seterr(err, errlen, "%s: the map is %d x %d cells; its width and height must each be 64, 96 or 128", label, W, H);
+        return -1;
+    }
+    StageMapInfo m = { W / 32, H / 32, (W / 32 + 1) / 2, (H / 32 + 1) / 2, 0 };
+    uint8_t *all = calloc((size_t)m.cols * m.rows, BLOCK_BYTES);
+    if (!all) { seterr(err, errlen, "out of memory"); return -1; }
+    if (parse_cells(all, &m, text, label, err, errlen) != 0) { free(all); return -1; }
+    memset(out, 0, sizeof *out);
+    out->w = m.w;
+    out->h = m.h;
+    out->nblocks = m.cols * m.rows;
+    for (int i = 0; i < out->nblocks; i++) {
+        out->blocks[i] = lz_compress(all + (size_t)i * BLOCK_BYTES, BLOCK_BYTES, &out->len[i]);
+        if (!out->blocks[i]) { seterr(err, errlen, "out of memory"); stagemap_new_free(out); free(all); return -1; }
+    }
+    free(all);
+    return 0;
+}
+
+void stagemap_new_free(StageMapNew *m) {
+    for (int i = 0; i < 4; i++) free(m->blocks[i]);
+    memset(m, 0, sizeof *m);
 }

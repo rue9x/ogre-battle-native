@@ -186,6 +186,7 @@ int main(int argc, char **argv) {
     itemov_install();
     if (g_force_slot >= 0) hook_register(HOOK_KEY(3, 0xEC5F, 1, 1), force_class_hook, "force_class");
     classov_install();
+    stageov_install();
     endov_install();
     sram_init(o->no_sram);
     recomp_init();

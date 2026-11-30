@@ -35,6 +35,17 @@ int stagemap_apply(uint8_t **img, size_t *size, int stage, const char *text, con
 // 768 tiles x 4 quarter bytes at file 0x10811F loaded through the split pointer LZB_TERRAIN_WORD / LZB_TERRAIN_BANK.
 #define TERRAIN_BLOCK 0x10811Fu
 #define TERRAIN_BYTES (768 * 4)
+// New stage maps (OGRE-68): the blocks of a map that is not in the image (served by the stage overlay, src/core/stageov.c).
+typedef struct {
+    int w, h;              // size in 32-tile units (2..4)
+    int nblocks;           // (w + 1) / 2 * ((h + 1) / 2), x first
+    uint8_t *blocks[4];    // LZ compressed 64x64 blocks (malloc'd)
+    size_t len[4];
+} StageMapNew;
+// Parse a map TSV of any size (64, 96 or 128 cells each way). 0, or -1 with a message naming label:line:column.
+int stagemap_new(const char *text, const char *label, StageMapNew *out, char *err, size_t errlen);
+void stagemap_new_free(StageMapNew *m);
+
 // Installer: write <pack_dir>/maps/terrain.tsv (rows = pool tile + 1, columns q0..q3, decimal).
 int terrain_write_pack(const char *pack_dir, const uint8_t *img, size_t size, char *err, size_t errlen);
 // Mods: apply an overlay TSV (any rows/columns); the block is recompressed, in place or relocated.

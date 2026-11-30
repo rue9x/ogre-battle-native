@@ -43,6 +43,11 @@ int itemov_try(uint32_t a, uint8_t *out);
 extern int g_classov_on;
 void classov_install(void);         // after the mods are applied
 int classov_text_try(uint32_t a, uint8_t *out);
+// A stage added by a mod (src/core/stageov.c): hooks on the world map and memory windows / table shadows.
+extern int g_stageov_on;
+void stageov_install(void);         // after the mods are applied
+void stageov_mem_init(void);        // at the end of mem_init
+int stageov_try(uint32_t a, uint8_t *out);
 // Ending selection rules (src/core/endov.c): replaces the selector 05:B932 when a mod has [endings].
 void endov_install(void);           // after the mods are applied
 

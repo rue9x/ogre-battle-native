@@ -262,3 +262,71 @@ at Peace", closing line "And so the kingdom was born, and the hero walked away."
 
 - Screenshots (scratch only, not committed): `SCENE 1 Beginning` card, `The Castle of Warren` card after poking the flag, scroll with a moved location, scroll with a changed link.
 - Mods: `[table] schema = locations`, `schema = stage_links` and `schema = location_labels` (`docs/MODDING.md`). An unchanged install keeps `data/base` byte-identical to what the installer wrote before (the tables only add TSV exports; the program image is built from the same ROM bytes).
+
+## 7. Adding a stage (OGRE-68)
+
+A mod can add one stage, id 30, with the `[new_stage]` section (docs/MODDING.md "New stages", example
+`examples/mods/new-stage`). Why this way and not by growing the tables: docs/DECISIONS.md D6. Grades as above.
+
+### 7.1 Survey: where the stage number is used
+
+Stages are numbered 0..29 in `$15FC`. Everything below is indexed by it.
+
+| What | Where | Count / stride | Grade |
+|---|---|---|---|
+| Stage loader (sets up one stage) | `05:8000`, stage `$15FC`, X = 2 * stage | 12 tables, below | verified (game): `--trace-call 05:8000` at the stage start |
+| `05:D173` word -> `$1655`; `05:D1AF` byte -> `$15FD`; `05:D407` byte -> `$1631`; `05:D425` byte -> `$1632` (unit count compared at `05:81D8`); `05:D38F` word -> `$1600`; `05:D1CD` byte (swaps the two first towns of the arrays `$1A95`, `$1B0D`) | bank 05 | 1 or 2 bytes per stage | verified (code); meanings guess |
+| `05:D3CB` word -> list of 10 x 2 words -> `$1CC7`, `$1CDB`; `05:D29F` -> 16 bytes -> `$1606`; `05:D2DB` and `05:D317` -> 8 bytes each -> `$1616`, `$161E`; `05:D263` and `05:D1EB` -> byte lists ended by `FE` -> `$1C4E` (count `$1604`), `$1C9D` (count `$1605`) | bank 05 | one word per stage | verified (code) |
+| `05:D227` word -> the town list: 9-byte records (the `cities` table) ended by `FFFE`; fills `$1B85`, `$1BAD`, `$1BFD`, `$1BFE`, `$1C25`, `$1C26`, `$1C9E` | bank 05 | one word per stage | verified (game: stage 0..2 lists match `cities`) |
+| `05:D353` word -> roster (`stage_units`: 10 records of 11 bytes, 12 for stage 24) -> `$15FE`, read as `$15FE + 11 * n` by `05:81E1` / `05:8241` | bank 05 | one word per stage | verified (game) |
+| town state `7E:8600 + 40 * stage` copied to `$1C4D..` and `$1C76..` by `05:83A8` | WRAM, filled at new game | 40 bytes per stage | verified (code) |
+| HDMA table choice `05:D443` (read at `00:B9DC`, `05:AA5C`) | bank 05 | 1 byte per stage | verified (code) |
+| Map: `00:D2B7` record of 4 bytes (width, height, address of the block pointers) and `00:CFF9` graphics record index, read by `00:CF3A` / `00:D6A1` with A = stage | bank 00 | 4 and 1 bytes per stage | verified (game); GRAPHICS.md 3.9 |
+| Names and titles `11:EB7A`, `11:E9DB` (sections 1 and 2); shops (5 bytes), encounters (3 x 3), music type (`stage_music_type`), dialogue block `117 + stage` (docs/TEXT.md), event tables `stage_start` / `town` (docs/EVENTS.md) | banks 05, 07, 11 | 30 entries each | verified (code) |
+| Clear flags `$1723 + stage` | WRAM `$1723..$1740` | 30 bytes, directly followed by the seven conditional flags `$1741..$1747`, then `$1748` (used by `05:96AE`): the array cannot grow | verified (code) |
+| Unlock state `7F:7000 + stage` (0 hidden, 1 selectable, 2 cleared) | `04:B5AA` loop `CPX #$1D` (stages 0..28), `04:B620` loop X = 28..0 | 29 bytes | verified (game) |
+| World-map objects 3..33: positions `04:83BE`, labels (frames 11..41) | `04:838F` (3..33), `04:B50D` selection (3..32), `04:B55A` scroll (3..32): object 33 is the SAVE plaque, object 32 is stage 29's location | 31 objects | verified (game) |
+| Save data | per slot 2734 bytes (`7E` unit arrays etc.); the clear flags and event flags are bit-packed: event flags (`7E:8D08 + n`, n up to at least 0x21F) end at slot + `0xA5C`, `$1723 + n` (30 flags) and `$1741..` follow at slot + `0xA5D`; checksum at slot + `0xAA9` | 3 slots x `0xAAE` | verified (game: pokes change those bits) |
+| Stage numbers named in code | 0 (`00:AD4D` first-stage tutorial, `02:80DE`), 6 (`05:96AC`, `05:A9D5`), 17 (`05:9AB0`), 24 (`05:81F5`, `05:9AB7`, `05:A524`: two-part last story stage), 29 (`04:AB8C`, `05:B50F`, `05:A524`, ending 12), `>= 32` (`05:BFE4`: the ending scenes use `$20` / `$21`) | | verified (code) |
+
+Consequences: no table is indexed by a stage count that can be raised, and the flag array is full. A real stage number 30 would need a
+hook at each of the loader's 12 reads, the map and graphics records, the title card, 12 flag sites and the save packing.
+
+### 7.2 What a new stage is
+
+A new stage (id 30) is a **copy of a base stage** (`base`, 0..29): while it is played `$15FC` is the base stage, so the stage loader,
+the towns, music, scripts, rules and the clear test all read the base stage's tables. A mod replaces:
+
+| Part | How | Grade |
+|---|---|---|
+| name (stage card after the first visit), title (the first visit: "SCENE n" and the title) | shadow of the base row of `11:EB7A` / `11:E9DB`, text window `11:7C00` | verified (game): the card shows "SCENE 2 Ripples" |
+| map | shadow of the base row of `00:D2B7` (width, height, block pointer address `00:6000`), block pointers and the LZ blocks in the windows (banks 00, 05..0A at `6000`); tile numbers use the base stage's graphics record and terrain (so the base must have the tile set the map needs) | verified (game): the pond cells are in the map copy `7F:8000` |
+| roster | shadow of the base row of `05:D353` -> window `05:6000`, 10 records of 11 bytes | verified (game): the unit creation routine reads `Y = 6000`, unit slot 100 has the mod's class |
+| place and plaque on the world map | rows 30 of `locations` and `location_labels` (object 32), written by the mod loader | verified (game) |
+| unlock rule | native: the marker is selectable when every stage of `unlock_after` has its flag `$1723 + s` set; hidden before | verified (game) |
+
+Not replaceable (the base stage's are used): towns (`cities`), shops, encounters, music, scripts, rules, tile set and terrain, the
+number of units the stage counts (`05:D425`). A map with more towns than the base stage has records is not supported.
+
+### 7.3 Native parts (`src/core/stageov.c`)
+
+| Block | Does |
+|---|---|
+| `04:AC14` (A = label frame of the location under the cursor) | frame 40 (object 32, "stage 29"): start the new stage: save the base stage's clear flag in `7E:8F21`, put the new stage's own flag in `$1723 + base`, set `7E:8F1F` = 1, `$15FC` = base, go on at `04:AC1A` |
+| `04:B5AA` (the world map opens) | when `7E:8F1F` is set: new stage's flag = `$1723 + base`, give the base stage its own flag back, clear `7E:8F1F` |
+| `04:B620` (marker loop `LDX #$1C`) | set `7F:701D` (0, 1 or 2) and start the original loop at X = 29, so object 32 gets the markers of the other stages |
+
+The three event flags are `0x217` (active), `0x218` (new stage cleared), `0x219` (saved base flag), bytes `7E:8F1F..8F21`; the game
+does not use them (its scripts use 0..0x216) and saves them with the other event flags (checked: the Data Save has bit 0 of
+slot + `0xA5B` and `0xC0` at slot + `0xA5D` after the new stage, and Continue gives the cleared stage). A save in the middle of the stage
+(the game only saves after a stage, on the world map; a save state works anywhere) keeps the swap: loading it plays on and the clear
+restores both flags.
+
+### 7.4 Evidence
+
+`tests/run_new_stage_check.py` (CTest `new_stage`, needs an install): cold boot, the example mod, no save state. Stage 0 not cleared:
+`7F:701D` = 0; cleared (`$1723` poked at frame 7250): 1 and the plaque "THE POND" under the cursor (label frame 40); started: `$15FC` = 1,
+`$15FE` = `6000`, slot 100 has class 24, the pond is in the map copy, the card shows "SCENE 2 Ripples"; cleared (the boss slots `$0EFE/$0EFF`
+held at `$FF`): `05:A4D5` runs, then `7F:701D` = 2, `$1724` = 0 again, `7E:8F20` = 1; Data Save then Continue: the same; a save state during the
+stage, loaded in a new run: the same clear. The per-frame state hashes of a recompiled build and `--interp` are identical (9,000 frames in the test: start of the stage; 21,000 frames
+checked by hand: start, clear, Data Save, world map). Without mods the hash is unchanged (no hook is registered, no page is touched).

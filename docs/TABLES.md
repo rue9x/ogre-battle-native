@@ -646,3 +646,21 @@ Gaps: a unit placed only by the organise screen was not run (the unit's `$0DCD` 
 itself was not seen running in game: the new-game party is not made through `03:EC5F`, so `--force-class` cannot reach it); the unit list / status screens' use of `02:9594`, `02:C275`, `02:F9C7`
 was not seen in game (same replacement as the map and battle sites); an `encounters` battle was not started (the enemy was tested
 by poking the class into an enemy unit, creation from `encounters` / `stage_units` was tested in OGRE-61).
+
+## Stage overlay (OGRE-68): a stage added by a mod
+
+The per-stage tables cannot grow (docs/CAMPAIGN.md 7.1 lists all of them with their readers: the 12 pointer tables of the stage loader
+`05:8000`, `05:D443`, the map record `00:D2B7`, the graphics record index `00:CFF9`, the name and title pointers, `cities`, `shops`,
+`encounters`, `stage_units`, the flags `$1723..` and the unlock state `7F:7000..`). Like items and classes, the new stage is therefore kept
+by the engine and answered when the original tables are read. It is not a table of its own: `[new_stage]` (docs/MODDING.md "New stages")
+points at a small INI file. The rows it touches:
+
+| Table | Row | New stage |
+|---|---|---|
+| `locations` | 30 (object 32, the hidden location of stage 29) | `x`, `y` of the stage file; the original row is (232,88) |
+| `location_labels` | 30 | `label` of the stage file; the original is "DRAGON'S HAVEN" |
+| `stage_names`, `scene_titles` | base stage's row | not written: the engine serves the name and the title (text window `11:7C00`) while the stage is played |
+| `stage_units` | base stage's rows | not written: the engine serves the roster (window `05:6000`) |
+| `stage_links` | | not changed: the unlock rule is the stage file's `unlock_after` (the 40 bytes list stages 0..28 only) |
+
+Tested: `tests/test_stageext.c` (parsing, windows, shadows, unlock rule, errors), `tests/run_new_stage_check.py` (in game).

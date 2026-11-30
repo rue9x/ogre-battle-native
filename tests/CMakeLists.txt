@@ -1,5 +1,5 @@
 # Plain C tests, no framework. Each test is an executable that exits 0 on success.
-foreach(t test_ini test_crc32 test_pack test_rom test_table test_text test_mod test_lz test_dialogue test_png test_gfx test_brr test_audio test_song test_sfx test_events test_bust test_stagemap test_terrain test_itemext test_classext test_endrules test_credits test_sprites)
+foreach(t test_ini test_crc32 test_pack test_rom test_table test_text test_mod test_lz test_dialogue test_png test_gfx test_brr test_audio test_song test_sfx test_events test_bust test_stagemap test_terrain test_itemext test_classext test_endrules test_credits test_sprites test_stageext)
   add_executable(${t} ${t}.c)
   target_link_libraries(${t} PRIVATE ogre_res m)
   add_test(NAME ${t} COMMAND ${t})
@@ -90,4 +90,15 @@ if(OGRE_TEST_INSTALL)
   add_test(NAME late_states
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_late_states_check.py
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL})
+endif()
+
+# A stage added by a mod (OGRE-68): world map, start, clear, Data Save / Continue, save state, from a cold boot with the example
+# mod examples/mods/new-stage. Needs an install. With OGRE_TEST_RECOMP (a recompiled build) it also compares hashes with --interp.
+if(NOT OGRE_TEST_RECOMP AND DEFINED ENV{OGRE_TEST_RECOMP})
+  set(OGRE_TEST_RECOMP "$ENV{OGRE_TEST_RECOMP}")
+endif()
+if(OGRE_TEST_INSTALL)
+  add_test(NAME new_stage
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_new_stage_check.py
+                   ${CMAKE_SOURCE_DIR} $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} "${OGRE_TEST_RECOMP}")
 endif()

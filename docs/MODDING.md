@@ -40,6 +40,9 @@ block = 117             ; 117..152
 file = map.tsv
 stage = 0               ; 0..29
 
+[new_stage]             ; adds a stage (see "New stages")
+file = stage.ini
+
 [events]                ; the stage event scripts (see "Events"), a full listing or a partial one
 file = events.txt
 
@@ -97,9 +100,9 @@ a window, and prints:
   such as `endings` and `credits`;
 - conflicts: an item written by two or more mods, naming both mods with file and line (the first
   mod and the later one that wins). Items are a table cell (id and column), a dialogue string, a
-  song, sample, graphics block, new sprite sheet or map sprite slot or stage map, an events script or table line. A whole-list section
+  song, sample, graphics block, new sprite sheet or map sprite slot or stage map, the new stage, an events script or table line. A whole-list section
   (`[endings]`, `[credits]`, `[sfx]`, `[terrain]`, a full events listing) overlaps every other change
-  of the same kind. New rows of `items` and `classes` (above the base range) are listed as `new id N`.
+  of the same kind. New rows of `items` and `classes` (above the base range) and the new stage are listed as `new id N`.
   A conflict is a warning, not an error: it can be intended (a mod that patches another);
 - errors, each with mod, file and line, as the game prints them. A mod stops at its first
   error. The other mods are still checked.
@@ -547,6 +550,55 @@ id	c1	c2	c3
 The exported PNG of a sheet with a known palette (`palette = rom ...` in `graphics.ini`) shows
 the original colours; a palette mod does not change the PNGs.
 
+## New stages
+
+A mod can add one stage, id 30, with a `[new_stage]` section (example: `examples/mods/new-stage`; why and how it works:
+docs/DECISIONS.md D6 and docs/CAMPAIGN.md "Adding a stage"). The stage plays as a copy of a **base stage**: everything the mod
+does not replace (towns, shops, encounters, music, scripts, rules, tile set and terrain) is read from the base stage. The section
+names a stage file, a small INI file inside the mod directory:
+
+```ini
+[mod]
+name = New Stage
+
+[new_stage]
+file = stage.ini
+```
+
+```ini
+[stage]
+base = 1                  ; required: 0..29, the stage whose tables the new stage reads
+name = The Pond Keep      ; stage card after the first visit (up to 40 bytes, {XX} escapes as in tables)
+title = Ripples           ; the title on the first visit ("SCENE n" and the title)
+unlock_after = 0          ; stages that must be cleared first (numbers 0..29, spaces or commas); none = always selectable
+x = 216                   ; world-map position, as in `locations` (0..255; give both)
+y = 150
+label = @25 C6:6 8E:6 88:6 6C:4 AE:6 AC:6 AA:6 86   ; the plaque, as in `location_labels`
+map = map.tsv             ; a stage map file (see "Stage maps"), 64, 96 or 128 cells each way
+units = units.tsv         ; the roster, columns as in `stage_units`
+```
+
+Every key except `base` is optional: a part that is not given is the base stage's. Paths stay inside the mod directory. Errors name
+the file and key. A later mod that also has `[new_stage]` replaces the stage (the mod check lists the stage as `new id 30` and
+reports the overlap).
+
+- **Place on the world map.** The new stage uses the hidden location of stage 29: `x`, `y` and `label` are written into row 30 of
+  `locations` and `location_labels` (a mod can also write that row with `[table]`; `new_stage` wins when it loads later). The marker
+  is hidden until every stage of `unlock_after` is cleared, then selectable, and drawn as cleared after the new stage was cleared
+  (its own clear flag, saved with the game; the base stage's flag is not touched). `label` shares the fixed block of
+  `location_labels`, see there. Stage 29 itself can still be reached by the `FIRESEAL` name code.
+- **Map.** The file has the format of `maps/stage_NN.tsv` (hex tile numbers, rows top to bottom; comment lines are skipped) and any
+  size of 64, 96 or 128 cells each way (not only that of the base stage). The tiles are drawn and walked with the **base stage's**
+  tile set and terrain, so start from the base stage's own map file (the example's `gen.py` does that from your install). The
+  compressed blocks of all new maps must fit 6 windows of 8 KB; the error says when they do not.
+- **Roster.** `units.tsv` has a header with the columns `class`, `b0`, `b2` .. `b10` (as in `stage_units`, an `id` column is ignored)
+  and up to 10 rows, one per record; records not listed are unused. `class` can be a new class. A stage that counts a number of
+  units in the base stage (`05:D425`) keeps counting that number.
+- **Towns, scripts, music** are the base stage's. Choose the base accordingly (a stage with the towns your map has, no scripted
+  opening). A map with more towns than the base stage has town records is not supported.
+- **Limits.** One new stage. Its scene number on the card ("SCENE n") is the game's own count. The mod ships map and roster files
+  that are derived from the game: generate them from the user's install (see `gen.py` of the example), never store game data.
+
 ## Stage dialogue
 
 Story and tutorial text lives in 36 compressed blocks, numbered 117..152 (117 holds the first
@@ -954,7 +1006,7 @@ each one and runs 300 frames headless.
 
 ## Limits
 
-Tables have the sizes of the original game. Items (ids 201..254, see "New items") and template classes (ids 126..254, see "New classes") can be added.
+Tables have the sizes of the original game. Items (ids 201..254, see "New items"), template classes (ids 126..254, see "New classes") and one stage (id 30, see "New stages") can be added.
 Many event opcodes are not named yet. Songs, instruments and instrument samples are. Only the palettes listed under "Palettes" can be edited. Stage dialogue can be edited, but not
 added to beyond the size limit above. Graphics can be replaced but keep their size, except that new battle sprite sheets (16) and map sprites (10) can be added for new classes (see "New unit art"); portrait busts cannot be added. Both are tracked in
 [ROADMAP.md](ROADMAP.md) (Milestone 4).
