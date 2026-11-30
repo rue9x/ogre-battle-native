@@ -87,6 +87,7 @@ static int edge_scroll(int x, int y) {
 }
 
 static int map_move_cursor(void) {
+    ui_begin_targets("map cursor");
     if (ui_motion_age() > 1) last_motion = ui_motion_serial(); // motion while another screen was up
     int x, y, moved = 0;
     UiClick button;

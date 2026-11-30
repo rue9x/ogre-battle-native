@@ -102,7 +102,9 @@ static int text_cell_rect(int cell_col, int cell_row, int ncols, int *x, int *y,
         int gx, gy;
         int grid = sprite_grid_origin(0x000, &gx, &gy);
         if (grid && (gy - wy > 24 || wy - gy > 24)) { wx = gx; wy = gy; }
-        if (wx >= -256 && wx < 256 && wy >= -256 && wy < 256) {
+        // A box drawn on a scene with its own text origin row (org_row > 0, e.g. the "pull a card?" question
+        // over the zoomed-in town on the stage map) counts its rows from that origin: use the sprite grid.
+        if (!(grid && org_row) && wx >= -256 && wx < 256 && wy >= -256 && wy < 256) {
             *x = wx + 6 * cell_col - 2;
             *y = wy + 16 * cell_row - 1;
             return 1;

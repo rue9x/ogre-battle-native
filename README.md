@@ -112,7 +112,7 @@ into controller presses:
 | Name entry grid | `04:EA8F` | `src/game/name_entry.c` |
 | Text windows: dialogue choices (Tarot questions, yes/no, unit lists, battle plan and Tarot lists, shop item lists, ...) | `00:E8C7` | `src/game/text_engine.c` |
 | Amount prompt (how many to buy) | `00:DD22` | `src/game/text_engine.c` |
-| "Next page" / info boxes / messages | `00:DBAF`, `00:DE0F`, `02:8505` | `src/game/prompts.c` |
+| "Next page" / info boxes / messages, town info plaque | `00:DBAF`, `00:DE0F`, `02:8505`, `05:CE48` | `src/game/prompts.c` |
 | World-map scroll (pick the next stage): hover moves the hand, click starts the stage, edge scrolling | `04:ABEF` | `src/game/scroll_map.c` |
 | Tarot card pick (fan of 16 cards) | `04:F4A6` | `src/game/tarot_deck.c` |
 | World map: cursor follows the pointer, click commands (select unit, choose destination, ...), edge scrolling | `00:B1E0`, `00:AF87`, `00:B590` | `src/game/world_map.c` |

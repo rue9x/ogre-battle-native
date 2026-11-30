@@ -27,7 +27,9 @@ input, **gap** = still keyboard / pad only.
 | "Congratulations" stage-clear screen (bonus money) | stage clear, same route | no input: timer driven (`05:A4D5` at 15658, ending script `05:C132` at 16862 with no input, clicks or pad) | same method |
 | Credits (staff roll) and copyright screen | after the ending script (`05:C832`) | no input: timer driven | per-frame `--hash` of `credits.state`, 3000 frames, with and without clicks: identical |
 | Last screen ("Chaos Frame / Conquest", Tarot card) | after the copyright screen, about 12000 frames after the credits start | no input: the game waits forever here (no reset in 100000 frames; A, B, START, X, Y, SELECT held for 60 frames do nothing). Reset the console to leave | `final.state`: clicks leave the per-frame hash unchanged |
-| Rarely seen event screens (town events, recruit) | later stages | gap: not reached by the late states; the generic text, choice and prompt hooks cover them where they use the same routines | - |
+| Stage 0 played from the first unit to the stage clear | `tools/stage_route.py` (cold boot, 82000 frames, `--click` only; CTest `stage_clear_mouse`) | mouse: unit window (MOVE icon), march destination on the map, "unit / town" choice box, town and temple scripts, Warren's boss meetings, the battle, the stage clear. Fixed on the way: the town info plaque (`05:CE48`, `prompts.c`, new) closes on a click; the "Do you wish to pull a card?" / "keep this card?" boxes took clicks at the wrong place (`text_engine.c`: rows of a box drawn over the zoomed-in town count from the scene's text origin); the map cursor now registers its click target owner (`world_map.c`) | the run reaches `05:B801` (town) 3 times, `05:B881` (boss meeting) 4 times, `05:B8A6` (after the battle round) and `05:A4D5` (Congratulations, bonus money 4508 Goth); the test also checks a screenshot of the Congratulations screen (orange text pixels). Screens checked by eye on screenshots: unit window, march, town plaque, "You liberated", card questions, Warren's pages, Lans (`Lans:My name is Lans...`), the battle, bonus money |
+| Town event, temple, recruit screens (stage 0) | the route above: Warren, the two liberated places (cards, tutorials), the hidden Walled City of Zeltenia (Lans, `recruit 01`) | mouse (the pages and yes/no lists use the generic text hooks) | same run |
+| Rarely seen event screens in later stages | later stages | gap: not reached; the generic text, choice and prompt hooks cover them where they use the same routines | - |
 
 ## Reaching late-game screens without save states
 
@@ -45,6 +47,20 @@ own name-entry codes, found at `04:EDD3` (the typed name is compared with string
 `--auto-dismiss`; the stage clear fires after about 7000 frames, ending number 12 plays (script `BD3B`), then the credits.
 `final` runs on to the last screen. Frames are deterministic from a cold boot (START at 1200, name entry from 1736).
 `tests/run_late_states_check.py` (CTest `late_states`, needs `OGRE_TEST_INSTALL`) checks all of the above.
+
+## Playing a stage by mouse
+
+`tools/stage_route.py` is the click list of a whole stage-0 run: title, new game, name `A`, the tarot questions and card, the
+world map, the stage-0 map (march, two liberated places, Warren four times, the hidden Walled City of Zeltenia, the boss
+battle), the stage-clear screen. It prints the `--click` arguments (`tools/stage_route.py`), or runs headless and counts the
+checkpoints (`tools/stage_route.py <ogre> <install>`). Tips for writing a route of your own:
+
+- One click per frame at most; a click lives 2 frames, so a click during a screen that is not waiting for one is lost.
+  Dialogue runs use one click every 30 to 100 frames (`F1-F2/step:x,y`).
+- `90,175` is both "next page" on a text page and "NO" on a yes/no list; use it for a run that may end with "Shall I repeat that?".
+- A unit that stands on a town gives a small choice box first: unit icon at `118,121`, town icon at `135,121` (the town icon only
+  shows the name and population plaque; the town scripts run when a unit arrives).
+- Edge scrolling: a hover (`,h`) at the border for 12 to 30 frames moves the map, then hover back to the middle.
 
 ## Notes
 
