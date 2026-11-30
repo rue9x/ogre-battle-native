@@ -177,10 +177,10 @@ static uint8_t *rebuild(const uint8_t *d, int n, const uint16_t *offs, const siz
     return o;
 }
 
-int dialogue_apply(uint8_t **img, size_t *size, int block, const char *tsv, const char *fname, char *err,
-                   size_t errlen) {
+int dialogue_build(const uint8_t *img, size_t size, int block, const char *tsv, const char *fname, uint8_t **out,
+                   size_t *outlen, char *err, size_t errlen) {
     size_t off, dlen, used;
-    uint8_t *d = load_block(*img, *size, block, &off, &dlen, &used, err, errlen);
+    uint8_t *d = load_block(img, size, block, &off, &dlen, &used, err, errlen);
     if (!d) return -1;
     int n = 0, rc = -1;
     uint16_t *offs = NULL;
@@ -200,12 +200,24 @@ int dialogue_apply(uint8_t **img, size_t *size, int block, const char *tsv, cons
                DLG_MAX_SIZE, nlen - DLG_MAX_SIZE);
         goto done;
     }
-    char what[700];
-    snprintf(what, sizeof what, "%s: block %d", fname, block);
-    if (lzblock_store(img, size, LZREF_MASTER(DLG_MASTER_BASE + block), nb, nlen, what, err, errlen) != 0) goto done;
+    *out = nb;
+    *outlen = nlen;
+    nb = NULL;
     rc = 0;
 done:
     free(d); free(offs); free(lens); free_repl(r, n); free(nb);
+    return rc;
+}
+
+int dialogue_apply(uint8_t **img, size_t *size, int block, const char *tsv, const char *fname, char *err,
+                   size_t errlen) {
+    uint8_t *nb;
+    size_t nlen;
+    if (dialogue_build(*img, *size, block, tsv, fname, &nb, &nlen, err, errlen) != 0) return -1;
+    char what[700];
+    snprintf(what, sizeof what, "%s: block %d", fname, block);
+    int rc = lzblock_store(img, size, LZREF_MASTER(DLG_MASTER_BASE + block), nb, nlen, what, err, errlen);
+    free(nb);
     return rc;
 }
 

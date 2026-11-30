@@ -44,7 +44,7 @@ int main(void) {
     CHECK(x->defined && x->base == 1 && x->namelen == 13 && !memcmp(x->name, "The Pond Keep", 13) && x->titlelen == 7);
     CHECK(x->unlock == (1u << 0 | 1u << 3) && x->has_pos && x->x == 216 && x->y == 150 && !strcmp(x->label, "@25 C6:6 8E"));
     CHECK(x->has_map && x->map.w == 2 && x->map.h == 2 && x->map.nblocks == 1 && x->has_units);
-    CHECK(stageext_finalize(&g_stageext, err, sizeof err) == 0);
+    CHECK(stageext_finalize(&g_stageext, NULL, 0, err, sizeof err) == 0);
 
     // roster window: bank 05 at 6000, 11 bytes per record, then unused records
     uint8_t v;
@@ -101,11 +101,85 @@ int main(void) {
     CHECK(stageext_unlocked(x, flags));
 
     // a stage with no map, units, names or rule replaces nothing and is always selectable
-    CHECK(load(dir, "[stage]\nbase = 29\n", err) == 0 && stageext_finalize(&g_stageext, err, sizeof err) == 0);
+    CHECK(load(dir, "[stage]\nbase = 29\n", err) == 0 && stageext_finalize(&g_stageext, NULL, 0, err, sizeof err) == 0);
     CHECK(!stageext_shadow(&g_stageext, 0, 0xD2B7 + 4 * 29, &v) && !stageext_shadow(&g_stageext, 5, 0xD353 + 58, &v) &&
           !stageext_shadow(&g_stageext, 0x11, 0xEB7A + 58, &v) && stageext_unlocked(&g_stageext, flags));
     flags[3] = 0;
     CHECK(stageext_unlocked(&g_stageext, flags));
+
+    // OGRE-71: the story of the stage. Scripts, town records with names, shop rows and a song, no game image.
+    put(dir, "ev.txt", "script a\n    say 5\n    end\nscript b\n    say 6\n    end\ntables\nstage_start a\nstage_script2 b\ntown 1 b\nopening a\n");
+    put(dir, "towns.tsv", "name\tpopulation\tmorale\tcompatibility\tshop\ttown_type\tbase\nHQ One\t9100\t70\t60\t255\t255\t255\n"
+                          "HQ Two\t14200\t30\t80\t255\t255\t255\nPond Inn\t5200\t66\t52\t1\t1\t0\n");
+    put(dir, "shops.tsv", "shop\titem1\titem2\titem3\titem4\titem5\n1\t165\t168\t169\t170\t171\n");
+    put(dir, "dlg.tsv", "id\ttext\n100\tHello\n");
+    CHECK(load(dir, "[stage]\nbase = 1\nunits = units.tsv\nevents = ev.txt\ntowns = towns.tsv\nshops = shops.tsv\ndialogue = dlg.tsv\n"
+                    "music = 9 1\n", err) == 0);
+    x = &g_stageext;
+    CHECK(x->has_events && x->ev.has_start && x->ev.start == 0x6001 && x->ev.script2 == 0x6003 && x->ev.town_set[1] && x->ev.town[1] == 0x6003);
+    CHECK(x->ev.has_opening && x->ev.opening == 0x6001 && x->ev.code[0] == 0 && x->ev.code[1] == 0x64 && x->ev.code[2] == 0);
+    CHECK(x->has_towns && x->ntowns == 3 && x->shops_set == 2 && x->has_music && x->music_upload == 9 && x->dialogue);
+    CHECK(stageext_finalize(&g_stageext, NULL, 0, err, sizeof err) == 0);   // no image: the dialogue block is not built
+    // the town records: bank 05 after the roster (110 bytes), ended by the word FFFE
+    CHECK(x->town_list == 0x6000 + 110);
+    CHECK(stageext_shadow(x, 5, 0xD227 + 2, &v) == 1 && v == (x->town_list & 0xff) && stageext_shadow(x, 5, 0xD227 + 3, &v) == 1 && v == (x->town_list >> 8));
+    CHECK(stageext_shadow(x, 5, 0xD227 + 4, &v) == 0);
+    CHECK(stageext_window(x, 5, x->town_list + 2 * 9 + 6, &v) == 1 && v == 1);       // record 2: shop 1
+    CHECK(stageext_window(x, 5, x->town_list + 2, &v) == 1 && v == (9100 & 0xff));
+    CHECK(stageext_window(x, 5, x->town_list + 27, &v) == 1 && v == 0xFE && stageext_window(x, 5, x->town_list + 28, &v) == 1 && v == 0xFF);
+    // the name: the record's name_ref points at a word in bank 09 that points at the string
+    uint8_t lo, hi;
+    CHECK(stageext_window(x, 5, x->town_list, &lo) && stageext_window(x, 5, x->town_list + 1, &hi));
+    uint32_t ref = lo | (uint32_t)hi << 8, str;
+    CHECK(stageext_window(x, 9, ref, &lo) && stageext_window(x, 9, ref + 1, &hi));
+    str = lo | (uint32_t)hi << 8;
+    CHECK(stageext_window(x, 9, str, &v) == 1 && v == 'H' && stageext_window(x, 9, str + 6, &v) == 1 && v == 0);
+    // scripts: bank 07 from 6000 (byte 0 only ends), the lists after them; shadows of the pointer tables
+    CHECK(stageext_window(x, 7, 0x6000, &v) == 1 && v == 0 && stageext_window(x, 7, 0x6001, &v) == 1 && v == 0x64);
+    CHECK(stageext_shadow(x, 7, 0x8782 + 2, &v) == 1 && v == 0x01 && stageext_shadow(x, 7, 0x8782 + 3, &v) == 1 && v == 0x60);
+    CHECK(stageext_shadow(x, 7, 0x87BE + 2, &v) == 1 && v == 0x03);
+    CHECK(x->town_scripts == 0x6005 && x->list2_scripts == 0x6005 + 6);
+    CHECK(stageext_shadow(x, 7, 0x84AE + 2, &v) == 1 && v == 0x05 && stageext_shadow(x, 7, 0x87FA + 2, &v) == 1 && v == 0x0B);
+    CHECK(stageext_window(x, 7, 0x6005 + 2, &v) == 1 && v == 0x03 && stageext_window(x, 7, 0x6005, &v) == 1 && v == 0x00);   // town 1 own, 0 null
+    // shop row 1, music type and scene_music row 25
+    for (int k = 0; k < 5; k++) CHECK(stageext_shadow(x, 7, 0xCACA + 5 + k, &v) == 1 && v == (k ? 167 + k : 165));
+    CHECK(stageext_shadow(x, 7, 0xCACA + 4, &v) == 0 && stageext_shadow(x, 7, 0xCACA + 10, &v) == 0);
+    CHECK(stageext_shadow(x, 5, 0xD443 + 1, &v) == 1 && v == STAGEEXT_MUSIC_TYPE && stageext_shadow(x, 5, 0xD443 + 2, &v) == 0);
+    CHECK(stageext_shadow(x, 5, 0xAB26 + 50, &v) == 1 && v == 9 && stageext_shadow(x, 5, 0xAB26 + 51, &v) == 1 && v == 1);
+    CHECK(stageext_shadow(x, 0, 0xFEB3 + 3, &v) == 0);                                        // no dialogue block without an image
+
+    // errors of the story keys name the file and line
+    CHECK(load(dir, "[stage]\nbase = 1\nevents = nothing.txt\n", err) != 0 && strstr(err, "nothing.txt"));
+    put(dir, "e1.txt", "script a\n    say 5\n    bogus 1\n    end\n");
+    CHECK(load(dir, "[stage]\nbase = 1\nevents = e1.txt\n", err) != 0 && strstr(err, "e1.txt:3"));
+    put(dir, "e2.txt", "script a\n    say 5\n    end\ntables\nstage_start nowhere\n");
+    CHECK(load(dir, "[stage]\nbase = 1\nevents = e2.txt\n", err) != 0 && strstr(err, "e2.txt:5") && strstr(err, "nowhere"));
+    put(dir, "e3.txt", "script a\n    say 5\n    end\ntables\ntown 1 a\ntown 1 a\n");
+    CHECK(load(dir, "[stage]\nbase = 1\nevents = e3.txt\n", err) != 0 && strstr(err, "e3.txt:6") && strstr(err, "twice"));
+    put(dir, "e4.txt", "script a\n    say 5\n    end\ntables\ntown 3 a\n");
+    CHECK(load(dir, "[stage]\nbase = 1\nevents = e4.txt\ntowns = towns.tsv\n", err) == 0);
+    CHECK(stageext_finalize(&g_stageext, NULL, 0, err, sizeof err) != 0 && strstr(err, "town 3") && strstr(err, "3 towns"));
+    put(dir, "t1.tsv", "name\tpopulation\tmorale\tcompatibility\tshop\ttown_type\tbase\nOnly\t1\t1\t1\t255\t0\t0\n");
+    CHECK(load(dir, "[stage]\nbase = 1\ntowns = t1.tsv\n", err) != 0 && strstr(err, "at least 2 towns"));
+    put(dir, "t2.tsv", "name\tpopulation\tmorale\tcompatibility\tshop\ttown_type\tbase\nA\t1\t1\t1\t30\t0\t0\n");
+    CHECK(load(dir, "[stage]\nbase = 1\ntowns = t2.tsv\n", err) != 0 && strstr(err, "t2.tsv:2") && strstr(err, "shop"));
+    {
+        char many[2000] = "name\tpopulation\tmorale\tcompatibility\tshop\ttown_type\tbase\n";
+        for (int i = 0; i < 21; i++) strcat(many, "Town\t100\t50\t50\t255\t0\t0\n");
+        put(dir, "t3.tsv", many);
+        CHECK(load(dir, "[stage]\nbase = 1\ntowns = t3.tsv\n", err) != 0 && strstr(err, "t3.tsv:22") && strstr(err, "more than 20 towns"));
+        char twenty[2000] = "name\tpopulation\tmorale\tcompatibility\tshop\ttown_type\tbase\n";
+        for (int i = 0; i < 20; i++) strcat(twenty, "Town\t100\t50\t50\t255\t0\t0\n");
+        put(dir, "t4.tsv", twenty);
+        CHECK(load(dir, "[stage]\nbase = 1\ntowns = t4.tsv\n", err) == 0 && g_stageext.ntowns == 20);
+        CHECK(stageext_finalize(&g_stageext, NULL, 0, err, sizeof err) == 0);
+    }
+    put(dir, "t5.tsv", "name\tname_ref\tpopulation\tmorale\tcompatibility\tshop\ttown_type\tbase\nA\t32768\t1\t1\t1\t255\t0\t0\nB\t1\t1\t1\t1\t255\t0\t0\n");
+    CHECK(load(dir, "[stage]\nbase = 1\ntowns = t5.tsv\n", err) != 0 && strstr(err, "t5.tsv:2") && strstr(err, "not both"));
+    put(dir, "s1.tsv", "shop\titem1\titem2\titem3\titem4\titem5\n30\t1\t1\t1\t1\t1\n");
+    CHECK(load(dir, "[stage]\nbase = 1\nshops = s1.tsv\n", err) != 0 && strstr(err, "s1.tsv:2") && strstr(err, "shop"));
+    CHECK(load(dir, "[stage]\nbase = 1\nmusic = 9\n", err) != 0 && strstr(err, "music"));
+    CHECK(load(dir, "[stage]\nbase = 1\nmusic = 9 300\n", err) != 0 && strstr(err, "music"));
 
     // errors name the file
     CHECK(load(dir, "[stage]\nname = x\n", err) != 0 && strstr(err, "mods/t/stage.ini") && strstr(err, "base"));
@@ -129,7 +203,7 @@ int main(void) {
     put(dir, "big.tsv", big);
     free(big);
     CHECK(load(dir, "[stage]\nbase = 1\nmap = big.tsv\n", err) == 0 && g_stageext.map.nblocks == 4);
-    CHECK(stageext_finalize(&g_stageext, err, sizeof err) == 0);
+    CHECK(stageext_finalize(&g_stageext, NULL, 0, err, sizeof err) == 0);
     stageext_reset();
 
     char cmd[500];

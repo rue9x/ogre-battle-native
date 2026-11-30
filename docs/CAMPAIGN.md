@@ -304,9 +304,19 @@ the towns, music, scripts, rules and the clear test all read the base stage's ta
 | roster | shadow of the base row of `05:D353` -> window `05:6000`, 10 records of 11 bytes | verified (game): the unit creation routine reads `Y = 6000`, unit slot 100 has the mod's class |
 | place and plaque on the world map | rows 30 of `locations` and `location_labels` (object 32), written by the mod loader | verified (game) |
 | unlock rule | native: the marker is selectable when every stage of `unlock_after` has its flag `$1723 + s` set; hidden before | verified (game) |
+| dialogue (OGRE-71) | the base stage's dialogue block (117 + base) with the mod's lines, compressed into a window; shadow of the block pointer `00:FEB3 + 3 * base` (lo, hi, bank). The block cache `$1666` is emptied when the stage starts and when the world map opens | verified (game): the buffer `7E:D028` holds the mod's lines |
+| scripts (OGRE-71) | assembled by the mod loader into bank 07 at `6000`; shadows of `07:8782` (the boss meeting), `07:87BE` (after the battle) and the lists `07:84AE`, `07:87FA` (one entry per town, the base stage's script where the mod gives none, a script that only ends beyond it) | verified (game): `--trace-call 05:C132` shows X = 6001 .. |
+| opening (OGRE-71) | native: once per visit, when the screen is on, the top of the stage's main loop (`00:AC21`) runs the `opening` script like a boss meeting runs its script | verified (game) |
+| music (OGRE-71) | shadow of the music type `05:D443 + base` (type 6) and of row 25 of `scene_music` (`05:AB26 + 50`: upload, head) | verified (game): `--trace-call 0C:8062` shows the upload |
+| towns (OGRE-71) | shadow of the town list pointer `05:D227 + 2 * base` -> records in `05:6000..`, names as a word in bank 09 (`09:6000..`) that points at the string; the stage loader's arrays hold 20 records | verified (game): `$1603`, `$1B85`, `$1BAD` hold the mod's records |
+| shops (OGRE-71) | shadow of the rows of the shop table `07:CACA` (5 item ids per shop number 0..29) that the mod replaces; a town's `shop` column is the row | verified (unit test: shadow rows); the shop screen was not opened in a run |
+| state of the towns | native: `05:83A8` loads and `05:83EF` saves the 40 + 20 bytes of `7E:8600 + 40 * stage` / `7E:8AB0 + 20 * stage`; while the stage is active the first starts from the state of a new game and the second does nothing, so the base stage's own state is never touched | verified (code) |
+| world-map cursor | native: `04:ABAC` puts the cursor on the location of stage `$15FC`; after the new stage `$15FC` is 29 for that routine (object 32, the new stage's own location) and the base stage again at its RTS `04:ABEE` | verified (game): label frame 40 after the clear |
 
-Not replaceable (the base stage's are used): towns (`cities`), shops, encounters, music, scripts, rules, tile set and terrain, the
-number of units the stage counts (`05:D425`). A map with more towns than the base stage has records is not supported.
+Not replaceable (the base stage's are used): encounters, rules, tile set and terrain, the number of units the stage counts
+(`05:D425`), the list of unit slots the stage can use. Towns: a map with more towns than the base stage needs town tiles of its own
+(GRAPHICS.md, values 22..25); the records follow the order of the locations the map scan finds (OGRE-71 gives up to 20 records, the
+size of the stage loader's arrays, and a clear error beyond that).
 
 ### 7.3 Native parts (`src/core/stageov.c`)
 
@@ -315,10 +325,22 @@ number of units the stage counts (`05:D425`). A map with more towns than the bas
 | `04:AC14` (A = label frame of the location under the cursor) | frame 40 (object 32, "stage 29"): start the new stage: save the base stage's clear flag in `7E:8F21`, put the new stage's own flag in `$1723 + base`, set `7E:8F1F` = 1, `$15FC` = base, go on at `04:AC1A` |
 | `04:B5AA` (the world map opens) | when `7E:8F1F` is set: new stage's flag = `$1723 + base`, give the base stage its own flag back, clear `7E:8F1F` |
 | `04:B620` (marker loop `LDX #$1C`) | set `7F:701D` (0, 1 or 2) and start the original loop at X = 29, so object 32 gets the markers of the other stages |
+| `04:ABAC` / `04:ABEE` (the world map places the cursor / that routine's RTS) | after the new stage: `$15FC` = 29 inside the routine, so the cursor goes to object 32 (OGRE-71) |
+| `00:AC21` (top of the stage's main loop) | once per visit, with the screen on, run the stage file's `opening` script (OGRE-71) |
+| `05:83A8` / `05:83EF` (load / save the state of the towns) | while the stage is active: load the state of a new game, save nothing (OGRE-71) |
 
-The three event flags are `0x217` (active), `0x218` (new stage cleared), `0x219` (saved base flag), bytes `7E:8F1F..8F21`; the game
-does not use them (its scripts use 0..0x216) and saves them with the other event flags (checked: the Data Save has bit 0 of
-slot + `0xA5B` and `0xC0` at slot + `0xA5D` after the new stage, and Continue gives the cleared stage). A save in the middle of the stage
+The five event flags are `0x217` (active), `0x218` (new stage cleared), `0x219` (saved base flag), `0x21A` (the opening ran in this visit)
+and `0x21B` (the cursor goes to the new stage), bytes `7E:8F1F..8F23`; the game does not use them (its scripts use 0..0x216) and saves them with
+the other event flags (checked: the Data Save has bit 0 of slot + `0xA5B` and `0xC0` at slot + `0xA5D` after the new stage, and Continue gives
+the cleared stage).
+
+The opening script runs in bank 05 (PB and DB 5) through three pseudo return addresses at `05:7FF0..7FF4`, which no code reaches
+(the unmapped part of the bank), with the registers kept on the game's stack: a save state taken in the middle of it loads and finishes
+the script. The chain is the one of a boss meeting (`05:B881`): `05:B9FE`, the script through `05:C132` (X = its address in bank 07), `05:BE93`.
+An earlier attempt to run it at the scene song call `05:AA52` showed a black screen (the call comes while the stage is still loading), so it waits
+for INIDISP bit 7 to clear.
+
+A save in the middle of the stage
 (the game only saves after a stage, on the world map; a save state works anywhere) keeps the swap: loading it plays on and the clear
 restores both flags.
 
@@ -328,5 +350,13 @@ restores both flags.
 `7F:701D` = 0; cleared (`$1723` poked at frame 7250): 1 and the plaque "THE POND" under the cursor (label frame 40); started: `$15FC` = 1,
 `$15FE` = `6000`, slot 100 has class 24, the pond is in the map copy, the card shows "SCENE 2 Ripples"; cleared (the boss slots `$0EFE/$0EFF`
 held at `$FF`): `05:A4D5` runs, then `7F:701D` = 2, `$1724` = 0 again, `7E:8F20` = 1; Data Save then Continue: the same; a save state during the
-stage, loaded in a new run: the same clear. The per-frame state hashes of a recompiled build and `--interp` are identical (9,000 frames in the test: start of the stage; 21,000 frames
-checked by hand: start, clear, Data Save, world map). Without mods the hash is unchanged (no hook is registered, no page is touched).
+stage, loaded in a new run: the same clear. The per-frame state hashes of a recompiled build and `--interp` are identical (10,500 frames in the test: start of
+the stage, the opening, a town visit; 21,000 frames checked by hand: start, clear, Data Save, world map). Without mods the hash is unchanged (no hook is registered, no page is touched).
+
+OGRE-71 adds to the same test: the opening script (`--trace-call 05:C132` shows X = 6001, `05:BF93` the lines 100, 101, 102 and the
+buffer `7E:D028` holds the mod's block), the song (`--trace-call 0C:8062`: upload 9 against 8 in the base stage), the town records
+(`$1603` = 5, `$1BAD` = 9100, the name pointers in the window), a town visit (A pressed on the Lord at the headquarters: X = 600B), the world-map cursor
+after the clear (label frame 40), the base stage played normally with the mod installed (its own scripts, records, song, dialogue) and a boss
+meeting (`ogre.state`, a test mod with `base = 0`, the overlay switched on by a poke of `7E:8F1F`: X = 6001 and the mod's lines).
+Not run in game: a unit entering a town with the mod's own shop (the shop screen needs a unit on a town of the player; the rows are checked by the
+unit test `test_stageext`) and a map with more than the base stage's towns.

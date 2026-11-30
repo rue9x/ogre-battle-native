@@ -662,5 +662,10 @@ points at a small INI file. The rows it touches:
 | `stage_names`, `scene_titles` | base stage's row | not written: the engine serves the name and the title (text window `11:7C00`) while the stage is played |
 | `stage_units` | base stage's rows | not written: the engine serves the roster (window `05:6000`) |
 | `stage_links` | | not changed: the unlock rule is the stage file's `unlock_after` (the 40 bytes list stages 0..28 only) |
+| dialogue block | base stage's pointer `00:FEB3 + 3 * base` | OGRE-71: the block with the mod's lines, compressed, in a window |
+| script pointers and lists | base stage's rows of `07:8782`, `07:87BE`, `07:84AE`, `07:87FA` | OGRE-71: the mod's scripts (window `07:6000`) |
+| `cities` | base stage's list pointer `05:D227 + 2 * base` | OGRE-71: the mod's records (window `05:6000`, names in `09:6000`), up to 20 |
+| `shops` | the rows the mod names | OGRE-71: shadow rows of `07:CACA` |
+| `stage_music_type`, `scene_music` | base stage's row, row 25 | OGRE-71: type 6 and the mod's upload and head |
 
 Tested: `tests/test_stageext.c` (parsing, windows, shadows, unlock rule, errors), `tests/run_new_stage_check.py` (in game).

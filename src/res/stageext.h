@@ -9,6 +9,7 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
+#include "res/events.h"
 #include "res/stagemap.h"
 
 #define STAGEEXT_ID 30                    // the id of the new stage ("new id 30" in the mod check)
@@ -29,6 +30,14 @@
 #define STAGEEXT_FLAG_ACTIVE 0x8F1Fu      // 1 while the new stage is being played
 #define STAGEEXT_FLAG_CLEARED 0x8F20u     // 1 once the new stage was cleared
 #define STAGEEXT_FLAG_SAVED 0x8F21u       // the base stage's own clear flag, kept while the new stage is played
+#define STAGEEXT_FLAG_OPENING 0x8F22u     // 1 once the opening script ran in this visit (event flag 0x21A)
+#define STAGEEXT_FLAG_CURSOR 0x8F23u      // 1 from the world map opening after the new stage until the cursor is placed (0x21B)
+#define STAGEEXT_TOWNS_MAX 20             // town records: the arrays of the stage loader (05:8000) hold 20
+#define STAGEEXT_TOWN_BYTES 9             // a record of `cities`
+#define STAGEEXT_NAME_MAX 16              // bytes of a town name
+#define STAGEEXT_SHOP_ROWS 30             // rows of the shop table (07:CACA, 5 item ids each)
+#define STAGEEXT_MUSIC_TYPE 6             // the music type the stage plays (an unused row of scene_music is its song)
+#define STAGEEXT_MUSIC_ROW 25             // the scene_music row of that type: upload and head
 
 typedef struct {
     int defined;
@@ -45,12 +54,30 @@ typedef struct {
     int has_units;
     uint8_t units[STAGEEXT_RECORDS][STAGEEXT_RECORD_BYTES];
     char src[96];                         // file of the stage ini, for messages
+    // OGRE-71: the story of the stage
+    char *dialogue;                       // overlay TSV (malloc'd) for the dialogue block of the base stage, or NULL
+    char dialogue_src[96];
+    int has_events;
+    EventsStage ev;                       // scripts, assembled at the start of the bank 07 window
+    char events_src[96];
+    int has_music;
+    uint8_t music_upload, music_head;     // a row of scene_music
+    int has_towns, ntowns;                // the town records (rows of `cities`), at most STAGEEXT_TOWNS_MAX
+    uint8_t town[STAGEEXT_TOWNS_MAX][STAGEEXT_TOWN_BYTES];
+    uint8_t town_name[STAGEEXT_TOWNS_MAX][STAGEEXT_NAME_MAX + 1];
+    int town_namelen[STAGEEXT_TOWNS_MAX]; // 0 = the record's name_ref is raw
+    uint32_t shops_set;                   // bit r: row r of the shop table is replaced
+    uint8_t shops[STAGEEXT_SHOP_ROWS][5];
     // built by stageext_finalize
     uint8_t win[STAGEEXT_WIN_BANKS][STAGEEXT_WIN_SIZE];   // banks 05..0A: roster at 6000, then the map blocks
     uint16_t win_used[STAGEEXT_WIN_BANKS];
     uint8_t ptrs[12];                     // bank 00 at 6000: the 3-byte block pointers of the map
     uint8_t text[STAGEEXT_TEXT_SIZE];     // bank 11 at 7C00: name, NUL, title, NUL
     uint16_t name_ptr, title_ptr;
+    uint16_t town_list;                   // bank 05 window address of the town records (0 = not replaced)
+    uint16_t town_scripts, list2_scripts; // bank 07 window addresses of the script lists (0 = not replaced)
+    uint8_t dlg_ptr[3];                   // 00:FEB3 + 3 * base: the dialogue block (lo hi bank), valid when has_dlg_ptr
+    int has_dlg_ptr;
 } StageExt;
 
 extern StageExt g_stageext;               // the stage of the applied mods (none without them)
@@ -61,8 +88,9 @@ void stageext_reset(void);
 // map and units files are relative to. A later definition replaces an earlier one. Errors name label:line.
 int stageext_load(const char *dir, const char *label, const char *text, char *err, size_t errlen);
 
-// After all mods: build the windows. Errors name the stage file.
-int stageext_finalize(StageExt *x, char *err, size_t errlen);
+// After all mods: build the windows. img / size is the program image after all mods (the dialogue block and the script
+// lists of the base stage are read from it); NULL builds what needs no image. Errors name the stage file.
+int stageext_finalize(StageExt *x, const uint8_t *img, size_t size, char *err, size_t errlen);
 
 // Engine side. Byte of a window: bank (05..0A, 00 or 11, with or without bit 7) and the address; 1 and *out, or 0.
 int stageext_window(const StageExt *x, uint32_t bank, uint32_t addr, uint8_t *out);

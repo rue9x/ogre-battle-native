@@ -111,5 +111,5 @@ endif()
 if(OGRE_TEST_INSTALL)
   add_test(NAME new_stage
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_new_stage_check.py
-                   ${CMAKE_SOURCE_DIR} $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} "${OGRE_TEST_RECOMP}")
+                   ${CMAKE_SOURCE_DIR} $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} "${OGRE_TEST_RECOMP}" "${OGRE_TEST_STATE}")
 endif()

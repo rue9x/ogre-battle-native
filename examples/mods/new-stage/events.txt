@@ -1,0 +1,33 @@
+; The story of the new stage (docs/MODDING.md "New stages"). Scripts are written like an [events] partial file; the
+; `tables` section says when each one runs. Strings 90 and 100..107 are in dialogue.tsv (the base stage does not use them).
+
+script opening_scene            ; the opening, once when the stage starts
+    say 100
+    say 101
+    say 102
+    end
+
+script boss_meeting             ; a unit meets the enemy leader (unit 20), before that battle
+    say 103
+    say 104
+    say 105
+    end
+
+script after_battle             ; after that battle round
+    say 106
+    end
+
+script hq_visit                 ; a unit enters town 0 (the headquarters where the Lord starts)
+    say 90
+    end
+
+script inn_visit                ; a unit enters town 2 (Ripple Landing)
+    say 107
+    end
+
+tables
+opening opening_scene
+stage_start boss_meeting
+stage_script2 after_battle
+town 0 hq_visit
+town 2 inn_visit

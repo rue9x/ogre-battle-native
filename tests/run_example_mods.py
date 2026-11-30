@@ -74,7 +74,8 @@ try:
     shutil.copytree(os.path.join(tmp, "mods"), os.path.join(inst, "mods"))
     r = subprocess.run([exe, "--data", inst, "--check-mods"], capture_output=True, text=True, timeout=600)
     ok = r.returncode == 0 and "mod check: ok" in r.stdout and all(("(%s)" % n) in r.stdout for n in names) \
-         and ("stage: 1 item: new id 30" in r.stdout or "new-stage" not in names)   # the new stage is listed (OGRE-68)
+         and ("stage: 6 items: new id 30, new id 30 dialogue, new id 30 scripts, new id 30 music, new id 30 towns, new id 30 shops" in r.stdout
+              or "new-stage" not in names)   # the new stage and its story parts are listed (OGRE-68, OGRE-71)
     print("%-18s %s" % ("--check-mods", "ok" if ok else "FAIL"))
     if not ok:
         err("--check-mods over all examples: rc=%d\n%s" % (r.returncode, (r.stdout + r.stderr)[-800:]))

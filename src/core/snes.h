@@ -104,6 +104,7 @@ void process_events(void);
 
 // PPU
 void ppu_reset(void);
+int ppu_screen_on(void); // 1 when the screen is not in forced blank (INIDISP bit 7 clear)
 uint8_t ppu_read(uint16_t reg);
 void ppu_write(uint16_t reg, uint8_t v);
 void ppu_render_line(int line); // line 1..224

@@ -26,3 +26,24 @@ int events_from_text(const char *text, uint8_t **img, size_t *size, const char *
 
 // Installer: <pack_dir>/events/events.txt and events/events.ini.
 int events_write_pack(const char *pack_dir, const uint8_t *img, size_t size, char *err, size_t errlen);
+
+// Scripts of a stage added by a mod (OGRE-71, docs/MODDING.md "New stages"): not written into the image. The file has
+// `script NAME` sections (items and labels as in the partial form) and a `tables` section with `stage_start L`,
+// `stage_script2 L`, `town K L`, `list2 K L` and `opening L` (no stage number). The scripts are assembled to
+// start at address `org` (bank 07 window); byte 0 of the block is a script that only ends.
+#define EVSTAGE_MAX_TOWNS 20
+typedef struct {
+    uint8_t *code;                        // len bytes, the first one at address org
+    size_t len;
+    uint16_t org;
+    int has_start, has_script2, has_opening;
+    uint16_t start, script2, opening;     // addresses in bank 07
+    uint8_t town_set[EVSTAGE_MAX_TOWNS], list2_set[EVSTAGE_MAX_TOWNS];
+    uint16_t town[EVSTAGE_MAX_TOWNS], list2[EVSTAGE_MAX_TOWNS];
+} EventsStage;
+int events_assemble_stage(const char *text, const char *fname, uint16_t org, EventsStage *out, char *err, size_t errlen);
+void events_stage_free(EventsStage *e);
+// Table entries of a base stage in the image: the script addresses of its town list (second = 0) or second list
+// (second = 1), at most EVSTAGE_MAX_TOWNS; *n = their number. And its stage_start (script2 = 0) / stage_script2 address.
+int events_base_list(const uint8_t *img, size_t size, int stage, int second, uint16_t *ptrs, int *n, char *err, size_t errlen);
+int events_base_script(const uint8_t *img, size_t size, int stage, int script2, uint16_t *addr, char *err, size_t errlen);

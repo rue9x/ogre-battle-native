@@ -34,6 +34,8 @@ static uint16_t mosaic_start_line;
 
 extern uint16_t snes_hcounter(void);
 
+int ppu_screen_on(void) { return !(inidisp & 0x80); }
+
 void ppu_reset(void) {
     memset(vram, 0, sizeof vram);
     memset(cgram, 0, sizeof cgram);

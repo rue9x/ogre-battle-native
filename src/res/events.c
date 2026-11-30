@@ -1020,6 +1020,170 @@ int events_from_text(const char *text, uint8_t **img, size_t *size, const char *
     return events_from_full(text, img, size, fname, err, errlen);
 }
 
+// ---- scripts of a stage added by a mod (OGRE-71) ----
+// The scripts of a new stage are not written into the image: they are assembled here into one block that the stage
+// overlay (src/core/stageov.c) serves from a window of bank 07 (docs/MODDING.md "New stages"). The file has the
+// partial form of an [events] file (`script NAME` sections, items as above, labels local to the file) and a `tables`
+// section with the entries of the new stage, without a stage number:
+//   stage_start L   stage_script2 L   town K L   list2 K L   opening L
+// The first byte of the block is a script that only ends (`end`), used for entries a file does not name.
+
+static const struct { const char *n; int kind, nargs; } ST_TK[] = {
+    { "stage_start", 0, 0 }, { "stage_script2", 1, 0 }, { "town", 3, 1 }, { "list2", 4, 1 }, { "opening", 5, 0 },
+};
+
+void events_stage_free(EventsStage *e) {
+    free(e->code);
+    memset(e, 0, sizeof *e);
+}
+
+#define FAILG(...) do { snprintf(err, errlen, "%s:%d: ", fname, line); \
+    size_t _l = strlen(err); snprintf(err + _l, errlen - _l, __VA_ARGS__); goto done; } while (0)
+
+int events_assemble_stage(const char *text, const char *fname, uint16_t org, EventsStage *out, char *err, size_t errlen) {
+    memset(out, 0, sizeof *out);
+    Prog p = { 0 };
+    char *copy = strdup(text);
+    if (!copy) { seterr(err, errlen, "out of memory"); return -1; }
+    int line = 0, rc = -1, in_tables = 0, in_script = 0;
+    unsigned used = 1;   // byte 0 is the script that only ends
+    for (char *next = copy; next && *next;) {
+        char *ln = next;
+        next = strchr(ln, '\n');
+        if (next) *next++ = 0;
+        line++;
+        char *tok[24];
+        int nt = tokenize(ln, tok, 24);
+        if (nt < 0) FAILG("too many tokens");
+        if (!nt) continue;
+        if (!strcmp(tok[0], "region")) FAILG("'region' is the full listing form; this file has 'script NAME' sections and 'tables'");
+        if (!strcmp(tok[0], "tables")) {
+            if (nt != 1) FAILG("tables takes no arguments");
+            if (in_tables) FAILG("tables appears twice");
+            in_tables = 1;
+            continue;
+        }
+        if (in_tables) {
+            int k = -1;
+            for (int i = 0; i < 5; i++)
+                if (!strcmp(tok[0], ST_TK[i].n)) k = i;
+            if (k < 0) FAILG("unknown table entry '%s' (stage_start, stage_script2, town, list2, opening)", tok[0]);
+            if (nt != ST_TK[k].nargs + 2) FAILG("%s takes %s a label", tok[0], ST_TK[k].nargs ? "a number and" : "only");
+            unsigned long b = 0;
+            if (ST_TK[k].nargs && decval(tok[1], EVSTAGE_MAX_TOWNS - 1, &b) != 0)
+                FAILG("%s index '%s' is not in 0..%d", tok[0], tok[1], EVSTAGE_MAX_TOWNS - 1);
+            const char *lab = tok[nt - 1];
+            if (!is_ident(lab) || strlen(lab) >= 48) FAILG("bad label '%s'", lab);
+            if (p.ntes == p.capt) { p.capt = p.capt ? p.capt * 2 : 32; p.tes = realloc(p.tes, (size_t)p.capt * sizeof *p.tes); }
+            TEntry *te = &p.tes[p.ntes++];
+            te->kind = ST_TK[k].kind; te->a = 0; te->b = (int)b; te->line = line;
+            strcpy(te->label, lab);
+            continue;
+        }
+        int ti = 0;
+        if (!strcmp(tok[0], "script")) {
+            if (nt != 2) FAILG("script takes a name");
+            if (!is_ident(tok[1]) || strlen(tok[1]) >= 48) FAILG("bad script name '%s'", tok[1]);
+            if (find_label(&p, tok[1]) >= 0) FAILG("label %s defined twice", tok[1]);
+            if (p.nlabels == p.capl) { p.capl = p.capl ? p.capl * 2 : 64; p.labels = realloc(p.labels, (size_t)p.capl * sizeof *p.labels); }
+            Label *lb = &p.labels[p.nlabels++];
+            strcpy(lb->name, tok[1]);
+            lb->addr = org + used;
+            lb->line = line;
+            in_script = 1;
+            continue;
+        }
+        if (!in_script) FAILG("expected 'script NAME' before items");
+        size_t l0 = strlen(tok[0]);
+        if (l0 && tok[0][l0 - 1] == ':') {
+            tok[0][l0 - 1] = 0;
+            if (!is_ident(tok[0])) FAILG("bad label '%s'", tok[0]);
+            if (find_label(&p, tok[0]) >= 0) FAILG("label %s defined twice", tok[0]);
+            if (strlen(tok[0]) >= 48) FAILG("label too long");
+            if (p.nlabels == p.capl) { p.capl = p.capl ? p.capl * 2 : 64; p.labels = realloc(p.labels, (size_t)p.capl * sizeof *p.labels); }
+            Label *lb = &p.labels[p.nlabels++];
+            strcpy(lb->name, tok[0]);
+            lb->addr = org + used;
+            lb->line = line;
+            ti = 1;
+            if (nt == 1) continue;
+        }
+        if (p.nitems == p.capi) { p.capi = p.capi ? p.capi * 2 : 256; p.items = realloc(p.items, (size_t)p.capi * sizeof *p.items); }
+        Item *it = &p.items[p.nitems];
+        if (parse_item(tok + ti, nt - ti, it, fname, line, err, errlen) != 0) goto done;
+        it->addr = org + used;
+        it->line = line;
+        used += (unsigned)it->len;
+        p.nitems++;
+        if (used > 0x2000) FAILG("the scripts are more than 8192 bytes");
+    }
+    out->code = calloc(1, used);
+    if (!out->code) { seterr(err, errlen, "out of memory"); goto done; }
+    out->len = used;
+    out->org = org;
+    for (int i = 0; i < p.nitems; i++) {
+        Item *it = &p.items[i];
+        if (it->target[0]) {
+            int li = find_label(&p, it->target);
+            if (li < 0) { seterr(err, errlen, "%s:%d: unknown label '%s'", fname, it->line, it->target); goto done; }
+            int rel = (int)p.labels[li].addr - (int)(it->addr + (unsigned)it->len);
+            if (rel < -128 || rel > 127) {
+                seterr(err, errlen, "%s:%d: branch to %s is out of range (%d bytes)", fname, it->line, it->target, rel);
+                goto done;
+            }
+            it->bytes[it->len - 1] = (uint8_t)(int8_t)rel;
+        }
+        memcpy(out->code + (it->addr - org), it->bytes, (size_t)it->len);
+    }
+    for (int i = 0; i < p.ntes; i++) {
+        TEntry *te = &p.tes[i];
+        int li = find_label(&p, te->label);
+        if (li < 0) { seterr(err, errlen, "%s:%d: unknown label '%s'", fname, te->line, te->label); goto done; }
+        uint16_t a = (uint16_t)p.labels[li].addr;
+        switch (te->kind) {
+        case 0: out->has_start = 1; out->start = a; break;
+        case 1: out->has_script2 = 1; out->script2 = a; break;
+        case 5: out->has_opening = 1; out->opening = a; break;
+        case 3:
+            if (out->town_set[te->b]) { seterr(err, errlen, "%s:%d: town %d is set twice", fname, te->line, te->b); goto done; }
+            out->town_set[te->b] = 1; out->town[te->b] = a; break;
+        default:
+            if (out->list2_set[te->b]) { seterr(err, errlen, "%s:%d: list2 %d is set twice", fname, te->line, te->b); goto done; }
+            out->list2_set[te->b] = 1; out->list2[te->b] = a; break;
+        }
+    }
+    rc = 0;
+done:
+    free(copy);
+    free(p.items);
+    free(p.labels);
+    free(p.tes);
+    if (rc != 0) events_stage_free(out);
+    return rc;
+}
+
+#undef FAILG
+
+int events_base_list(const uint8_t *img, size_t size, int stage, int second, uint16_t *ptrs, int *n, char *err, size_t errlen) {
+    Tables t;
+    if (stage < 0 || stage >= NSTAGE) { seterr(err, errlen, "stage %d is not 0..29", stage); return -1; }
+    if (tables_read(img, size, &t, err, errlen) != 0) return -1;
+    unsigned at = second ? t.list2[stage] : t.town[stage];
+    int cnt = second ? t.nlist2[stage] : t.ntown[stage];
+    if (cnt > EVSTAGE_MAX_TOWNS) cnt = EVSTAGE_MAX_TOWNS;
+    for (int i = 0; i < cnt; i++) ptrs[i] = (uint16_t)rd16(img + BANK_OFF + at + 2 * (unsigned)i);
+    *n = cnt;
+    return 0;
+}
+
+int events_base_script(const uint8_t *img, size_t size, int stage, int script2, uint16_t *addr, char *err, size_t errlen) {
+    Tables t;
+    if (stage < 0 || stage >= NSTAGE) { seterr(err, errlen, "stage %d is not 0..29", stage); return -1; }
+    if (tables_read(img, size, &t, err, errlen) != 0) return -1;
+    *addr = (uint16_t)(script2 ? t.script2[stage] : t.start[stage]);
+    return 0;
+}
+
 // ---- installer ----
 
 int events_write_pack(const char *pack_dir, const uint8_t *img, size_t size, char *err, size_t errlen) {

@@ -144,6 +144,29 @@ clear. They are scene-card texts, not ending titles. The world-map scroll label 
 | 8 | Legend | 18 | The Assassin | 28 | Angel |
 | 9 | Crimes | 19 | Final Paradise | 29 | Dragon's Haven |
 
+## Scripts of a stage added by a mod (OGRE-71)
+
+A stage added with `[new_stage]` (docs/MODDING.md "New stages") has scripts of its own, served by the engine and never written into the
+regions A and B. The stage file's `events` key names a file in the partial form (`script NAME` sections) whose `tables` section has no stage
+number: `opening L`, `stage_start L`, `stage_script2 L`, `town K L`, `list2 K L`. The loader assembles the scripts with the item parser of the
+partial form (every opcode of this document, errors as `file:line`) to start at `07:6000`, in a window of bank 07 that is unmapped on the
+cartridge; byte `07:6000` is a script that only ends. While the stage is played the engine answers the reads of the table rows of the
+base stage with addresses in that window:
+
+| Entry | Table row served | Runs when |
+|---|---|---|
+| `stage_start` | `07:8782 + 2 * base` | a unit meets enemy unit `$14`, before the battle (the boss meeting; the table name is an old guess, see above) |
+| `stage_script2` | `07:87BE + 2 * base` | after that battle round |
+| `town K` | list at `07:84AE + 2 * base`, built by the loader: entry K = the mod's script, else the base stage's, else `07:6000` | a unit enters town K |
+| `list2 K` | list at `07:87FA + 2 * base`, built the same way | a second visit action on town K |
+| `opening` | none: a native hook at `00:AC21` (the top of the stage's main loop) | once per visit when the screen is on |
+
+The `opening` script runs the way a boss meeting runs its script (`05:B881`): `05:B9FE`, the interpreter `05:C132` with X = the script address,
+`05:BE93`. Everything above is verified (game): `--trace-call 05:C132` shows X = 6001 for the opening and X = 600B for the first town visit of the
+example, and `--trace-call 05:BF93` the string ids; a boss meeting with a mod script was run from `ogre.state` (`tests/run_new_stage_check.py`).
+The dialogue strings come from the stage's dialogue block, which for a new stage is the base stage's block with the mod's lines
+(`dialogue` key). Branches cannot reach the scripts of the original regions. The lists have one entry per town record of the new stage (up to 20).
+
 ## Next steps (for a mod format)
 
 Export all scripts of `$88E4-$B94F` and `$B97C-$BD43` as one labelled listing per region. Reassembling it into the same

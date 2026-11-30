@@ -422,6 +422,14 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
                 char id[32];
                 snprintf(id, sizeof id, "new id %d", STAGEEXT_ID);
                 touch("stage", id, label, 0);
+                const StageExt *sx = &g_stageext;
+                static const char *const parts[] = { "dialogue", "scripts", "music", "towns", "shops" };
+                const int have[] = { sx->dialogue != NULL, sx->has_events, sx->has_music, sx->has_towns, sx->shops_set != 0 };
+                for (int k = 0; k < 5; k++) {
+                    if (!have[k]) continue;
+                    snprintf(id, sizeof id, "new id %d %s", STAGEEXT_ID, parts[k]);
+                    touch("stage", id, label, 0);
+                }
                 break;
             }
             }
@@ -465,7 +473,7 @@ int mod_apply_all_report(const char *mods_dir, const TableSchema *const *schemas
     if (rc == 0 && itemext_finalize(&g_itemext, err, errlen) != 0) rc = -1;
     if (rc == 0 && classext_finalize(&g_classext, err, errlen) != 0) rc = -1;
     if (rc == 0 && sprites_check_classes(&g_classext, err, errlen) != 0) rc = -1;
-    if (rc == 0 && stageext_finalize(&g_stageext, err, errlen) != 0) rc = -1;
+    if (rc == 0 && stageext_finalize(&g_stageext, *img, *size, err, errlen) != 0) rc = -1;
     return rc;
 }
 
@@ -506,6 +514,6 @@ int mod_apply_all(const char *mods_dir, const TableSchema *const *schemas, int n
     if (rc == 0 && itemext_finalize(&g_itemext, err, errlen) != 0) rc = -1;
     if (rc == 0 && classext_finalize(&g_classext, err, errlen) != 0) rc = -1;
     if (rc == 0 && sprites_check_classes(&g_classext, err, errlen) != 0) rc = -1;
-    if (rc == 0 && stageext_finalize(&g_stageext, err, errlen) != 0) rc = -1;
+    if (rc == 0 && stageext_finalize(&g_stageext, *img, *size, err, errlen) != 0) rc = -1;
     return rc;
 }

@@ -580,6 +580,11 @@ y = 150
 label = @25 C6:6 8E:6 88:6 6C:4 AE:6 AC:6 AA:6 86   ; the plaque, as in `location_labels`
 map = map.tsv             ; a stage map file (see "Stage maps"), 64, 96 or 128 cells each way
 units = units.tsv         ; the roster, columns as in `stage_units`
+dialogue = dialogue.tsv   ; lines for the stage's dialogue block (as in "Stage dialogue"), this stage only
+events = events.txt       ; its scripts: opening, boss meeting, after the battle, towns (see below)
+towns = towns.tsv         ; its town records (names, people, shops), 2..20 rows
+shops = shops.tsv         ; shop rows that differ from the base stage's, this stage only
+music = 9 1               ; its song: upload id (song + 4) and head, as in `scene_music`
 ```
 
 Every key except `base` is optional: a part that is not given is the base stage's. Paths stay inside the mod directory. Errors name
@@ -598,8 +603,35 @@ reports the overlap).
 - **Roster.** `units.tsv` has a header with the columns `class`, `b0`, `b2` .. `b10` (as in `stage_units`, an `id` column is ignored)
   and up to 10 rows, one per record; records not listed are unused. `class` can be a new class. A stage that counts a number of
   units in the base stage (`05:D425`) keeps counting that number.
-- **Towns, scripts, music** are the base stage's. Choose the base accordingly (a stage with the towns your map has, no scripted
-  opening). A map with more towns than the base stage has town records is not supported.
+- **Story (OGRE-71).** What the keys below do not replace is the base stage's; nothing is written into the program image and the base
+  stage plays unchanged. All files are inside the mod directory and errors name file and line.
+  - `dialogue`: a TSV as in "Stage dialogue" (`id`, `text`). It is applied to the **base stage's block** (117 + base) for this stage only,
+    after the changes of other mods. Only the ids that exist in the block can be set (the error says how many there are); ids whose
+    text is empty in the original and that no script of the base stage shows are free for new lines (stage 1: 90 and 100..107). The
+    block must stay under the size limit of "Stage dialogue" and compress into 8 KB.
+  - `events`: scripts in the partial form of "Events" (`script NAME`, items and labels as there, no `region`), with a `tables` section
+    that names the script of each entry without a stage number: `opening L` (run once when the stage has started and the screen is
+    on, like a boss meeting's script; not a table of the game), `stage_start L` (the boss meeting: a unit meets enemy unit 20, before
+    the battle), `stage_script2 L` (after that battle round), `town K L` (a unit enters town K; the records are numbered from 0 and
+    the first two are the headquarters, so the Lord's first visit is `town 0`) and `list2 K L` (the second visit action). An entry the file
+    does not name runs the base stage's script (towns beyond the base stage's count: a script that only ends). Branches stay inside a
+    script or between the scripts of the file (they cannot reach the base stage's scripts). The scripts are served from a window of
+    bank 07 (at most 8 KB). Event flags are the game's (0..0x216, see "Events"): they are shared with every stage.
+  - `towns`: a TSV with a header, then one row per record of `cities` (columns `name` text or `name_ref` raw, `population`, `morale`,
+    `compatibility`, `shop`, `town_type`, `base`; `id` and `stage` are ignored). The first two rows are the headquarters (`shop`,
+    `town_type` and `base` 255, as in `cities`), `name` is at most 16 bytes and takes `{XX}` escapes as in tables. `shop` is 255 (none) or a
+    shop number 0..29, the row of the shop table. At most 20 rows: the stage loader's arrays hold 20 records, more is an error. The records
+    are matched with the locations on the map in the order the game's map scan finds them (docs/GRAPHICS.md, tile values 20..25), so a map
+    with other towns than the base stage's needs the same number of locations as records. The state of the towns (owners) starts as in a
+    new game and is not saved: playing the new stage never changes the base stage's.
+  - `shops`: a TSV with `shop` (0..29) and `item1` .. `item5` (item ids). Each row replaces that shop number for this stage only; the
+    towns above name the shop number.
+  - `music`: two numbers, the upload id (song number + 4, as in `scene_music`; 255 keeps the running song) and the head. The stage uses
+    music type 6, so the stage plays this row instead of the base stage's song (battle music is the game's). A base stage of music type 0
+    (stages 16, 25, 26, 27) also loses its HDMA table choice (`00:B9E3` tests type 0), so pick another base for a custom song.
+  - The world-map cursor returns to the new stage's own location after the stage.
+- **Example.** `examples/mods/new-stage` has an opening (three lines), a boss meeting, a line after the battle, a headquarters visit and a
+  town visit, its own seven town records (names, people, shop 1 with other goods) and the song of upload 9. The text is the mod's own.
 - **Limits.** One new stage. Its scene number on the card ("SCENE n") is the game's own count. The mod ships map and roster files
   that are derived from the game: generate them from the user's install (see `gen.py` of the example), never store game data.
 

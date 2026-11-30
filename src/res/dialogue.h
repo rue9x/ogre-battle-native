@@ -29,6 +29,11 @@ int dialogue_decode(const uint8_t *img, size_t size, int block, char **out, size
 int dialogue_apply(uint8_t **img, size_t *size, int block, const char *tsv, const char *fname, char *err,
                    size_t errlen);
 
+// The same without storing: the decompressed new contents of the block (*out malloc'd, *outlen bytes). Used for the
+// dialogue of a stage added by a mod (res/stageext.h). On error nothing is allocated.
+int dialogue_build(const uint8_t *img, size_t size, int block, const char *tsv, const char *fname, uint8_t **out,
+                   size_t *outlen, char *err, size_t errlen);
+
 // Pure building blocks (exposed for tests).
 // Parse a decompressed block into its strings. *offs/*lens are malloc'd arrays of *n entries
 // (lens exclude the END).

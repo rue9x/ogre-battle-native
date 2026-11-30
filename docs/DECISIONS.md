@@ -75,6 +75,14 @@ loops with fixed bounds. Object 32 is stage 29's location. It is hidden in the o
 `FIRESEAL` name code, which starts stage 29 without the scroll) and the original code already draws, scrolls, selects and
 labels it, so a new stage uses it and only the marker state is set natively.
 
-**Cost and limits:** one new stage; the stage plays with the base stage's rules, music, towns and scripts; a mod that
+**The story of the stage (OGRE-71):** the same alias serves more of the per-stage tables, each through a shadow row of the base stage and
+a window: the dialogue block pointer (`00:FEB3`), the script pointers and lists (`07:8782`, `07:87BE`, `07:84AE`, `07:87FA`), the town list
+(`05:D227`) with names in bank 09, the shop rows (`07:CACA`), the music type (`05:D443`) and one row of `scene_music`. The scripts, the
+dialogue block and the town records are built from the mod's files by the same code as `[events]`, `[dialogue]` and the cities table (the item
+parser of the partial events form, `dialogue_build`, the 9-byte record of `cities`), not a second implementation. The new stage's own opening,
+the state of its towns and the cursor on the world map need three more native blocks. The scripts and the records are in windows, so a mod
+can have more towns than the base stage (up to the 20 the stage loader's arrays hold) and its own shop rows without a bigger table.
+
+**Cost and limits:** one new stage; the stage plays with the base stage's rules, encounters, tile set and terrain; a mod that
 wants another set of those picks another base. A new map is at most 6 windows of 8 KB of compressed blocks. See
 docs/CAMPAIGN.md "Adding a stage" for what is and is not replaceable.
