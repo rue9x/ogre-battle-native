@@ -123,9 +123,21 @@ int main(void) {
         strcpy(t5, "id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tfront_count\n126\tX\t1\t1\t1\t1\t1\t1\t1\t5\t16\n");
         classext_reset();
         CHECK(classext_split(t5, "m3.tsv", &rest, err, sizeof err) == -1 && strstr(err, "front_count") && strstr(err, "m3.tsv:2:"));
-        strcpy(t5, "id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tsprite\n126\tX\t1\t1\t1\t1\t1\t1\t1\t5\t50\n");
+        strcpy(t5, "id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tsprite\n126\tX\t1\t1\t1\t1\t1\t1\t1\t5\t66\n");
         classext_reset();
-        CHECK(classext_split(t5, "m4.tsv", &rest, err, sizeof err) == -1 && strstr(err, "sprite"));
+        CHECK(classext_split(t5, "m4.tsv", &rest, err, sizeof err) == -1 && strstr(err, "sprite") && strstr(err, "out of range"));
+        // OGRE-69: sheets 50..65 and map sprites 52..61 are the new art of mods; map sprites 50 and 51 are not sprites
+        strcpy(t5, "id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tsprite\tmap_sprite\n126\tX\t1\t1\t1\t1\t1\t1\t1\t5\t65\t61\n");
+        classext_reset();
+        CHECK(classext_split(t5, "m4.tsv", &rest, err, sizeof err) == 0);
+        free(rest);
+        CHECK(g_classext.own[CLASSEXT_OWN_SPRITE][0] == 65 && g_classext.own[CLASSEXT_OWN_MAPSPRITE][0] == 61);
+        strcpy(t5, "id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tmap_sprite\n126\tX\t1\t1\t1\t1\t1\t1\t1\t5\t51\n");
+        classext_reset();
+        CHECK(classext_split(t5, "m4.tsv", &rest, err, sizeof err) == -1 && strstr(err, "map_sprite") && strstr(err, "not a sprite"));
+        strcpy(t5, "id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tmap_sprite\n126\tX\t1\t1\t1\t1\t1\t1\t1\t5\t62\n");
+        classext_reset();
+        CHECK(classext_split(t5, "m4.tsv", &rest, err, sizeof err) == -1 && strstr(err, "out of range"));
         strcpy(t5, "id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tsprite\n1\tF\t1\t1\t1\t1\t1\t1\t1\t5\t3\n");
         classext_reset();
         CHECK(classext_split(t5, "m5.tsv", &rest, err, sizeof err) == -1 && strstr(err, "only exists for new classes"));

@@ -73,6 +73,11 @@ int gfx_write_pack(const char *pack_dir, const uint8_t *img, size_t size, char *
 int gfx_apply_png(uint8_t **img, size_t *size, const GfxBlock *g, const uint8_t *png, size_t pnglen,
                   const char *label, char *err, size_t errlen);
 
+// Pixels (colour indices) of a mod PNG: indexed PNG as it is, RGB/RGBA mapped through gfx_palette of g. *px is malloc'd
+// (w * h bytes). The image size is not checked here. Errors name label.
+int gfx_png_pixels(const GfxBlock *g, const uint8_t *img, size_t size, const uint8_t *png, size_t pnglen, const char *label,
+                   uint8_t **px, int *w, int *h, char *err, size_t errlen);
+
 // Bust palettes (77 x 16 colours, LZ block at file 0x131ED7, kept in place): the installer writes
 // graphics/bust_palettes.tsv (id = palette + 1, columns c0..c15 as #RRGGBB) and graphics/busts/bust_NN.png (64x64,
 // export only; imports go through the sheet). The [bust_palettes] mod section applies an overlay TSV through this.

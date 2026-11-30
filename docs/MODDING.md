@@ -69,6 +69,14 @@ file = busts.tsv
 [graphics]              ; one section per graphics block (see "Graphics")
 file = logo.png
 name = intro_mode7_tiles  ; a section name from data/base/graphics/graphics.ini
+
+[sprite_sheet]          ; a new battle sprite sheet (see "New unit art")
+file = zola.png
+id = 50                 ; 50..65
+
+[map_sprite]            ; a new map sprite (see "New unit art")
+file = zola_map.png
+slot = 52               ; 52..61
 ```
 
 `enabled` accepts `true`/`false`, `yes`/`no` or `1`/`0`. Comments start with `;` or `#`.
@@ -85,11 +93,11 @@ a window, and prints:
 
 - the mods in load order (disabled ones are marked and skipped), each with what it changes, one
   line per kind: `table classes: 4 items: id 1 hp, ...`, `dialogue block 117: string 4, ...`,
-  `song: song 0`, `events: script S88E4`, `sample`, `graphics`, `stage_map` and whole-list sections
+  `song: song 0`, `events: script S88E4`, `sample`, `graphics`, `sprite_sheet: sheet 50`, `map_sprite: slot 52`, `stage_map` and whole-list sections
   such as `endings` and `credits`;
 - conflicts: an item written by two or more mods, naming both mods with file and line (the first
   mod and the later one that wins). Items are a table cell (id and column), a dialogue string, a
-  song, sample, graphics block or stage map, an events script or table line. A whole-list section
+  song, sample, graphics block, new sprite sheet or map sprite slot or stage map, an events script or table line. A whole-list section
   (`[endings]`, `[credits]`, `[sfx]`, `[terrain]`, a full events listing) overlaps every other change
   of the same kind. New rows of `items` and `classes` (above the base range) are listed as `new id N`.
   A conflict is a warning, not an error: it can be intended (a mod that patches another);
@@ -204,8 +212,10 @@ sheet) is the one of its **base class**, a regular class 1..101. Rules:
   (hp +30 and str +20 per level in the test mod) shows at a level-up after a battle; own movement type and cost.
 - Own attacks, counts and sprites (OGRE-64): `attack_front`, `attack_back` (attack codes, as in `classes`), `front_count`,
   `back_count` (0..15 attacks per battle in the front / back row), `sprite` (battle sprite sheet 0..49, a `battle_sprite_NN`
-  index, 37 = the Lord's sheet) and `map_sprite` (map sprite 0..49) are optional columns of a new row; an empty cell keeps the
-  base class's value. `sprite` and `map_sprite` only exist for new classes. Seen in game: a new-class unit casts its own
+  index, 37 = the Lord's sheet; 50..65 are the new sheets of `[sprite_sheet]` sections, see "New unit art") and `map_sprite`
+  (map sprite 0..49; 52..61 are the new sprites of `[map_sprite]` sections) are optional columns of a new row; an empty cell
+  keeps the base class's value. `sprite` and `map_sprite` only exist for new classes. A sheet or map sprite that no mod
+  defines is an error that names the class row. Seen in game: a new-class unit casts its own
   attack in battle (the box shows its name) and attacks as often as its count says, as a player unit and as an enemy, with the
   own sprite on the battle screen and on the map (`examples/mods/new-class`, docs/TABLES.md "Class overlay phase 4").
 - There is no class label in a battle (the box at the bottom shows the attack name); the unit's own name (name kind 4) is the
@@ -603,6 +613,50 @@ dialogue. A block found from code (`source = offset 0x...`) must stay in place. 
 does not fit in the original space, the game stops with an error that names the file. Simple
 edits usually pack smaller than the original; noisy ones may not.
 
+### New unit art
+
+A new class (see "New classes") can have a battle sprite sheet and a map sprite of its own, so it does not have to borrow
+the art of an original class (example: `examples/mods/new-class-art`, whose `gen.py` draws both from shapes).
+
+```ini
+[sprite_sheet]
+id = 50                 ; the new sheet's number: 50..65 (0..49 are the game's own sheets)
+file = sheet.png
+
+[map_sprite]
+slot = 52               ; the new map sprite's value: 52..61
+file = map.png
+```
+
+```
+id	name	hp	str	agi	int	cha	ali	luk	base_class	palette	sprite	map_sprite
+126	ADEPT	200	80	80	80	80	50	50	1	0x43E8	50	52
+```
+
+- `[sprite_sheet]`: an indexed or RGB PNG, 128 pixels wide and 64..168 high (a multiple of 8), tiles in the game's order
+  (16 per row), like the exported `graphics/battle_sprite_NN.png`. The pixel values 0..15 are colour indices of the unit's
+  battle palette (0 is transparent). The sheet is packed and stored in the 2 MB area like a moved graphics block, and the
+  loaders find it by its number. The ids are shared by all mods: two mods that define the same id are a conflict that
+  `--check-mods` lists (the later mod wins), so pick ids by agreement as for class ids. A mod that defines an id again with
+  the same file name replaces it.
+- A sheet has the layout of the sheets of the game: a unit is drawn from 16x16 pieces, and a frame of a standing unit is four
+  pieces side by side in the sheet (lower left, upper left, lower right, upper right of a 32x32 picture). Export
+  `battle_sprite_00.png` (the Fighter) and draw over it to get the layout; `examples/mods/new-class-art/gen.py` writes
+  eight such frames. The size must cover the frames the base class's battle animations draw (the sheet of the base class is a
+  safe size: 128x64 for a Fighter).
+- `[map_sprite]`: a 16x16 PNG, drawn with the colour indices of the map palette of the class's unit. The game's map sprites
+  are 50 pictures, value 1..50 in `01:E068` (the `map_sprite` cell holds that value); the values 52..61 are rows of the
+  sprite sheet that the original leaves empty, so the PNG is written into the program image there (no pointer changes).
+  The values 50 and 51 are used by the game and refused.
+- The palette of a new class's battle sprite is its `palette` column (`ramp_a * 1024 + ramp_b * 32 + set`, see "Palettes"):
+  colours 2..6 from the first ramp, 7..11 from the second, 12..14 from the set, 1 and 15 fixed. A sheet has no palette of
+  its own because the game builds a unit's palette from its class.
+- Portrait busts cannot be added this way: a bust id picks one of 15 sheets of 4 busts (`05:BC3C`) and its palette is row N of
+  one 77-row block, rows 60..76 of which are other pictures, and the ids are used by event scripts and unit screens that are
+  not mapped. A mod can still replace the 60 portraits and the 77 palettes (see "Portrait colours").
+- Errors name the file: a PNG of the wrong size, an index above 15, an id outside 50..65, or a class row that names a sheet or
+  map sprite no mod defines (`classes.tsv:2: sprite 53 is not defined`).
+
 ### Portrait colours
 
 `data/base/graphics/bust_palettes.tsv` holds the 77 portrait palettes (row = portrait number + 1,
@@ -878,6 +932,7 @@ loop = 512      ; optional: loop start in samples, a multiple of 16
 - `plain-icecloud`: ICECLOUD without its ice animation (`effect_handler`).
 - `wizard-as-fighter`: class 108 uses Fighter's palette and class data (`class_remap`).
 - `new-class`: adds class 126, ZOLA, with its own stats and palette on the Fighter's data (`classes`).
+- `new-class-art`: adds class 126, ADEPT, with its own battle sprite sheet and map sprite (`[sprite_sheet]`, `[map_sprite]`; `gen.py` draws both from shapes).
 - `triple-strike`: Fighters attack three times in the front row (`classes` front_count).
 - `plain-wise-man`: the Wise Man casts only the plain attack (`random_spell`).
 - `stage-song`: stage 0 plays the music of type 2 stages (`stage_music_type`).
@@ -901,5 +956,5 @@ each one and runs 300 frames headless.
 
 Tables have the sizes of the original game. Items (ids 201..254, see "New items") and template classes (ids 126..254, see "New classes") can be added.
 Many event opcodes are not named yet. Songs, instruments and instrument samples are. Only the palettes listed under "Palettes" can be edited. Stage dialogue can be edited, but not
-added to beyond the size limit above. Graphics can be replaced but keep their size. Both are tracked in
+added to beyond the size limit above. Graphics can be replaced but keep their size, except that new battle sprite sheets (16) and map sprites (10) can be added for new classes (see "New unit art"); portrait busts cannot be added. Both are tracked in
 [ROADMAP.md](ROADMAP.md) (Milestone 4).

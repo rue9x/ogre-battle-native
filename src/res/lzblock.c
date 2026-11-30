@@ -28,6 +28,16 @@ static int audio_offset(const uint8_t *img, size_t size, int i, size_t *off) {
     return 0;
 }
 
+// Added blocks: image offset of each header (0 = none).
+static size_t g_extra[LZB_EXTRA_MAX];
+static int g_nextra;
+void lzblock_extra_reset(void) { memset(g_extra, 0, sizeof g_extra); g_nextra = 0; }
+int lzblock_extra_offset(int i, size_t *off) {
+    if (i < 0 || i >= g_nextra) return -1;
+    *off = g_extra[i];
+    return 0;
+}
+
 const size_t LZB_BUST_PAL_SITES[LZB_BUST_PAL_SITE_COUNT] = { 0x2BB82, 0x2BE1C };
 const size_t LZB_CREDITS_SITES[LZB_CREDITS_SITE_COUNT] = { 0x2C873 };
 
@@ -86,6 +96,11 @@ int lzblock_offset(const uint8_t *img, size_t size, LzRef ref, size_t *off, char
                    ref.nsites > 0 ? ref.sites[0] : (size_t)0);
             return -1;
         }
+    } else if (ref.extra1) {
+        if (lzblock_extra_offset(ref.extra1 - 1, &o) != 0) {
+            seterr(err, errlen, "added block %d does not exist", ref.extra1 - 1);
+            return -1;
+        }
     } else if (ref.audio >= 0) {
         if (audio_offset(img, size, ref.audio, &o) != 0) {
             seterr(err, errlen, "audio upload entry %d does not exist or has a bad address", ref.audio);
@@ -97,6 +112,7 @@ int lzblock_offset(const uint8_t *img, size_t size, LzRef ref, size_t *off, char
     if (o + 4 > size) {
         if (ref.master >= 0) seterr(err, errlen, "block %d: pointer outside the image", ref.master);
         else if (ref.audio >= 0) seterr(err, errlen, "audio upload entry %d: pointer outside the image", ref.audio);
+        else if (ref.extra1) seterr(err, errlen, "added block %d: pointer outside the image", ref.extra1 - 1);
         else if (ref.sites) seterr(err, errlen, "block at 0x%zX is outside the image", o);
         else seterr(err, errlen, "block at 0x%zX is outside the image", o);
         return -1;
@@ -114,6 +130,7 @@ uint8_t *lzblock_load(const uint8_t *img, size_t size, LzRef ref, size_t *off, s
     if (!d) {
         if (ref.master >= 0) seterr(err, errlen, "block %d: %s", ref.master, e);
         else if (ref.audio >= 0) seterr(err, errlen, "audio upload entry %d: %s", ref.audio, e);
+        else if (ref.extra1) seterr(err, errlen, "added block %d: %s", ref.extra1 - 1, e);
         else seterr(err, errlen, "block at 0x%zX: %s", o, e);
         return NULL;
     }
@@ -143,6 +160,13 @@ static size_t expansion_next(const uint8_t *img, size_t size) {
         size_t end = off + 4 + (csize ? csize : sz);
         if (end > next) next = end;
     }
+    for (int i = 0; i < g_nextra; i++) {
+        size_t o = g_extra[i];
+        if (o < LZB_EXPANSION_START || o + 4 > size) continue;
+        size_t csize = img[o + 2] | img[o + 3] << 8, sz = img[o] | img[o + 1] << 8;
+        size_t end = o + 4 + (csize ? csize : sz);
+        if (end > next) next = end;
+    }
     size_t off;
     if (split_offset(img, size, LZB_TERRAIN_WORD, LZB_TERRAIN_BANK, &off) == 0 && off >= LZB_EXPANSION_START && off + 4 <= size) {
         size_t csize = img[off + 2] | img[off + 3] << 8, sz = img[off] | img[off + 1] << 8;
@@ -150,6 +174,33 @@ static size_t expansion_next(const uint8_t *img, size_t size) {
         if (end > next) next = end;
     }
     return next;
+}
+
+// Copy a compressed block to the next free spot of the expansion area (never across a 0x8000 boundary), growing the
+// image to LZB_EXPANSION_END first. Sets *at. On error the image is unchanged.
+static int expansion_place(uint8_t **img, size_t *size, const uint8_t *cb, size_t clen, const char *what, size_t *at_out,
+                           char *err, size_t errlen) {
+    if (clen > 0x8000) { seterr(err, errlen, "%s: does not fit a bank (%zu bytes)", what, clen); return -1; }
+    size_t at = expansion_next(*img, *size);
+    if ((at & 0x7FFF) + clen > 0x8000) at = (at | 0x7FFF) + 1;
+    if (at + clen > LZB_EXPANSION_END) {
+        seterr(err, errlen, "%s: expansion area is full (%zu bytes needed)", what, clen);
+        return -1;
+    }
+    if (*size < LZB_EXPANSION_END) {
+        uint8_t *g = realloc(*img, LZB_EXPANSION_END);
+        if (!g) { seterr(err, errlen, "out of memory"); return -1; }
+        // Fill the new area with what the original 12 Mbit image showed there through LoROM
+        // mirroring (0x180000.. mirrors 0x100000..), so every address outside the relocated
+        // blocks reads the same bytes as before (see rom_offset in src/core/snes.c).
+        if (*size == 0x180000) memcpy(g + 0x180000, g + 0x100000, LZB_EXPANSION_END - 0x180000);
+        else memset(g + *size, 0xFF, LZB_EXPANSION_END - *size);
+        *img = g;
+        *size = LZB_EXPANSION_END;
+    }
+    memcpy(*img + at, cb, clen);
+    *at_out = at;
+    return 0;
 }
 
 int lzblock_store(uint8_t **img, size_t *size, LzRef ref, const uint8_t *data, size_t len, const char *what,
@@ -185,30 +236,13 @@ int lzblock_store(uint8_t **img, size_t *size, LzRef ref, const uint8_t *data, s
         return 0;
     }
     int rc = -1;
-    if (ref.master < 0 && ref.audio < 0 && !ref.sites && !ref.split_word) {
+    if (ref.master < 0 && ref.audio < 0 && !ref.sites && !ref.split_word && !ref.extra1) {
         seterr(err, errlen, "%s: block grew from %zu to %zu bytes and is referenced from code; it must stay in place",
                what, used, clen);
         goto done;
     }
-    if (clen > 0x8000) { seterr(err, errlen, "%s: does not fit a bank (%zu bytes)", what, clen); goto done; }
-    size_t at = expansion_next(*img, *size);
-    if ((at & 0x7FFF) + clen > 0x8000) at = (at | 0x7FFF) + 1;
-    if (at + clen > LZB_EXPANSION_END) {
-        seterr(err, errlen, "%s: expansion area is full (%zu bytes needed)", what, clen);
-        goto done;
-    }
-    if (*size < LZB_EXPANSION_END) {
-        uint8_t *g = realloc(*img, LZB_EXPANSION_END);
-        if (!g) { seterr(err, errlen, "out of memory"); goto done; }
-        // Fill the new area with what the original 12 Mbit image showed there through LoROM
-        // mirroring (0x180000.. mirrors 0x100000..), so every address outside the relocated
-        // blocks reads the same bytes as before (see rom_offset in src/core/snes.c).
-        if (*size == 0x180000) memcpy(g + 0x180000, g + 0x100000, LZB_EXPANSION_END - 0x180000);
-        else memset(g + *size, 0xFF, LZB_EXPANSION_END - *size);
-        *img = g;
-        *size = LZB_EXPANSION_END;
-    }
-    memcpy(*img + at, cb, clen);
+    size_t at;
+    if (expansion_place(img, size, cb, clen, what, &at, err, errlen) != 0) goto done;
     if (ref.master >= 0) {
         size_t q = LZB_MASTER_TABLE + 3 * (size_t)ref.master;
         (*img)[q] = (uint8_t)at;
@@ -225,6 +259,8 @@ int lzblock_store(uint8_t **img, size_t *size, LzRef ref, const uint8_t *data, s
             (*img)[q + 1] = (uint8_t)(0x80 | (at & 0x7FFF) >> 8);
             (*img)[q + 2] = (uint8_t)(((*img)[q + 2] & 0x80) | (at >> 15));
         }
+    } else if (ref.extra1) {
+        g_extra[ref.extra1 - 1] = at;
     } else {
         size_t q = LZB_AUDIO_TABLE + 2 * (size_t)ref.audio, b = LZB_AUDIO_BANKS + (size_t)ref.audio;
         (*img)[q] = (uint8_t)at;
@@ -235,4 +271,17 @@ int lzblock_store(uint8_t **img, size_t *size, LzRef ref, const uint8_t *data, s
 done:
     free(cb);
     return rc;
+}
+
+int lzblock_extra_add(uint8_t **img, size_t *size, const uint8_t *data, size_t len, const char *what, char *err, size_t errlen) {
+    if (g_nextra >= LZB_EXTRA_MAX) { seterr(err, errlen, "%s: too many added blocks (%d)", what, LZB_EXTRA_MAX); return -1; }
+    if (len == 0 || len > LZ_MAX_SIZE) { seterr(err, errlen, "%s: %zu bytes cannot be stored in a block", what, len); return -1; }
+    size_t clen, at;
+    uint8_t *cb = lz_compress(data, len, &clen);
+    if (!cb) { seterr(err, errlen, "out of memory"); return -1; }
+    int rc = expansion_place(img, size, cb, clen, what, &at, err, errlen);
+    free(cb);
+    if (rc != 0) return -1;
+    g_extra[g_nextra] = at;
+    return g_nextra++;
 }

@@ -611,8 +611,10 @@ the three states); (d) bit 6 of `$08FA` and the tables at `01:E0E5..E194`.
 ## Class overlay phase 4 (OGRE-64): own attacks, hit counts and sprites
 
 A new class can set `attack_front`, `attack_back` (attack codes, 0..255), `front_count`, `back_count` (0..15), `sprite` (battle sprite
-sheet, 0..49) and `map_sprite` (map sprite, 0..49) in its `classes` row; an empty cell keeps the base class's value. `sprite` and
+sheet, 0..49; 50..65 are new sheets added by mods, OGRE-69) and `map_sprite` (map sprite, 0..49; 52..61 are new sprites added by mods)
+in its `classes` row; an empty cell keeps the base class's value. `sprite` and
 `map_sprite` exist only for new classes (`class_sprite` has no rows above 101 and `01:E068` is not a table of the schema yet).
+The new sheets and map sprites are in docs/GRAPHICS.md "New unit art".
 
 Readers found by sweeping the code (`tools/disasm.py`, a recursive scan of the coverage blocks for the operands `F571`, `F5D6`,
 `F50C`, `E357`, `E067`, `E068`) and `OGRE_WATCH` runs of the first battle. All of them index by the effective class (`$085A`), so the

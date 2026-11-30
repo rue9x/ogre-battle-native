@@ -1,4 +1,5 @@
 #include "res/classext.h"
+#include "res/sprites.h"
 #include "res/table.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -65,7 +66,7 @@ static const char *const grow_names[4] = { "hp_per_level", "str_per_level", "agi
 static const char *const res_names[6] = { "res_physical", "res_fire", "res_cold", "res_lightning", "res_black", "res_white" };
 static const char *const own_names[CLASSEXT_NOWN] = { "movement", "weight", "cost", "cost_per_level", "attack_front", "attack_back",
                                                       "front_count", "back_count", "sprite", "map_sprite" };
-static const long own_max[CLASSEXT_NOWN] = { 9, 255, 65535, 255, 255, 255, 15, 15, 49, 49 };
+static const long own_max[CLASSEXT_NOWN] = { 9, 255, 65535, 255, 255, 255, 15, 15, SPRITES_FIRST_SHEET + SPRITES_NSHEETS - 1, SPRITES_MAP_LAST };
 static const char *const req_names[4] = { "req_level", "req_ali_min", "req_ali_max", "req_cha_min" };
 
 enum { C_ID, C_NAME, C_HP, C_STAT0, C_BASE = C_STAT0 + NSTAT, C_KIND, C_PAL, C_FLAGS, C_FROM, C_GROW0, C_RES0 = C_GROW0 + 4,
@@ -285,6 +286,11 @@ int classext_split(const char *text, const char *label, char **out, char *err, s
                 long v;
                 if (parse_num(cells[c], &v, 0) != 0) { seterr(err, errlen, "%s:%d: column '%s': '%s' is not a number", label, lineno, own_names[g], cells[c]); goto done; }
                 if (v > own_max[g]) { seterr(err, errlen, "%s:%d: column '%s': %ld is out of range 0..%ld", label, lineno, own_names[g], v, own_max[g]); goto done; }
+                if (g == CLASSEXT_OWN_MAPSPRITE && v > 49 && v < SPRITES_MAP_FIRST) {
+                    seterr(err, errlen, "%s:%d: column 'map_sprite': %ld is not a sprite (0..49 are the game's, %d..%d are new)", label, lineno, v,
+                           SPRITES_MAP_FIRST, SPRITES_MAP_LAST);
+                    goto done;
+                }
                 x->own[g][ix] = (uint16_t)v;
                 x->has_own[g][ix] = 1;
             }

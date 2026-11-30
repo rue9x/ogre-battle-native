@@ -1,5 +1,5 @@
 # Plain C tests, no framework. Each test is an executable that exits 0 on success.
-foreach(t test_ini test_crc32 test_pack test_rom test_table test_text test_mod test_lz test_dialogue test_png test_gfx test_brr test_audio test_song test_sfx test_events test_bust test_stagemap test_terrain test_itemext test_classext test_endrules test_credits)
+foreach(t test_ini test_crc32 test_pack test_rom test_table test_text test_mod test_lz test_dialogue test_png test_gfx test_brr test_audio test_song test_sfx test_events test_bust test_stagemap test_terrain test_itemext test_classext test_endrules test_credits test_sprites)
   add_executable(${t} ${t}.c)
   target_link_libraries(${t} PRIVATE ogre_res m)
   add_test(NAME ${t} COMMAND ${t})
@@ -77,6 +77,10 @@ if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
     # Own attacks, counts and sprites of new classes in battle (OGRE-64)
     add_test(NAME class_battle
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_class_battle_check.py
+                     $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE_DIR})
+    # Own battle sheet and map sprite of a new class on screen (OGRE-69)
+    add_test(NAME class_art
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_class_art_check.py
                      $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE_DIR})
   endif()
 endif()

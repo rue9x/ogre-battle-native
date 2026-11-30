@@ -30,11 +30,15 @@
 //   03:8948             battle: sprite sheet of the unit (`LDA 01:E357,X` at 03:8957)
 //   03:DF3D / 03:DFCC / 03:DFDC   battle: sprite sheet of the unit (`LDA 01:E357,X` at 03:DFE1)
 //   02:9594 02:C275 02:F9C7 05:CF5D 03:E391   map sprite (`LDA 01:E068,X` / `01:E067,X`) in lists, on the map and in battle
+// Phase 5 (OGRE-69): new battle sheets
+//   03:8968 / 03:DFF2   sheet number 50..65: the block pointer of the added block instead of 00:FB50 + 3 * sheet
+//   map sprites 52..61 need no hook: the sheet in bank 0A has free rows (res/sprites.h)
 //
 // The name text is served at 11:6000..11:7FFF (see snes.c mmio_read), which is unmapped on the cartridge.
 #include <stdio.h>
 #include "cpu.h"
 #include "res/classext.h"
+#include "res/sprites.h"
 #include "hooks.h"
 
 int g_classov_on;
@@ -507,6 +511,24 @@ static int hk_msprite_E391(void) {
     return override_at(0xE392, g_wram[(0xE81 + (dp8(0xE) | dp8(0xF) << 8)) & 0x1ffff], CLASSEXT_OWN_MAPSPRITE);
 }
 
+// New battle sheets (OGRE-69, res/sprites.h). The sheet number A (50..65, from the own `sprite` of a new class, see the
+// hooks above) reaches the loaders' multiply by 3 and the read of the block pointer `[$02],Y` (00:FB50 + 3 * sheet),
+// which has no entry for it. The pointer of the added block replaces the bank in $49 and the address in X after that read
+// and the loader decodes it like any other sheet.
+static int newsheet_site(uint16_t after_pc) {
+    uint32_t bank, addr;
+    if (sprites_sheet_pointer(cpu.a & 0xff, &bank, &addr) != 0) return 0;
+    if (run_to(after_pc)) return 1;
+    cpu.x = (uint16_t)addr;
+    g_wram[(cpu.d + 0x49) & 0x1ffff] = (uint8_t)bank;
+    finish_block();
+    return 1;
+}
+// 03:8968 (m1 x0): after the sheet read of 03:8957, 03:8987 follows the STA $49.
+static int hk_newsheet_8968(void) { return newsheet_site(0x8987); }
+// 03:DFF2 (m1 x0): the second loader, STA $49 at 03:E00F.
+static int hk_newsheet_DFF2(void) { return newsheet_site(0xE011); }
+
 static void register_phase2(void) {
 #define H(b, a, m, x, fn) hook_register(HOOK_KEY(b, a, m, x), fn, #fn)
     H(2, 0x872B, 1, 0, hk_name_872B);
@@ -557,6 +579,10 @@ static void register_phase2(void) {
     H(2, 0xF9C7, 1, 0, hk_msprite_F9C7);
     H(5, 0xCF5D, 1, 0, hk_msprite_CF5D);
     H(3, 0xE391, 1, 0, hk_msprite_E391);
+    if (sprites_any_sheet()) {
+        H(3, 0x8968, 1, 0, hk_newsheet_8968);
+        H(3, 0xDFF2, 1, 0, hk_newsheet_DFF2);
+    }
 #undef H
 }
 

@@ -549,11 +549,40 @@ done:
     return rc;
 }
 
+int gfx_png_pixels(const GfxBlock *g, const uint8_t *img, size_t size, const uint8_t *png, size_t pnglen, const char *label,
+                   uint8_t **px_out, int *w_out, int *h_out, char *err, size_t errlen) {
+    char e[300];
+    int w, h;
+    uint8_t *px = NULL, *rgba = NULL;
+    if (pnglen > 25 && png[25] == 3) {
+        uint32_t pal[256];
+        int nc;
+        if (png_read_indexed(png, pnglen, &px, &w, &h, pal, &nc, e, sizeof e) != 0) { seterr(err, errlen, "%s: %s", label, e); return -1; }
+    } else {
+        uint32_t pal[256];
+        int n;
+        if (png_read_rgb(png, pnglen, &rgba, &w, &h, e, sizeof e) != 0) { seterr(err, errlen, "%s: %s", label, e); return -1; }
+        px = malloc((size_t)w * h);
+        if (!px) { free(rgba); seterr(err, errlen, "out of memory"); return -1; }
+        if (gfx_palette(g, img, size, pal, &n, e, sizeof e) != 0) { seterr(err, errlen, "%s: %s", label, e); goto fail; }
+        if (png_map_to_palette(rgba, w, h, pal, n, px, e, sizeof e) != 0) {
+            seterr(err, errlen, "%s: %s (colours must come from the exported palette, or save the PNG as indexed)", label, e);
+            goto fail;
+        }
+    }
+    free(rgba);
+    *px_out = px; *w_out = w; *h_out = h;
+    return 0;
+fail:
+    free(px); free(rgba);
+    return -1;
+}
+
 int gfx_apply_png(uint8_t **img, size_t *size, const GfxBlock *g, const uint8_t *png, size_t pnglen,
                   const char *label, char *err, size_t errlen) {
     char e[300];
     int w, h, sw, sh, rc = -1;
-    uint8_t *px = NULL, *rgba = NULL, *tiles = NULL;
+    uint8_t *px = NULL, *tiles = NULL;
     LzRef ref = g->master >= 0 ? LZREF_MASTER(g->master) : LZREF_OFFSET(g->offset);
     size_t dlen;
     uint8_t *old = lzblock_load(*img, *size, ref, NULL, &dlen, NULL, e, sizeof e);
@@ -564,22 +593,7 @@ int gfx_apply_png(uint8_t **img, size_t *size, const GfxBlock *g, const uint8_t 
         return -1;
     }
     gfx_sheet_size(g, &sw, &sh);
-    if (pnglen > 25 && png[25] == 3) {
-        uint32_t pal[256];
-        int nc;
-        if (png_read_indexed(png, pnglen, &px, &w, &h, pal, &nc, e, sizeof e) != 0) { seterr(err, errlen, "%s: %s", label, e); return -1; }
-    } else {
-        uint32_t pal[256];
-        int n;
-        if (png_read_rgb(png, pnglen, &rgba, &w, &h, e, sizeof e) != 0) { seterr(err, errlen, "%s: %s", label, e); return -1; }
-        px = malloc((size_t)w * h);
-        if (!px) { seterr(err, errlen, "out of memory"); goto done; }
-        if (gfx_palette(g, *img, *size, pal, &n, e, sizeof e) != 0) { seterr(err, errlen, "%s: %s", label, e); goto done; }
-        if (png_map_to_palette(rgba, w, h, pal, n, px, e, sizeof e) != 0) {
-            seterr(err, errlen, "%s: %s (colours must come from the exported palette, or save the PNG as indexed)", label, e);
-            goto done;
-        }
-    }
+    if (gfx_png_pixels(g, *img, *size, png, pnglen, label, &px, &w, &h, err, errlen) != 0) return -1;
     if (w != sw || h != sh) {
         seterr(err, errlen, "%s: image is %dx%d, block '%s' needs %dx%d", label, w, h, g->name, sw, sh);
         goto done;
@@ -591,6 +605,6 @@ int gfx_apply_png(uint8_t **img, size_t *size, const GfxBlock *g, const uint8_t 
     snprintf(what, sizeof what, "%s: block '%s'", label, g->name);
     rc = lzblock_store(img, size, ref, tiles, g->size, what, err, errlen);
 done:
-    free(px); free(rgba); free(tiles);
+    free(px); free(tiles);
     return rc;
 }

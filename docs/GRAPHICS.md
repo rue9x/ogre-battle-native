@@ -275,6 +275,53 @@ handlers (`00:BA28` for 20-21: the two headquarters, `00:BA75` for 22-23, `00:BA
 
 The first stage starts from the world-map scroll: cancel the menu with B, the cursor is on Castle of Warren, confirm.
 
+## 3.10 New unit art: battle sheets and map sprites (OGRE-69) - verified in game
+
+How the class tables lead to the art, and what a mod can add. Used by `src/res/sprites.c` and the hooks in `src/core/classov.c`.
+
+**Battle sprite sheet.** `01:E357 + class` is the sheet number (0..49; the Lord's 0x25 switches to 0x26 by `$7E:F620`). The loaders
+`03:8957` (the sheet of battle slot `$F936`) and `03:DFE1` (the unit of `03:DF3D`) multiply it by 3 (`$4202/$4203`), read the 3-byte
+pointer `[$02],Y` (`$02` = `00:FB50`, the master table, bank byte `$04` = 0) and decode that block to `7F:0000` with `JSR $E588`
+(`$49` = bank, X = address, `$48` = `$7F`). The pointer read is at `03:8979..03:8985` and `03:E006..03:E00F`; the blocks of these two
+paths start at `03:8968` and `03:DFF2` (branch targets, so they are hook points). There is no table to extend: entries 50..324 of the
+master table are other blocks, and the multiplier takes a byte, so a sheet number above 49 reads the pointer of another block.
+A new sheet therefore does not go through the table: the hooks (`hk_newsheet_8968`, `hk_newsheet_DFF2`) let the original code
+run up to the `STA $49`, then put the bank and address of the added block in `$49` and X. The block is an ordinary LZ block in the
+expansion area, added by `lzblock_extra_add()` (`res/lzblock.h`: added blocks have an index, `LZREF_EXTRA(i)`, and the next
+free spot logic of the relocated master blocks counts them). Numbers 50..65 are new sheets; the hooks are only registered when a mod
+defines one, so an unchanged install runs exactly the original code (same `--hash`). Frames: a standing unit is four 16x16 OBJ
+pieces (OAM size "large") whose tile numbers are consecutive pieces of one row of the sheet: lower left, upper left, lower right,
+upper right of a 32x32 picture (seen in the OAM of the first battle: tiles `$98 $9A $9C $9E`). A new sheet has the layout of
+the sheet of the class it replaces; a block of 4096 bytes (128 tiles, 8 rows of 16 tiles) is the size of the Fighter's.
+The unit's palette is not stored with the sheet (3.6: built from the class descriptor `01:E523`, which a new class overrides with its `palette`).
+
+**Map sprite sheet.** The map sprites are not LZ blocks. They are uncompressed in bank 0A at `0A:A000` (file `0x52000`), 16x16 each
+(2x2 tiles), 8 per row pair: sprite `s` (the value of `01:E068 + class - 1`, minus 1) starts at tile
+`((s & 0xF8) << 2) | ((s & 7) << 1)` (`00:9A55`), the second tile row of the sprite is `0x200` bytes later (`00:9A6C` copies 64 bytes
+twice). The stage map loader `00:C6AA..` copies the sprite of each unit group (`$19CE,X`, the map sprite of its class) from there to
+`7F:0000` (the slot table `00:C6E9`), and DMA `00:A0E1` uploads the 8192 bytes to VRAM `$4000` (OBJ characters, small 16x16). The lists
+that show a unit (`02:C6E4`, `02:D267`, `02:F3DC`, `05:9A11`, `05:A940`, ...) call `00:9A55` the same way. The sheet holds sprites 0..49 plus
+`50` (one more picture) and the sprites `61..` (other pictures); the sprites 51..60 (the values 52..61 of `01:E068`) are zero in
+the original: 10 free 16x16 slots, which is where `[map_sprite]` writes (`0x538C0 ..`, `sprites_apply_map`). The hooks of OGRE-64
+only replace the value `A` at each reader (`override_at`), so a value 52..61 reaches the sheet read by the loader with no further hook.
+
+**What mods can add.** 16 battle sheets (50..65, any number of tiles from 4096 to 10752 bytes, one `[sprite_sheet]` section each) and 10 map
+sprites (52..61, `[map_sprite]`), both for new classes (`sprite`, `map_sprite` columns, docs/TABLES.md "Class overlay phase 4").
+Checked in game (`tests/run_class_art_check.py`, example `examples/mods/new-class-art`): a unit of the new class is drawn
+from the new sheet in the first battle (player slot poked to the class), and with the stage map's Lord poked it is the new
+16x16 sprite; both screens are unchanged for every original class when no unit has the new class, and the recompiled and
+`--interp` runs give the same per-frame hash with the mod (battle and map), and the hash without mods is the same as before the change. Not checked: every animation frame of a
+new sheet (only the standing frames and the first battle's actions were seen; a base class with a larger sheet draws more
+pieces, so give the new sheet the size of the base class's sheet), and the unit list and status screens (`02:C275`, `02:9594`: the same
+replacement as the map and battle sites, not seen).
+
+**Portrait busts: not added.** `05:BC3C` takes a bust id from the caller, reads the master pointer `00:FE7D + 3 * (id >> 2)` (sheet
+`271 + (id >> 2)`, 15 sheets) and `05:BB8E` copies palette `id` (32 bytes at `7F:4000 + 32 * id`) of the one 77-row palette block
+(3.6). Ids 60..76 of that block belong to other pictures, so a new bust needs a larger palette block (relocatable), a pointer
+outside the master table, and a hook in both routines; and every place that passes a bust id (event scripts, the unit screens
+and the recruit prompts: a byte per character) would need the id range checked. That is more than the sprites need and none of it is
+traced, so only the existing busts' art and palettes can be changed ("Portrait colours" in MODDING.md).
+
 ## 4. Mode 7 map (`0x1022D5`)
 
 49152 bytes = 3 sets of 256 8bpp tiles (16 KB each), matching the Mode 7 VRAM char layout (the 128x128 map bytes go
@@ -320,6 +367,8 @@ SNES order (16 tiles per row), so PNG -> tiles -> `lz_compress` (`src/res/lz.c`)
   referenced from code immediates, so relocating them needs a code hook or keeping them in place (same size or smaller).
 * Palettes are not stored with the graphics; a PNG's palette is ignored on import. Palettes are edited through the
   palette tables in 3.6.
+* New battle sheets and map sprites (3.10) are added, not replaced: a sheet is an added LZ block in the expansion area and a
+  map sprite goes in a free row of the uncompressed map sprite sheet.
 * Tarot layout (3.3), the unit palette slot order, and the 96 map loaders are the open items.
 
 ## 8. Open questions

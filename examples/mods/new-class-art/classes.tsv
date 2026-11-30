@@ -1,0 +1,6 @@
+# New class ADEPT (id 126) with its own art. base_class 1 (Fighter) gives everything the row does not set.
+# sprite = battle sprite sheet: 0..49 are the game's sheets, 50..65 are the [sprite_sheet] sections of mods (here 50: sheet.png).
+# map_sprite = map sprite value: 0..49 are the game's, 52..61 are the [map_sprite] sections of mods (here 52: map.png).
+# palette = ramp_a * 1024 + ramp_b * 32 + set: ramp 16 (blue robe), ramp 31 (skin), set 8 (gold staff). The art uses these colour indices.
+id	name	hp	str	agi	int	cha	ali	luk	base_class	name_kind	palette	change_from	req_level	req_ali_min	req_ali_max	req_cha_min	sprite	map_sprite
+126	ADEPT	200	80	80	80	80	50	50	1	4	0x43E8	1	1	0	100	0	50	52

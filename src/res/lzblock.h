@@ -35,6 +35,17 @@ extern const size_t LZB_CREDITS_SITES[LZB_CREDITS_SITE_COUNT];
 #define LZB_TERRAIN_WORD 0x4FA4u
 #define LZB_TERRAIN_BANK 0x4FA7u
 
+// Added blocks (OGRE-69): blocks that no pointer table of the game knows. They are stored in the expansion area and
+// the caller keeps the index; the engine finds the block again through lzblock_extra_offset (hooks load it to RAM). Mods
+// add them, so a program image starts with none: lzblock_extra_reset() at the start of every mod run.
+#define LZB_EXTRA_MAX 32
+void lzblock_extra_reset(void);
+// Compress data and store it as a new block at the next free spot of the expansion area (the image grows to
+// LZB_EXPANSION_END). Returns the index (0..LZB_EXTRA_MAX-1), or -1 with a message; the image is unchanged on error.
+int lzblock_extra_add(uint8_t **img, size_t *size, const uint8_t *data, size_t len, const char *what, char *err, size_t errlen);
+// Image offset of the block header of added block i (it moves when a later lzblock_store relocates it). 0, or -1.
+int lzblock_extra_offset(int i, size_t *off);
+
 // A block: master table entry (master >= 0), audio upload entry (audio >= 0), code pointer sites (sites != NULL;
 // nsites pointers, all must agree) or fixed file offset (master < 0, audio < 0, no sites).
 typedef struct {
@@ -44,8 +55,10 @@ typedef struct {
     const size_t *sites;
     int nsites;
     size_t split_word, split_bank;   // split pointer site (split_word != 0)
+    int extra1;                      // 1 + index of an added block (lzblock_extra_add), 0 = none
 } LzRef;
 
+#define LZREF_EXTRA(i) ((LzRef){ -1, 0, -1, NULL, 0, 0, 0, (i) + 1 })
 #define LZREF_MASTER(i) ((LzRef){ (i), 0, -1, NULL, 0 })
 #define LZREF_OFFSET(o) ((LzRef){ -1, (o), -1, NULL, 0 })
 #define LZREF_AUDIO(i) ((LzRef){ -1, 0, (i), NULL, 0 })

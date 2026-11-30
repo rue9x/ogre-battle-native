@@ -5,6 +5,7 @@
 #include "res/dialogue.h"
 #include "res/fsutil.h"
 #include "res/gfx.h"
+#include "res/sprites.h"
 #include "res/ini.h"
 #include "res/music.h"
 #include "res/sfx.h"
@@ -188,7 +189,7 @@ static void scan_events(const char *text, const char *file) {
     }
 }
 
-// Apply the [table], [dialogue], [graphics], [bust_palettes], [stage_map], [terrain], [sample], [song], [sfx] and [events], [endings] and [credits] sections of one mod.
+// Apply the [table], [dialogue], [graphics], [sprite_sheet], [map_sprite], [bust_palettes], [stage_map], [terrain], [sample], [song], [sfx] and [events], [endings] and [credits] sections of one mod.
 static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *const *schemas, int nschemas,
                      uint8_t **img, size_t *size, char *err, size_t errlen) {
     char path_buf[1200], ini_path[300];
@@ -200,7 +201,7 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
     for (int i = 0; i < ini.nsections && rc == 0; i++) {
         const IniSection *s = &ini.sections[i];
         if (!strcmp(s->name, "mod") || !*s->name) continue;
-        enum { TABLE, DIALOGUE, GRAPHICS, SAMPLE, SONG, EVENTS, BUSTPAL, STAGEMAP, TERRAIN, SFX, ENDINGS, CREDITS } kind;
+        enum { TABLE, DIALOGUE, GRAPHICS, SAMPLE, SONG, EVENTS, BUSTPAL, STAGEMAP, TERRAIN, SFX, ENDINGS, CREDITS, SPRITESHEET, MAPSPRITE } kind;
         const char *key;   // the second required key
         if (!strcmp(s->name, "table")) kind = TABLE, key = "schema";
         else if (!strcmp(s->name, "dialogue")) kind = DIALOGUE, key = "block";
@@ -214,6 +215,8 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
         else if (!strcmp(s->name, "sfx")) kind = SFX, key = "file";
         else if (!strcmp(s->name, "endings")) kind = ENDINGS, key = "file";
         else if (!strcmp(s->name, "credits")) kind = CREDITS, key = "file";
+        else if (!strcmp(s->name, "sprite_sheet")) kind = SPRITESHEET, key = "id";
+        else if (!strcmp(s->name, "map_sprite")) kind = MAPSPRITE, key = "slot";
         else {
             snprintf(err, errlen, "%s:%d: unknown section [%s]", ini_path, s->line, s->name);
             rc = -1;
@@ -241,6 +244,12 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
         int stage = 0;
         if (kind == STAGEMAP && (parse_int(val, &stage) != 0 || stage < 0 || stage >= STAGEMAP_COUNT)) {
             snprintf(err, errlen, "%s:%d: stage must be a number in 0..%d", ini_path, s->line, STAGEMAP_COUNT - 1);
+            rc = -1;
+            break;
+        }
+        int sprite = 0;
+        if ((kind == SPRITESHEET || kind == MAPSPRITE) && parse_int(val, &sprite) != 0) {
+            snprintf(err, errlen, "%s:%d: %s must be a number", ini_path, s->line, key);
             rc = -1;
             break;
         }
@@ -312,6 +321,10 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
                                              : gfx_apply_bust_palettes(img, size, (char *)text, label, err, errlen);
         } else if (kind == GRAPHICS) {
             rc = gfx_apply_png(img, size, gb, text, len, label, err, errlen);
+        } else if (kind == SPRITESHEET) {
+            rc = sprites_apply_sheet(img, size, sprite, text, len, label, err, errlen);
+        } else if (kind == MAPSPRITE) {
+            rc = sprites_apply_map(img, size, sprite, text, len, label, err, errlen);
         } else if (strlen((char *)text) != len) {
             snprintf(err, errlen, "%s: contains a NUL byte", label);
             rc = -1;
@@ -362,6 +375,8 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
             case TERRAIN: touch("terrain", "", label, 0); break;
             case ENDINGS: touch("endings", "", label, 0); break;
             case CREDITS: touch("credits", "", label, 0); break;
+            case SPRITESHEET: snprintf(num, sizeof num, "sheet %d", sprite); touch("sprite_sheet", num, label, 0); break;
+            case MAPSPRITE: snprintf(num, sizeof num, "slot %d", sprite); touch("map_sprite", num, label, 0); break;
             }
         }
         free(text);
@@ -376,6 +391,7 @@ int mod_apply_all_report(const char *mods_dir, const TableSchema *const *schemas
     int n;
     itemext_reset();
     classext_reset();
+    sprites_reset();
     endrules_reset();
     memset(rep, 0, sizeof *rep);
     if (mod_list(mods_dir, &mods, &n, err, errlen) != 0) return -1;
@@ -400,6 +416,7 @@ int mod_apply_all_report(const char *mods_dir, const TableSchema *const *schemas
     g_table_touch = NULL;
     if (rc == 0 && itemext_finalize(&g_itemext, err, errlen) != 0) rc = -1;
     if (rc == 0 && classext_finalize(&g_classext, err, errlen) != 0) rc = -1;
+    if (rc == 0 && sprites_check_classes(&g_classext, err, errlen) != 0) rc = -1;
     return rc;
 }
 
@@ -418,6 +435,7 @@ int mod_apply_all(const char *mods_dir, const TableSchema *const *schemas, int n
     int n;
     itemext_reset();
     classext_reset();
+    sprites_reset();
     endrules_reset();
     if (mod_list(mods_dir, &mods, &n, err, errlen) != 0) return -1;
     int rc = 0;
@@ -437,5 +455,6 @@ int mod_apply_all(const char *mods_dir, const TableSchema *const *schemas, int n
     mod_list_free(mods, n);
     if (rc == 0 && itemext_finalize(&g_itemext, err, errlen) != 0) rc = -1;
     if (rc == 0 && classext_finalize(&g_classext, err, errlen) != 0) rc = -1;
+    if (rc == 0 && sprites_check_classes(&g_classext, err, errlen) != 0) rc = -1;
     return rc;
 }
