@@ -80,6 +80,10 @@ id = 50                 ; 50..65
 [map_sprite]            ; a new map sprite (see "New unit art")
 file = zola_map.png
 slot = 52               ; 52..61
+
+[bust]                  ; a new portrait bust (see "New portrait busts")
+file = zola_bust.png
+id = 80                 ; 80..127
 ```
 
 `enabled` accepts `true`/`false`, `yes`/`no` or `1`/`0`. Comments start with `;` or `#`.
@@ -703,11 +707,40 @@ id	name	hp	str	agi	int	cha	ali	luk	base_class	palette	sprite	map_sprite
 - The palette of a new class's battle sprite is its `palette` column (`ramp_a * 1024 + ramp_b * 32 + set`, see "Palettes"):
   colours 2..6 from the first ramp, 7..11 from the second, 12..14 from the set, 1 and 15 fixed. A sheet has no palette of
   its own because the game builds a unit's palette from its class.
-- Portrait busts cannot be added this way: a bust id picks one of 15 sheets of 4 busts (`05:BC3C`) and its palette is row N of
-  one 77-row block, rows 60..76 of which are other pictures, and the ids are used by event scripts and unit screens that are
-  not mapped. A mod can still replace the 60 portraits and the 77 palettes (see "Portrait colours").
+- Portrait busts have their own section, `[bust]` (see "New portrait busts").
 - Errors name the file: a PNG of the wrong size, an index above 15, an id outside 50..65, or a class row that names a sheet or
   map sprite no mod defines (`classes.tsv:2: sprite 53 is not defined`).
+
+### New portrait busts
+
+A mod can add portrait busts (the pictures above the text box in scenes) next to the game's own. The example is
+`examples/mods/new-class-art` (its `gen.py` draws `bust.png` from shapes, and its `events.txt` shows it).
+
+```ini
+[bust]
+id = 80                 ; the new bust's id: 80..127 (0..76 are the game's own pictures)
+file = bust.png         ; 64x64, indexed PNG, at most 16 colours
+```
+
+- The PNG is 64x64 pixels, an indexed PNG with at most 16 colours. Its own palette (`PLTE`) is the bust's palette: entry 0 is
+  the transparent colour of the picture, entries 1..15 are its colours. There is no separate palette file. Other sizes, RGB
+  PNGs, or more than 16 colours are an error.
+- A bust is shown by the picture opcodes of event scripts (`show_picture`, `picture_left`, ... in "Events"), which take the id in
+  hex: bust 80 is `50`, bust 127 is `7F`. These opcodes are the only place where the game reads a bust id: no table of the
+  game (classes, characters, units) holds one, and the status, unit list and recruit screens show no portrait of their own.
+  A recruit scene or a dialogue shows a new class's bust by a `[events]` script that uses the id, like any other bust.
+- Four busts share a sheet in the game (the id divided by 4), so the ids 80..83 are one added graphics block of 8192 bytes in
+  the 2 MB area, 84..87 the next, and so on. A mod can define any of the 48 ids; the game's own busts and their palettes are
+  not touched. The palette is written into the portrait palette block of the running game, rows 80..127, where the original
+  code copies it from.
+- The game draws the left, centre and right slots mirrored and the framed slot (`show_picture_framed`) not mirrored. A PNG is
+  the picture as stored (what `graphics/busts/bust_NN.png` shows for the game's own busts); `gen.py` mirrors its drawing so
+  that it looks as drawn in the centre slot.
+- Two pictures can be on screen at once (the game keeps two slots); showing a third replaces one.
+- Ids are shared by all mods: two mods that define the same id are a conflict that `--check-mods` lists (the later mod wins).
+  `--check-mods` also lists each bust (`bust: bust 80`).
+- Errors name `mod.ini` and the line of the section: an id outside 80..127 (`mod.ini:29: unknown bust id 200`), a PNG that is not
+  64x64, not indexed, or has more than 16 colours.
 
 ### Portrait colours
 
@@ -984,7 +1017,7 @@ loop = 512      ; optional: loop start in samples, a multiple of 16
 - `plain-icecloud`: ICECLOUD without its ice animation (`effect_handler`).
 - `wizard-as-fighter`: class 108 uses Fighter's palette and class data (`class_remap`).
 - `new-class`: adds class 126, ZOLA, with its own stats and palette on the Fighter's data (`classes`).
-- `new-class-art`: adds class 126, ADEPT, with its own battle sprite sheet and map sprite (`[sprite_sheet]`, `[map_sprite]`; `gen.py` draws both from shapes).
+- `new-class-art`: adds class 126, ADEPT, with its own battle sprite sheet, map sprite and portrait bust (`[sprite_sheet]`, `[map_sprite]`, `[bust]`; `gen.py` draws them from shapes; its script shows the bust).
 - `triple-strike`: Fighters attack three times in the front row (`classes` front_count).
 - `plain-wise-man`: the Wise Man casts only the plain attack (`random_spell`).
 - `stage-song`: stage 0 plays the music of type 2 stages (`stage_music_type`).
@@ -1008,5 +1041,5 @@ each one and runs 300 frames headless.
 
 Tables have the sizes of the original game. Items (ids 201..254, see "New items"), template classes (ids 126..254, see "New classes") and one stage (id 30, see "New stages") can be added.
 Many event opcodes are not named yet. Songs, instruments and instrument samples are. Only the palettes listed under "Palettes" can be edited. Stage dialogue can be edited, but not
-added to beyond the size limit above. Graphics can be replaced but keep their size, except that new battle sprite sheets (16) and map sprites (10) can be added for new classes (see "New unit art"); portrait busts cannot be added. Both are tracked in
+added to beyond the size limit above. Graphics can be replaced but keep their size, except that new battle sprite sheets (16) and map sprites (10) can be added for new classes (see "New unit art") and 48 portrait busts (see "New portrait busts"). Both are tracked in
 [ROADMAP.md](ROADMAP.md) (Milestone 4).

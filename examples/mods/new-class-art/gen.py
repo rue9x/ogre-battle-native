@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Write sheet.png (128x64, the new battle sheet) and map.png (16x16, the new map sprite) for the mod, drawn from scratch
-as shapes: a hooded staff bearer. Indexed 8-bit PNGs; pixel = colour index of the class palette (0 transparent, 1 outline,
-2..6 and 7..11 the two colour ramps, 12..14 the colour set, 15 highlight). No game data, no dependencies.
+"""Write sheet.png (128x64, the new battle sheet), map.png (16x16, the new map sprite) and bust.png (64x64, a portrait bust
+with its own 16 colour palette) for the mod, drawn from scratch as shapes: a hooded staff bearer. Indexed 8-bit PNGs; in
+sheet.png and map.png the pixel is a colour index of the class palette (0 transparent, 1 outline, 2..6 and 7..11 the two
+colour ramps, 12..14 the colour set, 15 highlight); bust.png carries the palette of the bust itself. No game data, no
+dependencies.
 Usage: gen.py [out-dir]"""
 import math, os, struct, sys, zlib
 
@@ -82,10 +84,50 @@ for n, (bob, lean, staff_up) in enumerate(FRAMES):
 mapsprite = figure(16, 0, 0, True)
 
 
-def write_png(path, c):
+BUST_PALETTE = [(40, 40, 72), (16, 16, 40), (24, 40, 104), (40, 72, 168), (72, 112, 216), (136, 168, 248), (96, 56, 40),
+                (216, 160, 120), (248, 208, 168), (136, 96, 16), (216, 168, 32), (248, 232, 120), (24, 24, 24),
+                (248, 248, 248), (200, 48, 48), (96, 200, 96)]
+
+
+def bust():
+    """64x64 head and shoulders of the hooded figure; index 0 is the backdrop, 1 the outline."""
+    c = canvas(64, 64)
+    # shoulders / robe
+    for y in range(42, 64):
+        half = 14 + (y - 42) * 1.1
+        for x in range(int(32 - half), int(32 + half) + 1):
+            t = (x - (32 - half)) / (2 * half)
+            put(c, x, y, 2 if t < 0.35 else (3 if t < 0.7 else 4))
+    # hood
+    disc(c, 32, 24, 19, 3)
+    disc(c, 32, 24, 15, 2)
+    # face
+    disc(c, 32, 28, 11, 8)
+    disc(c, 34, 30, 8, 7)
+    for ex in (27, 37):   # eyes
+        disc(c, ex, 27, 2.2, 13)
+        disc(c, ex + 0.5, 27.5, 1.1, 12)
+    for x in range(29, 36):   # mouth
+        put(c, x, 36, 6)
+    # gold clasp at the collar
+    disc(c, 32, 44, 3.2, 10)
+    disc(c, 32, 44, 1.6, 11)
+    # staff orb in the corner
+    disc(c, 54, 12, 6, 9)
+    disc(c, 54, 12, 4, 15)
+    disc(c, 53, 11, 1.5, 13)
+    outline(c)
+    # the game shows a bust in the left, centre and right slots mirrored (only the framed slot is not): draw it mirrored
+    # so that the figure looks as drawn above in game
+    return [row[::-1] for row in c]
+
+
+def write_png(path, c, palette=None):
     h, w = len(c), len(c[0])
     rows = b"".join(b"\x00" + bytes(r) for r in c)
     pal = bytes(v for i in range(256) for v in (i, i, i))
+    if palette:
+        pal = bytes(v for rgb in palette for v in rgb)
 
     def chunk(t, d):
         b = struct.pack(">I", len(d)) + t + d
@@ -99,3 +141,4 @@ def write_png(path, c):
 out = sys.argv[1] if len(sys.argv) > 1 else "."
 write_png(os.path.join(out, "sheet.png"), sheet)
 write_png(os.path.join(out, "map.png"), mapsprite)
+write_png(os.path.join(out, "bust.png"), bust(), BUST_PALETTE)

@@ -36,6 +36,7 @@
 //
 // The name text is served at 11:6000..11:7FFF (see snes.c mmio_read), which is unmapped on the cartridge.
 #include <stdio.h>
+#include <string.h>
 #include "cpu.h"
 #include "res/classext.h"
 #include "res/sprites.h"
@@ -586,8 +587,38 @@ static void register_phase2(void) {
 #undef H
 }
 
+// Portrait busts (OGRE-70, res/sprites.h). The picture opcodes of the event scripts reach 05:BB24, which loads the sheet of
+// bust N with 05:BC3E (pointer `00:FE7D + 3 * (N >> 2)`, then the decode at 05:BC60) and copies the palette row N of the
+// 7F:4000 block to CGRAM (05:BB8E); those are the only readers of a bust id. Mod busts have ids 80..127: the sheet is an added
+// LZ block and the palette row is written into 7F:4000 + 32 * N, where the original palette copy reads it.
+
+// 05:BC3E (m1 x0): A = bust id. The pointer read of the original (`LDY $00,X` / `LDA $02,X` / `STA $49`) is run, then the
+// bank in $49 and the address in Y (the `TYX` at 05:BC58 moves it to X) are those of the added sheet.
+static int hk_bust_sheet(void) {
+    uint32_t bank, addr;
+    if (sprites_bust_pointer(cpu.a & 0xff, &bank, &addr) != 0) return 0;
+    if (run_to(0xBC58)) return 1;
+    cpu.y = (uint16_t)addr;
+    g_wram[(cpu.d + 0x49) & 0x1ffff] = (uint8_t)bank;
+    finish_block();
+    return 1;
+}
+
+// 05:BB88 (m1 x0): just after the palette block of the busts is decoded to 7F:4000 (JSL 00:DEE6 at 05:BB7E), before the row of
+// the picture's palette is copied. Writes the rows of the mod's busts; the original code then runs unchanged.
+static int hk_bust_palette(void) {
+    uint8_t row[32];
+    for (int id = SPRITES_BUST_FIRST; id <= SPRITES_BUST_LAST; id++)
+        if (sprites_bust_palette(id, row) == 0) memcpy(&g_wram[SPRITES_BUST_PAL_BASE + 32u * id], row, 32);
+    return 0;
+}
+
 void classov_install(void) {
     g_classov_on = 0;
+    if (sprites_any_bust()) {
+        hook_register(HOOK_KEY(5, 0xBC3E, 1, 0), hk_bust_sheet, "bust_sheet");
+        hook_register(HOOK_KEY(5, 0xBB88, 1, 0), hk_bust_palette, "bust_palette");
+    }
     if (!g_classext.n) return;
     g_classov_on = 1;
     hook_register(HOOK_KEY(3, 0xECA9, 1, 1), hook_remap, "class_remap");

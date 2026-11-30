@@ -644,7 +644,7 @@ Verified (game, `ogre.state`, first battle, `--auto-dismiss`, 2500 frames; scrip
 
 Gaps: a unit placed only by the organise screen was not run (the unit's `$0DCD` byte is checked at battle start instead; `03:EF5C`
 itself was not seen running in game: the new-game party is not made through `03:EC5F`, so `--force-class` cannot reach it); the unit list / status screens' use of `02:9594`, `02:C275`, `02:F9C7`
-was not seen in game (same replacement as the map and battle sites); an `encounters` battle was not started (the enemy was tested
+was seen in game in OGRE-70 (the own map sprite is drawn on the status screen and in the organise screen's formation box, docs/GRAPHICS.md 3.10); an `encounters` battle was not started (the enemy was tested
 by poking the class into an enemy unit, creation from `encounters` / `stage_units` was tested in OGRE-61).
 
 ## Stage overlay (OGRE-68): a stage added by a mod

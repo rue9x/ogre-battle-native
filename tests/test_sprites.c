@@ -26,6 +26,7 @@ static uint8_t *make_png(int w, int h, uint8_t (*f)(int x, int y), size_t *len) 
 static uint8_t pat_map(int x, int y) { return x == 0 && y == 0 ? 5 : x == 8 && y == 0 ? 3 : x == 0 && y == 8 ? 15 : x == 15 && y == 15 ? 1 : 0; }
 static uint8_t pat_sheet(int x, int y) { return (uint8_t)(((x / 8) * 3 + (y / 8)) % 16); }
 static uint8_t pat_sheet2(int x, int y) { return (uint8_t)(((x * 7 + y * 13) ^ (x >> 2)) % 16); }
+static uint8_t pat_bust(int x, int y) { return (uint8_t)((x == 0 && y == 0) ? 1 : (x == 63 && y == 63) ? 9 : (x == 8 && y == 0) ? 3 : 0); }
 static uint8_t pat_big(int x, int y) { return (uint8_t)(x * 31 + y * 17 + (x * y)) & 15; }
 
 // decode the added block of sheet id from the image
@@ -224,6 +225,101 @@ int main(int argc, char **argv) {
         free(cp);
         fs_rmtree(root);
         sprites_reset();
+    }
+
+    // ---- portrait busts (OGRE-70): ids 80..127, 4 per sheet block, palette row from the PNG
+    {
+        uint8_t *bi = calloc(1, IMG);
+        size_t bsz = IMG, blen, n2;
+        sprites_reset();
+        CHECK(!sprites_any_bust() && !sprites_bust_defined(80));
+        uint8_t *bp = make_png(64, 64, pat_bust, &blen);
+        CHECK(sprites_apply_bust(&bi, &bsz, 80, bp, blen, "b.png", err, sizeof err) == 0);
+        CHECK(sprites_any_bust() && sprites_bust_defined(80) && !sprites_bust_defined(81) && !sprites_any_sheet());
+        CHECK(sprites_apply_bust(&bi, &bsz, 83, bp, blen, "b.png", err, sizeof err) == 0);   // same sheet, quarter 3
+        uint32_t bank, addr;
+        CHECK(sprites_bust_pointer(80, &bank, &addr) == 0 && addr >= 0x8000 && bank == 0x30);
+        uint32_t bank3, addr3;
+        CHECK(sprites_bust_pointer(83, &bank3, &addr3) == 0 && bank3 == bank && addr3 == addr);   // one block for ids 80..83
+        CHECK(sprites_bust_pointer(81, &bank3, &addr3) != 0);
+        size_t off = (size_t)bank * 0x8000 + (addr - 0x8000), used;
+        uint8_t *d = lz_decompress(bi + off, bsz - off, &n2, &used, err, sizeof err);
+        CHECK(d && n2 == 8192);
+        // quarter 0: pixel (0,0) = 1 in tile 0; pixel (8,0) = 3 in tile 1. Quarter 3 starts at tile row 8, column 8 = tile 136
+        CHECK(d && d[0] == 0x80 && d[1] == 0x00 && d[32] == 0x80 && d[33] == 0x80);
+        CHECK(d && d[136 * 32] == 0x80 && d[136 * 32 + 1] == 0x00);
+        // pixel (63,63) of quarter 0 = 9 (1001): tile (7,7) of the sheet, last row, last pixel: planes 0 and 3
+        CHECK(d && d[(7 * 16 + 7) * 32 + 14] == 0x01 && d[(7 * 16 + 7) * 32 + 15] == 0x00 && d[(7 * 16 + 7) * 32 + 30] == 0x00 &&
+              d[(7 * 16 + 7) * 32 + 31] == 0x01);
+        free(d);
+        uint8_t row[32];
+        CHECK(sprites_bust_palette(80, row) == 0 && row[0] == 0 && row[1] == 0 && row[2] == 0x42 && row[3] == 0x08);   // colour 1 = #111111
+        CHECK(sprites_bust_palette(127, row) != 0);
+        free(bp);
+        // errors leave the image as it was
+        uint8_t *copy = malloc(bsz);
+        memcpy(copy, bi, bsz);
+        bp = make_png(64, 32, pat_bust, &blen);
+        CHECK(sprites_apply_bust(&bi, &bsz, 84, bp, blen, "b.png", err, sizeof err) != 0 && strstr(err, "b.png") && strstr(err, "64x64"));
+        free(bp);
+        bp = make_png(64, 64, pat_bust, &blen);
+        CHECK(sprites_apply_bust(&bi, &bsz, 79, bp, blen, "b.png", err, sizeof err) != 0 && strstr(err, "80..127"));
+        CHECK(sprites_apply_bust(&bi, &bsz, 128, bp, blen, "b.png", err, sizeof err) != 0);
+        CHECK(sprites_apply_bust(&bi, &bsz, 84, (const uint8_t *)"not a png at all, no, not a png", 31, "b.png", err, sizeof err) != 0);
+        CHECK(memcmp(copy, bi, bsz) == 0 && !sprites_bust_defined(84));
+        free(copy);
+        free(bp);
+
+        // [bust] in mod.ini: the error names mod.ini and the line
+        char root[1024], p[1300];
+        snprintf(root, sizeof root, "%s.btmp", argv[0]);
+        fs_rmtree(root);
+        snprintf(p, sizeof p, "%s/m", root);
+        fs_mkdir_p(p);
+        bp = make_png(64, 64, pat_bust, &blen);
+        uint8_t *small = make_png(32, 64, pat_bust, &n2);
+        snprintf(p, sizeof p, "%s/m/bust.png", root);
+        FILE *f = fopen(p, "wb");
+        fwrite(bp, 1, blen, f);
+        fclose(f);
+        snprintf(p, sizeof p, "%s/m/small.png", root);
+        f = fopen(p, "wb");
+        fwrite(small, 1, n2, f);
+        fclose(f);
+        free(bp);
+        free(small);
+        const TableSchema *cs = schema_find("classes");
+        const TableSchema *const sl[] = { cs };
+        const struct { const char *ini; int ok; const char *msg; } cases[] = {
+            { "[mod]\nname = m\n[bust]\nid = 81\nfile = bust.png\n", 1, NULL },
+            { "[mod]\nname = m\n[bust]\nid = 200\nfile = bust.png\n", 0, "mod.ini:3: unknown bust id 200" },
+            { "[mod]\nname = m\n\n[bust]\nid = 30\nfile = bust.png\n", 0, "mod.ini:4: unknown bust id 30" },
+            { "[mod]\nname = m\n[bust]\nid = 82\nfile = small.png\n", 0, "mod.ini:3: mods/m/small.png: image is 32x64" },
+            { "[mod]\nname = m\n[bust]\nid = x\nfile = bust.png\n", 0, "id must be a number" },
+        };
+        for (int k = 0; k < 5; k++) {
+            snprintf(p, sizeof p, "%s/m/mod.ini", root);
+            f = fopen(p, "wb");
+            fputs(cases[k].ini, f);
+            fclose(f);
+            size_t csz = 0x90000;
+            uint8_t *cp = calloc(1, csz);
+            ModReport rep;
+            int rc = mod_apply_all_report(root, sl, 1, &cp, &csz, &rep, err, sizeof err);
+            if (cases[k].ok) {
+                int listed = 0;
+                for (int i = 0; i < rep.nt; i++) listed += !strcmp(rep.t[i].group, "bust") && !strcmp(rep.t[i].item, "bust 81");
+                CHECK(rc == 0 && sprites_bust_defined(81) && listed == 1);
+            } else {
+                CHECK(rc == -1 && rep.nerr == 1 && strstr(rep.errors[0], cases[k].msg));
+            }
+            mod_report_free(&rep);
+            free(cp);
+        }
+        fs_rmtree(root);
+        sprites_reset();
+        CHECK(!sprites_any_bust());
+        free(bi);
     }
     return g_failures != 0;
 }

@@ -275,7 +275,7 @@ handlers (`00:BA28` for 20-21: the two headquarters, `00:BA75` for 22-23, `00:BA
 
 The first stage starts from the world-map scroll: cancel the menu with B, the cursor is on Castle of Warren, confirm.
 
-## 3.10 New unit art: battle sheets and map sprites (OGRE-69) - verified in game
+## 3.10 New unit art: battle sheets, map sprites (OGRE-69) and portrait busts (OGRE-70) - verified in game
 
 How the class tables lead to the art, and what a mod can add. Used by `src/res/sprites.c` and the hooks in `src/core/classov.c`.
 
@@ -310,17 +310,42 @@ sprites (52..61, `[map_sprite]`), both for new classes (`sprite`, `map_sprite` c
 Checked in game (`tests/run_class_art_check.py`, example `examples/mods/new-class-art`): a unit of the new class is drawn
 from the new sheet in the first battle (player slot poked to the class), and with the stage map's Lord poked it is the new
 16x16 sprite; both screens are unchanged for every original class when no unit has the new class, and the recompiled and
-`--interp` runs give the same per-frame hash with the mod (battle and map), and the hash without mods is the same as before the change. Not checked: every animation frame of a
-new sheet (only the standing frames and the first battle's actions were seen; a base class with a larger sheet draws more
-pieces, so give the new sheet the size of the base class's sheet), and the unit list and status screens (`02:C275`, `02:9594`: the same
-replacement as the map and battle sites, not seen).
+`--interp` runs give the same per-frame hash with the mod (battle and map), and the hash without mods is the same as before the change. The two points left open here were
+checked in OGRE-70, see "Animation frames and lists" below.
 
-**Portrait busts: not added.** `05:BC3C` takes a bust id from the caller, reads the master pointer `00:FE7D + 3 * (id >> 2)` (sheet
-`271 + (id >> 2)`, 15 sheets) and `05:BB8E` copies palette `id` (32 bytes at `7F:4000 + 32 * id`) of the one 77-row palette block
-(3.6). Ids 60..76 of that block belong to other pictures, so a new bust needs a larger palette block (relocatable), a pointer
-outside the master table, and a hook in both routines; and every place that passes a bust id (event scripts, the unit screens
-and the recruit prompts: a byte per character) would need the id range checked. That is more than the sprites need and none of it is
-traced, so only the existing busts' art and palettes can be changed ("Portrait colours" in MODDING.md).
+**Animation frames and lists (OGRE-70) - verified in game.** A unit of the new class (player slot poked to class 126 in the first
+battle, the example mod) was shown over frames 1500..2460 of the battle every 40 frames: the standing frames and the
+frames of the attack and hurt animations all come from the 8 frames of the new 128x64 sheet, with no stray tiles; a base class
+with a larger sheet draws more pieces, so the advice to give a new sheet the size of its base class's sheet stands. The map sprite of
+a new class is drawn on the status screen (top left, next to the class name) and in the formation box of the organise screen
+(the unit list of the stage's units): a new game from a cold boot with `--force-class 0=126` reaches it at about frame 9300
+(`tests/run_class_art_check.py`, case 3: only those two places differ from the run without the own art). The list palette
+is not the unit's palette, so the colour indices of the sprite show in the list's colours (white and grey for the example).
+
+**Portrait busts (OGRE-70) - verified in game.** The only reader of a bust id is the picture routine `05:BB24`
+(A = id, Y = the picture id again for the plain opcodes, or a second id in the `_pal` forms where A is the palette row and Y the
+picture). It is reached from the event script opcodes only (`05:BAAC .. BB1C`, entered from the command routines at
+`05:C055`, `C0FA`, `C258`, `C2AB`, `C2B2`, `C635..C656`, `C65E`; a scan of the ROM for calls to `05:BC3E` and the others
+finds no other caller). No class, character or unit table holds a bust id, and the status, unit list and recruit screens do not
+call the picture routine: a recruit scene shows its portrait through the script of the scene.
+`05:BB59` / `05:BB6B` call `05:BC3E` with A = id: it reads the master pointer `00:FE7D + 3 * (id >> 2)` (`05:BC4C`, `LDY $00,X`
+and `LDA $02,X`, bank to `$49`, address to X), decodes it to `7F:0000` (`JSR $9893` at `05:BC60`) and `05:BC67` copies the quarter
+`id & 3` (table `05:BCB9`: `0000 0100 1000 1100`, 8 rows of 8 tiles from a 16 tile wide sheet) to VRAM. The palette block
+(77 rows, 3.6) is decoded by `JSL $00DEE6` at `05:BB7E` (also at `05:BE18` for the fades `3D..40`, which add `$48` for a palette
+number with bit 7), and `05:BB8E` copies row `$12` (`7F:4000 + 32 * row`) to CGRAM. Ids 60..76 of that block belong to other
+pictures; the game never reads a row from 77 up. In a running game `7F:49A0 .. 7F:4FFF` holds old scratch data (not a palette); no reader of it was found while a picture is shown, so the hook overwrites it.
+The left, centre and right slots draw the picture mirrored (the tilemap flips it), the framed slot does not; the PNGs the
+installer exports are the sheet as stored. Slots: two pictures at once (`$1662`, `$1664`).
+A mod bust has an id of 80..127 (`[bust]`, `sprites_apply_bust`): its sheet (4 busts of 64x64, sheet `(id - 80) >> 2`, quarter
+`id & 3` as above) is an added LZ block like a battle sheet (`lzblock_extra_add`), and the palette row is the PNG's own 16
+colours. Two hooks, registered only when a mod defines a bust (so the no-mod run is the original code and its `--hash` is
+unchanged): `05:BC3E` (m1 x0) runs the pointer read of the original and then replaces the bank and address with those of the
+added sheet; `05:BB88` (m1 x0, the block after the palette block decode) writes the rows of all mod busts into `7F:4000 +
+32 * id`, and the original copy then reads the row of the picture as it always does (a fade reads the same rows). Ids 80..127
+keep the rows below `7F:5000` (the staging area of `05:BC67`, which the sheet copy uses). Checked in game (`tests/run_bust_check.py`, example
+`examples/mods/new-class-art`): the new bust is on screen pixel for pixel (its palette and mirrored or not by the slot) in all four slots, several
+busts in one sheet and in different sheets (80, 82, 127), the original pictures give the same screen with and without the mod's
+busts (also next to a mod bust), and the recompiled and `--interp` runs give the same per-frame hash with the mod.
 
 ## 4. Mode 7 map (`0x1022D5`)
 
@@ -367,8 +392,8 @@ SNES order (16 tiles per row), so PNG -> tiles -> `lz_compress` (`src/res/lz.c`)
   referenced from code immediates, so relocating them needs a code hook or keeping them in place (same size or smaller).
 * Palettes are not stored with the graphics; a PNG's palette is ignored on import. Palettes are edited through the
   palette tables in 3.6.
-* New battle sheets and map sprites (3.10) are added, not replaced: a sheet is an added LZ block in the expansion area and a
-  map sprite goes in a free row of the uncompressed map sprite sheet.
+* New battle sheets, map sprites and busts (3.10) are added, not replaced: a sheet (or a sheet of 4 busts) is an added LZ block in the
+  expansion area and a map sprite goes in a free row of the uncompressed map sprite sheet.
 * Tarot layout (3.3), the unit palette slot order, and the 96 map loaders are the open items.
 
 ## 8. Open questions

@@ -86,6 +86,10 @@ def make_mod(root, own):
     dst = os.path.join(root, "mods", "art")
     for f in ("mod.ini", "classes.tsv"):
         shutil.copy(os.path.join(art, f), dst)
+    # the example's [events] (it replaces the stage 0 boss-meeting script to show the bust, see run_bust_check.py) is left out:
+    # the original script does more than the example's, and these screens must be those of the unchanged game
+    ini = open(os.path.join(dst, "mod.ini")).read().replace("[events]\nfile = events.txt\n", "")
+    open(os.path.join(dst, "mod.ini"), "w").write(ini)
     subprocess.run([sys.executable, "-I", os.path.join(art, "gen.py"), dst], check=True)
     if not own:   # same class without its own art: drop the sprite and map_sprite columns
         rows = [l.rstrip("\n").split("\t") for l in open(os.path.join(dst, "classes.tsv")) if not l.startswith("#")]
@@ -98,7 +102,9 @@ def run(name, own, state, frames, shot, pokes, script=None, auto=False):
     make_mod(root, own)
     png = os.path.join(root, "s.png")
     a = [exe, "--data", root, "--user", os.path.join(root, "user"), "--no-sram", "--headless", str(frames),
-         "--load-state", os.path.join(sdir, state), "--shot", "%d:%s" % (shot, png)] + pokes
+         "--shot", "%d:%s" % (shot, png)] + pokes
+    if state:
+        a += ["--load-state", os.path.join(sdir, state)]
     if auto:
         a.append("--auto-dismiss")
     if script:
@@ -133,4 +139,16 @@ check(box is not None and box[2] - box[0] <= 20 and box[3] - box[1] <= 20,
 n0 = run("mn0", None, "stage0-start.state", 700, 695, [], scr)
 n1 = run("mn1", True, "stage0-start.state", 700, 695, [], scr)
 check(not differs(n0, n1, 0, 0, 255, 223), "map: the original classes keep their art with the mod installed")
+
+# 3. status screen and unit list (OGRE-70, the points left open in OGRE-69): a new game from a cold boot (START, then A every 30
+# frames) reaches the organise screen at about frame 9300 with the unit of slot 0 forced to class 126 (--force-class). The
+# status screen shows its map sprite at the top left (x 120..140, y 28..52) and the formation box on the left lists it too
+# (x 15..95, y 35..95); only those two places change with the own art, the text and everything else is the same.
+nw = os.path.join(tmp, "nw.scr")
+open(nw, "w").write("1200 1203 START\n" + "".join("%d %d A\n" % (f, f + 2) for f in range(1240, 9400, 30)))
+l0 = run("l0", False, None, 9400, 9300, ["--force-class", "0=126"], nw)
+l1 = run("l1", True, None, 9400, 9300, ["--force-class", "0=126"], nw)
+check(differs(l0, l1, 118, 26, 140, 54), "status screen: the new class's own map sprite is drawn (instead of the base class's)")
+check(differs(l0, l1, 15, 35, 95, 95), "unit list: the own map sprite is drawn in the formation box")
+check(not differs(l0, l1, 150, 20, 255, 223), "status screen: nothing else changes (name, stats and text are the same)")
 sys.exit(1 if fail else 0)

@@ -53,6 +53,9 @@ add_test(NAME installer_gui
 if(NOT OGRE_TEST_STATE AND DEFINED ENV{OGRE_TEST_STATE})
   set(OGRE_TEST_STATE "$ENV{OGRE_TEST_STATE}")
 endif()
+if(NOT OGRE_TEST_RECOMP AND DEFINED ENV{OGRE_TEST_RECOMP})
+  set(OGRE_TEST_RECOMP "$ENV{OGRE_TEST_RECOMP}")
+endif()
 if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
   add_test(NAME ending_selection
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_ending_check.py
@@ -82,6 +85,10 @@ if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
     add_test(NAME class_art
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_class_art_check.py
                      $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE_DIR})
+    # Portrait busts added by a mod (OGRE-70); with OGRE_TEST_RECOMP it also compares hashes with --interp
+    add_test(NAME bust_art
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_bust_check.py
+                     $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE_DIR} "${OGRE_TEST_RECOMP}")
   endif()
 endif()
 
@@ -94,9 +101,6 @@ endif()
 
 # A stage added by a mod (OGRE-68): world map, start, clear, Data Save / Continue, save state, from a cold boot with the example
 # mod examples/mods/new-stage. Needs an install. With OGRE_TEST_RECOMP (a recompiled build) it also compares hashes with --interp.
-if(NOT OGRE_TEST_RECOMP AND DEFINED ENV{OGRE_TEST_RECOMP})
-  set(OGRE_TEST_RECOMP "$ENV{OGRE_TEST_RECOMP}")
-endif()
 if(OGRE_TEST_INSTALL)
   add_test(NAME new_stage
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_new_stage_check.py

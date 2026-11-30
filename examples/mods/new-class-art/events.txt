@@ -1,0 +1,10 @@
+; Partial events file: replaces the boss-meeting script of stage 0 (S88E4), which the game runs when the first battle of stage 0
+; starts. This version keeps only the part that matters here: with event flag 214 set (the player has visited town 3) it shows
+; the new bust above the text box, otherwise it ends at once (the original script has more branches for other flags, they
+; are dropped). Pictures count in hex: bust 80 is `50`; text 5 is a line of the stage's dialogue.
+script S88E4
+    if_not_flag 214 done
+    show_picture 50     ; the new bust above the text box
+    say 5
+done:
+    end

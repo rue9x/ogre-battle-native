@@ -212,7 +212,7 @@ static int apply_new_stage(const char *dir, const char *label, const char *text,
     return 0;
 }
 
-// Apply the [table], [dialogue], [graphics], [sprite_sheet], [map_sprite], [new_stage], [bust_palettes], [stage_map], [terrain], [sample], [song], [sfx] and [events], [endings] and [credits] sections of one mod.
+// Apply the [table], [dialogue], [graphics], [sprite_sheet], [map_sprite], [bust], [new_stage], [bust_palettes], [stage_map], [terrain], [sample], [song], [sfx] and [events], [endings] and [credits] sections of one mod.
 static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *const *schemas, int nschemas,
                      uint8_t **img, size_t *size, char *err, size_t errlen) {
     char path_buf[1200], ini_path[300];
@@ -224,7 +224,7 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
     for (int i = 0; i < ini.nsections && rc == 0; i++) {
         const IniSection *s = &ini.sections[i];
         if (!strcmp(s->name, "mod") || !*s->name) continue;
-        enum { TABLE, DIALOGUE, GRAPHICS, SAMPLE, SONG, EVENTS, BUSTPAL, STAGEMAP, TERRAIN, SFX, ENDINGS, CREDITS, SPRITESHEET, MAPSPRITE, NEWSTAGE } kind;
+        enum { TABLE, DIALOGUE, GRAPHICS, SAMPLE, SONG, EVENTS, BUSTPAL, STAGEMAP, TERRAIN, SFX, ENDINGS, CREDITS, SPRITESHEET, MAPSPRITE, NEWSTAGE, BUST } kind;
         const char *key;   // the second required key
         if (!strcmp(s->name, "table")) kind = TABLE, key = "schema";
         else if (!strcmp(s->name, "dialogue")) kind = DIALOGUE, key = "block";
@@ -241,6 +241,7 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
         else if (!strcmp(s->name, "sprite_sheet")) kind = SPRITESHEET, key = "id";
         else if (!strcmp(s->name, "map_sprite")) kind = MAPSPRITE, key = "slot";
         else if (!strcmp(s->name, "new_stage")) kind = NEWSTAGE, key = "file";
+        else if (!strcmp(s->name, "bust")) kind = BUST, key = "id";
         else {
             snprintf(err, errlen, "%s:%d: unknown section [%s]", ini_path, s->line, s->name);
             rc = -1;
@@ -272,8 +273,14 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
             break;
         }
         int sprite = 0;
-        if ((kind == SPRITESHEET || kind == MAPSPRITE) && parse_int(val, &sprite) != 0) {
+        if ((kind == SPRITESHEET || kind == MAPSPRITE || kind == BUST) && parse_int(val, &sprite) != 0) {
             snprintf(err, errlen, "%s:%d: %s must be a number", ini_path, s->line, key);
+            rc = -1;
+            break;
+        }
+        if (kind == BUST && (sprite < SPRITES_BUST_FIRST || sprite > SPRITES_BUST_LAST)) {
+            snprintf(err, errlen, "%s:%d: unknown bust id %d (a mod's busts are %d..%d; 0..76 are the game's own pictures)",
+                     ini_path, s->line, sprite, SPRITES_BUST_FIRST, SPRITES_BUST_LAST);
             rc = -1;
             break;
         }
@@ -354,6 +361,10 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
             rc = sprites_apply_sheet(img, size, sprite, text, len, label, err, errlen);
         } else if (kind == MAPSPRITE) {
             rc = sprites_apply_map(img, size, sprite, text, len, label, err, errlen);
+        } else if (kind == BUST) {
+            char e[1500];
+            rc = sprites_apply_bust(img, size, sprite, text, len, label, e, sizeof e);
+            if (rc != 0) snprintf(err, errlen, "%s:%d: %s", ini_path, s->line, e);
         } else if (strlen((char *)text) != len) {
             snprintf(err, errlen, "%s: contains a NUL byte", label);
             rc = -1;
@@ -406,6 +417,7 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
             case CREDITS: touch("credits", "", label, 0); break;
             case SPRITESHEET: snprintf(num, sizeof num, "sheet %d", sprite); touch("sprite_sheet", num, label, 0); break;
             case MAPSPRITE: snprintf(num, sizeof num, "slot %d", sprite); touch("map_sprite", num, label, 0); break;
+            case BUST: snprintf(num, sizeof num, "bust %d", sprite); touch("bust", num, label, 0); break;
             case NEWSTAGE: {
                 char id[32];
                 snprintf(id, sizeof id, "new id %d", STAGEEXT_ID);
