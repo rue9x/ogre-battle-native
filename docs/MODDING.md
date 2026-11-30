@@ -238,6 +238,13 @@ overlay"). Rules:
   `{NL}` is a new line, up to 160 bytes) is the text the shop list shows with Select; without it the box is empty. An optional column `type` (0..12,
   default 12 = plain item) picks the item type, which selects the type name the game shows. Examples from the game: 0
   SONIC, 1 DRAGON, 5 BLACK..., 11 NUE, 12 FOULTOME; the other values are not named yet. A column or cell that is missing or empty is an error that names the file and line.
+- An optional column `like` (an original item id, 1..200) makes the new item behave like that item. Use: chosen from
+  the ITEMS menu (map menu, Edit Units), the new item has the effect of its template, for example `166` (HEAL) restores
+  HP and is used up. Equip: the new item can be equipped when its template can (ids 1..100); a template that cannot be
+  equipped (ids 101..200, such as HEAL) makes the new item "cannot be equipped". Without `like` the item can be equipped (as before) and
+  cannot be used. A value that is not a number in 1..200 (0, 201.., text) is an error that names the file and line.
+  The base game has no per-class equip rule: any character can equip any equipment item, so `like` has no class part.
+  Brand-new effects are not possible: pick the original item with the effect you want.
 - Ids must be consecutive from 201 over all mods (a gap is an error), at most 254. An id above 254 is an error.
 - A later mod can change single cells of an existing new item (partial rows, empty cells are skipped), like for the
   original rows.

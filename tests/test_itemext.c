@@ -151,6 +151,37 @@ int main(void) {
     CHECK(itemext_split(t, "m/items.tsv", &rest, err, sizeof err) == -1 && strstr(err, "m/items.tsv:2:") && strstr(err, "type"));
     free(t);
 
+    // like (OGRE-75): a template original item id 1..200 for new items
+    itemext_reset();
+    t = strdup("id\tname\tvalue\tstr\tint\tres_physical\tres_fire\tres_cold\tres_lightning\tres_black\tres_white\tlike\n"
+               "201\tAB\t1\t0\t0\t0\t0\t0\t0\t0\t0\t166\n"
+               "202\tCD\t1\t0\t0\t0\t0\t0\t0\t0\t0\t\n");
+    CHECK(itemext_split(t, "m/items.tsv", &rest, err, sizeof err) == 0 && rest && !strstr(rest, "like") && !strstr(rest, "166"));
+    free(rest);
+    free(t);
+    CHECK(itemext_finalize(&g_itemext, err, sizeof err) == 0);
+    CHECK(itemext_like(&g_itemext, 201) == 166 && itemext_like(&g_itemext, 202) == 0 && itemext_like(&g_itemext, 203) == 0 &&
+          itemext_like(&g_itemext, 5) == 0);
+    {   // a later mod changes the template of an existing new item
+        t = strdup("id\tlike\n201\t1\n");
+        CHECK(itemext_split(t, "m2/items.tsv", &rest, err, sizeof err) == 0);
+        free(rest);
+        free(t);
+        CHECK(itemext_like(&g_itemext, 201) == 1);
+    }
+    static const char *const bad[] = { "0", "201", "256", "abc", "-3", "1.5" };
+    for (int i = 0; i < 6; i++) {
+        itemext_reset();
+        char row[200];
+        snprintf(row, sizeof row, "id\tname\tvalue\tstr\tint\tres_physical\tres_fire\tres_cold\tres_lightning\tres_black\tres_white\tlike\n"
+                 "201\tA\t1\t0\t0\t0\t0\t0\t0\t0\t0\t%s\n", bad[i]);
+        CHECK(itemext_split(row, "m/items.tsv", &rest, err, sizeof err) == -1 && strstr(err, "m/items.tsv:2:") && strstr(err, "'like'"));
+    }
+    itemext_reset();
+    t = strdup("id\tname\tvalue\tlike\n5\tA\t1\t4\n");
+    CHECK(itemext_split(t, "m/items.tsv", &rest, err, sizeof err) == -1 && strstr(err, "m/items.tsv:2:") && strstr(err, "'like'"));
+    free(t);
+
     // gaps and overflow
     itemext_reset();
     t = tsv("203\tA\t1\t0\t0\t0\t0\t0\t0\t0\t0\t\n");

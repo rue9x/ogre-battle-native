@@ -26,8 +26,20 @@ int g_itemov_on;
 static int hook_equip_check(void) {
     for (int i = 0; i < 5; i++) interp_one();   // TDC, LDA $03AC, TAX, LDA $157E,X, CMP #$65
     uint32_t id = cpu.a & 0xff;
-    if (id >= ITEMEXT_FIRST && id < (uint32_t)(ITEMEXT_FIRST + g_itemext.n)) cpu.fc = 0;
+    if (id >= ITEMEXT_FIRST && id < (uint32_t)(ITEMEXT_FIRST + g_itemext.n)) {
+        int like = itemext_like(&g_itemext, (int)id);
+        if (!like || like < 0x65) cpu.fc = 0;     // an item with a template is equipment when its template is (id < $65)
+    }
     return 1;
+}
+
+// 06:8BED (the ITEMS menu): A = the item id of the chosen slot, stored at $03AE, which every use effect then reads
+// (the checks of 06:8BF0.., 06:8C4C and the effect chain of bank 09 compare it with the ids of the original items). A new
+// item with a `like` stores its template instead, so it has that item's effect (docs/TABLES.md).
+static int hook_item_use(void) {
+    int like = itemext_like(&g_itemext, (int)(cpu.a & 0xff));
+    if (like) cpu.a = (cpu.a & 0xff00) | (uint32_t)like;
+    return 0;                                 // the original STA $03AE runs with the template id
 }
 
 // 05:9E85 (A = stage dialogue block - 117, X = string id) returns in X the address of a string of a dialogue block and
@@ -60,6 +72,8 @@ void itemov_install(void) {
     hook_register(HOOK_KEY(6, 0x8D67, 1, 0), hook_equip_check, "item_equip_check");
     hook_register(HOOK_KEY(9, 0x981D, 1, 0), hook_equip_check, "item_equip_check2");
     hook_register(HOOK_KEY(5, 0x9E85, 1, 0), hook_item_desc, "item_desc");
+    hook_register(HOOK_KEY(6, 0x8BED, 1, 0), hook_item_use, "item_use");
+    hook_register(HOOK_KEY(6, 0x8BED, 1, 1), hook_item_use, "item_use_x8");
 }
 
 void itemov_mem_init(void) {

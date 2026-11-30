@@ -368,6 +368,32 @@ hash are the same as before.
   engine ever recompiles `03:822E-8248`, `06:87B5`,
   `06:87D7`, `06:8F17-8F35`, `05:9D24`, `05:9D9C`, `06:8FED`, `02:8BBA` etc. these sites already get their pc set.
 
+### Use effect and equip rule of new items: `like` (OGRE-75)
+
+Optional column `like` (original item id 1..200) in the `items` TSV of a new row; `itemext_like` (`src/res/itemext.c`).
+Survey (disassembly; checked in game, `stage0-start.state`, item 166 HEAL poked into `$157E`, HP words `$099A+2n` set low):
+
+- Use: the ITEMS menu (map menu and Edit Units share it, `06:8BE0`) reads the item id of the chosen slot
+  (`$157E` indexed by `$03AC`) and stores it at `$03AE` (`06:8BED STA $03AE`), then range-checks it (`06:8BF0 CMP #$97`,
+  `06:8BF7 CMP #$B8`: usable items are ids 151..183, else "Nothing happened", `06:8CF5`) and compares it with the ids of the item kinds
+  (`06:8BFE..8C33`, `06:8C4C`, `06:8C6C..8C85`). The effect is a compare chain on `$03AE` in bank 09 (`09:9998 LDA $03AE`,
+  `CMP #$9D..#$A7`, each branch a `JSR $1199` call; HEAL `06:9AF5`, helper `06:9B08` sets `$03A4` = 100 and caps HP at the maximum
+  `$0ADA+2n`; the current HP is `$099A+2n`). The slot count is lowered through the slot index `$03AC`, not through the id.
+  Other `STA $03AE` sites (`06:8E05`, `06:8FCA`, `09:97D3`, `09:982C`, `09:9A98`) store the equipped item or an item of another list.
+  Hook `item_use` (`06:8BED`, m1x0 and m1x1): A = the id; for a new item with `like` it is replaced by the template, so the original
+  code stores and tests the template id. Without `like` nothing changes (an id of 201.. fails the range check: not usable).
+- Equip: the only test is the equipment check `CMP #$65 / BCC` (`06:8D6F`, `09:9822`, hooks `item_equip_check`). The code that
+  puts an item in `$F5BC,X` (`06:8DB9..8E16`, stat sums `06:8E7F`, `06:8EC7`, `03:822E`) has **no class test**: every class equips every
+  equipment item (the glyph at the end of a weapon name is text only). The message "cannot be equipped" (message 79, `06:8E73`) is
+  shown for ids above 100 only. So the hook lifts the check for a new item without `like` or with a template of 1..100, and leaves it
+  for a template above 100 (HEAL: cannot be equipped).
+- Checked in game (`tests/run_item_like_check.py`, CTest `item_like`): NEW HEAL (`like` 166) gives the same army list and HP words as HEAL;
+  without `like` it is not used; NEW SWORD (`like` 1) and SONIC are equipped in the same slot and used up; NEW HEAL cannot be equipped.
+  Recompiled and `--interp` runs give the same per-frame hashes with the mod on through the use and equip flows up to frame 4387 of the
+  test run; the same two runs without any mod differ at that frame too (not caused by this change).
+- Limits: only ids the code knows as use items (151..183) work as a use template; a template with no use effect gives "Nothing
+  happened". The new item keeps its own stat columns (`str` etc.); only the use effect and the equip rule are copied.
+
 ## Id bounds seen in code (class)
 
 - Unit slot index `CPX #$64` (100 units, not a class bound) at `03:ECD4`, `02:A45A`-region and many loops.

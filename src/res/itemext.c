@@ -68,7 +68,7 @@ int itemext_split(const char *text, const char *label, char **out, char *err, si
     int rc = -1;
     if (!buf || buf_add(&o, "", 0) != 0) { seterr(err, errlen, "out of memory"); goto done; }
     int hdr = 0, lineno = 0, ncell = 0;
-    int col_id = 0, col_type = -1;
+    int col_id = 0, col_type = -1, col_like = -1;
     int col_stat[ITEMEXT_STATS], col_name = -1, col_value = -1, col_desc = -1;
     char *pos = buf;
     for (int i = 0; i < ITEMEXT_STATS; i++) col_stat[i] = -1;
@@ -96,6 +96,7 @@ int itemext_split(const char *text, const char *label, char **out, char *err, si
             }
             for (int k = 0; k < nc; k++) {
                 if (!strcmp(cells[k], "type")) col_type = k;
+                else if (!strcmp(cells[k], "like")) col_like = k;
                 else if (!strcmp(cells[k], "name")) col_name = k;
                 else if (!strcmp(cells[k], "value")) col_value = k;
                 else if (!strcmp(cells[k], "description")) col_desc = k;
@@ -103,7 +104,7 @@ int itemext_split(const char *text, const char *label, char **out, char *err, si
             }
             // the header without the type column
             for (int k = 0, first = 1; k < nc; k++) {
-                if (k == col_type || k == col_desc) continue;
+                if (k == col_type || k == col_like || k == col_desc) continue;
                 if (!first) buf_add(&o, "\t", 1);
                 buf_add(&o, cells[k], strlen(cells[k]));
                 first = 0;
@@ -155,6 +156,7 @@ int itemext_split(const char *text, const char *label, char **out, char *err, si
                     }
                 for (int s = 0; s < ITEMEXT_STATS; s++) x->stat[s][ix] = 0;
                 x->type[ix] = ITEMEXT_TYPE_DEFAULT;
+                x->like[ix] = 0;
                 x->desclen[ix] = 0;
             }
             char e2[160];
@@ -194,6 +196,14 @@ int itemext_split(const char *text, const char *label, char **out, char *err, si
                 }
                 x->type[ix] = (uint8_t)v;
             }
+            if (col_like >= 0 && *cells[col_like]) {
+                long v;
+                if (parse_num(cells[col_like], &v) != 0 || v < 1 || v > ITEMEXT_LIKE_MAX) {
+                    seterr(err, errlen, "%s:%d: column 'like': '%s' is not an original item id in 1..%d", label, lineno, cells[col_like], ITEMEXT_LIKE_MAX);
+                    goto done;
+                }
+                x->like[ix] = (uint8_t)v;
+            }
             if (col_desc >= 0 && *cells[col_desc]) {
                 size_t n;
                 uint8_t *d = text_markup_encode(cells[col_desc], &n, e2, sizeof e2);
@@ -223,13 +233,18 @@ int itemext_split(const char *text, const char *label, char **out, char *err, si
                    ITEMEXT_FIRST, ITEMEXT_LAST);
             goto done;
         }
+        if (col_like >= 0 && *cells[col_like]) {
+            seterr(err, errlen, "%s:%d: column 'like' only exists for new items (ids %d..%d)", label, lineno,
+                   ITEMEXT_FIRST, ITEMEXT_LAST);
+            goto done;
+        }
         if (col_desc >= 0 && *cells[col_desc]) {
             seterr(err, errlen, "%s:%d: column 'description' only exists for new items (ids %d..%d)", label, lineno,
                    ITEMEXT_FIRST, ITEMEXT_LAST);
             goto done;
         }
         for (int k = 0, first = 1; k < nc; k++) {
-            if (k == col_type || k == col_desc) continue;
+            if (k == col_type || k == col_like || k == col_desc) continue;
             if (!first) buf_add(&o, "\t", 1);
             buf_add(&o, cells[k], strlen(cells[k]));
             first = 0;
@@ -303,6 +318,11 @@ int itemext_read(const ItemExt *x, int kind, uint32_t idx, uint8_t *out) {
         return 1;
     }
     return 0;
+}
+
+int itemext_like(const ItemExt *x, int id) {
+    if (id < ITEMEXT_FIRST || id > ITEMEXT_LAST || id - ITEMEXT_FIRST >= x->n) return 0;
+    return x->like[id - ITEMEXT_FIRST];
 }
 
 uint16_t itemext_desc_ptr(const ItemExt *x, int id) {
