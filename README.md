@@ -112,7 +112,7 @@ into controller presses:
 | Name entry grid | `04:EA8F` | `src/game/name_entry.c` |
 | Text windows: dialogue choices (Tarot questions, yes/no, unit lists, battle plan and Tarot lists, shop item lists, ...) | `00:E8C7` | `src/game/text_engine.c` |
 | Amount prompt (how many to buy) | `00:DD22` | `src/game/text_engine.c` |
-| "Next page" / info boxes / messages, town info plaque | `00:DBAF`, `00:DE0F`, `02:8505`, `05:CE48` | `src/game/prompts.c` |
+| "Next page" / info boxes / messages, town info plaque, unit info page (click closes it) | `00:DBAF`, `00:DE0F`, `02:8505`, `05:CE48`, `02:EC3E` | `src/game/prompts.c` |
 | World-map scroll (pick the next stage): hover moves the hand, click starts the stage, edge scrolling | `04:ABEF` | `src/game/scroll_map.c` |
 | Tarot card pick (fan of 16 cards) | `04:F4A6` | `src/game/tarot_deck.c` |
 | World map: cursor follows the pointer, click commands (select unit, choose destination, ...), edge scrolling | `00:B1E0`, `00:AF87`, `00:B590` | `src/game/world_map.c` |
@@ -120,7 +120,7 @@ into controller presses:
 | Battle command bar (Tarot card / attack plan / retreat) | `03:CB02` | `src/game/battle_menu.c` |
 | Stage map menus (edit units / options / save, save submenu, save slots) | `04:AD5A`, `04:B169`, `04:B30B` | `src/game/icon_rows.c` |
 | Music Mode (hidden sound test: click plays, wheel changes the line, right click stops) | `04:E8D9` | `src/game/music_mode.c` |
-| Edit Units: pick a unit panel (after VIEW STATUS and other unit commands) | `02:AF09` | `src/game/unit_picker.c` |
+| Edit Units: pick a unit panel (after VIEW STATUS and other unit commands; also the panels of the 2nd and 3rd column in ADD CHARACTER) | `02:AF09` | `src/game/unit_picker.c` |
 | Edit Units: unit command bar, character pick in a panel (status page follows the pointer), formation grid | `02:ED39` | `src/game/widget_menu.c` |
 
 How it works: the recompiled game is a set of blocks keyed by ROM address, and

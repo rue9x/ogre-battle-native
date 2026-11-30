@@ -1,0 +1,234 @@
+#!/usr/bin/env python3
+"""Army management by mouse only (OGRE-72): shop, items, equipment, status, formation and class change.
+
+usage: army_route.py                       print the --click arguments of the route (one per line, "F:x,y[,r|m|h]")
+       army_route.py <ogre> <install> <out-dir>   build the start state and run every checkpoint, print the result
+
+Start state (build_start): a cold boot that plays the new game with --click only (title, name FIRESEAL, tarot questions
+and card, world map) and starts stage 29 by clicking its place on the world map. The name FIRESEAL gives the strong
+army of 39 characters in 7 units and 300000 Goth (04:EE04, docs/UI.md). When the stage map is loaded, ONE preparation
+is made and the state is saved:
+
+  * stage 29 has one shop town that the first unit does not stand on, and stage 0 has none, so every town of the
+    stage gets shop 0 and the player as owner (`$1C25 + 2 * town` and `$1C4D + 2 * town`, headless notes in docs/UI.md);
+  * two equipment items (ids 1 and 2, two of each) are put into the item list `$157E`.
+
+After that state is saved the route is clicks only: no --script, no --auto-dismiss, no --poke16, no --hold16.
+
+The route (frames count from the loaded start state; one click per frame at most, hover first when a box has a
+choice list: `,h` only moves the pointer):
+
+  shop        the unit on the stage map -> unit window -> BUY ITEM -> CURE, amount 1, "OK?" Yes
+  items       X menu (right click) -> ITEMS -> EQUIP ITEM -> SONIC, unit, character, "Are you sure?" Yes;
+              again with DURANDAL: the game swaps ("A SONIC was removed, and a DURANDAL equipped")
+              SELL ITEM -> CURE, amount 1, "Are you sure?" Yes
+  army        X menu -> EDIT UNITS (the army screen) -> VIEW STATUS (unit, character: the unit info page, closed by a
+              click), FORMATION (unit 1: all five characters moved to new places, "Are you sure?" Yes),
+              CHANGE CLASS (unit 2, its first character, class CLERIC, Yes)
+
+Each checkpoint runs the route up to a frame, dumps WRAM and checks the game's own RAM (item list `$157E`, money
+`$1578`, equipment list `$F5BC`, unit member order `$0E82`, class ids `$085A`) or a routine hit (`--trace-call`).
+"""
+import os
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import late_states
+import stage_route
+
+# ---------------------------------------------------------------------------------------- the start state
+NAME = "FIRESEAL"
+NAME_FRAME = 4400            # first name-entry click (stage_route.py has the letter A here)
+TAROT_FROM, WORLD_MAP = 4800, 11200
+STAGE_CLICK = (192, 92)      # Dragon's Haven, the place the army screen's cursor rests on
+STAGE_AT = WORLD_MAP + 30    # hover, then click one frame batch later
+START_FRAME = 12200          # the stage map is loaded; the state is saved here
+POKE_FRAME = START_FRAME - 20
+TOWNS = 5                    # stage 29 has five towns (cities table 05:F47B)
+ITEMS = {0x157E: 1 | 2 << 8, 0x1580: 2 | 2 << 8}   # item id | count << 8: item 1 (SONIC) x2, item 2 (DURANDAL) x2
+
+
+def name_clicks(name=NAME, frame=NAME_FRAME):
+    """Click events that type `name` on the name-entry grid, press END and answer Yes (geometry: src/game/name_entry.c)."""
+    out, f = [], frame
+    for ch in name:
+        c, r = late_states.cell(ch)
+        out.append("%d:%d,%d" % (f, 44 + 16 * c + (8 if c >= 5 else 0) + 8, 68 + 16 * r + 8))
+        f += 10
+    out.append("%d:%d,%d" % (f + 50, 44 + 16 * 8 + 8 + 8, 68 + 16 * 4 + 8))   # END
+    out.append("%d:60,191" % (f + 160))                                       # "Is the name OK?" Yes
+    return out
+
+
+def start_clicks():
+    base = stage_route.expand()
+    pre = [c for c in base if int(c.split(":")[0]) < NAME_FRAME]
+    tail = [c for c in base if TAROT_FROM <= int(c.split(":")[0]) < WORLD_MAP]
+    x, y = STAGE_CLICK
+    return pre + name_clicks() + tail + ["%d:%d,%d,h" % (STAGE_AT, x, y), "%d:%d,%d" % (STAGE_AT + 30, x, y)]
+
+
+def start_pokes():
+    """(frame, address, value): the one preparation of the start state (addresses hex, values decimal)."""
+    p = []
+    for t in range(TOWNS):
+        p.append((POKE_FRAME, 0x1C25 + 2 * t, 0))   # shop 0
+        p.append((POKE_FRAME, 0x1C4D + 2 * t, 0))   # owner: the player
+    for addr, val in ITEMS.items():
+        p.append((POKE_FRAME, addr, val))
+    return p
+
+
+def build_start(exe, inst, out, state="start.state"):
+    cmd = [exe, "--data", inst, "--user", os.path.join(out, "user-start"), "--no-sram", "--no-mods",
+           "--headless", str(START_FRAME + 5)]
+    for c in start_clicks():
+        cmd += ["--click", c]
+    for f, a, v in start_pokes():
+        cmd += ["--poke16", "%d:%X=%d" % (f, a, v)]
+    cmd += ["--save-state", "%d:%s" % (START_FRAME, os.path.join(out, state))]
+    subprocess.run(cmd, capture_output=True, text=True, timeout=1200)
+    return os.path.join(out, state)
+
+
+# ---------------------------------------------------------------------------------------- the route
+class Route:
+    """Click list; frames count from the loaded start state."""
+
+    def __init__(self):
+        self.clicks, self.marks = [], {}
+
+    def at(self, frame, x, y, kind=""):
+        self.clicks.append("%d:%d,%d%s" % (frame, x, y, "," + kind if kind else ""))
+
+    def hover_click(self, frame, x, y):
+        self.at(frame, x, y, "h")
+        self.at(frame + 10, x, y)
+
+
+def equip(r, t, row_y):
+    """Equip the item in list row `row_y`: item, "Please choose a unit." closes, unit, character, the pages, Yes.
+    Returns the frame after the last click."""
+    r.hover_click(t, 110, row_y)
+    r.at(t + 90, 128, 60)         # "Please choose a unit." closes
+    r.at(t + 150, 126, 108)       # the unit on the map: its window
+    r.at(t + 220, 136, 84)        # a character
+    r.at(t + 290, 128, 100)       # its status page closes
+    r.at(t + 340, 128, 100)       # "Are you sure?" appears
+    r.at(t + 430, 64, 176, "h")
+    r.at(t + 440, 64, 176)        # Yes
+    r.at(t + 520, 128, 100)       # "A SONIC was equipped."
+    r.at(t + 580, 128, 100)       # the item list comes back
+    return t + 640
+
+
+def build_route():
+    r = Route()
+    # --- shop: the first unit stands on a town that now has a shop -----------------------------------------------
+    r.at(10, 126, 108)            # the unit on the map: "unit / town" choice box
+    r.at(60, 118, 120)            # the unit icon: unit window
+    r.at(110, 136, 84)            # a character of the unit window: its info page (02:D293), 02:EC3E waits for a click
+    r.marks["info_page"] = 150
+    r.at(180, 128, 100)           # the click closes the page
+    r.at(250, 135, 117)           # BUY ITEM
+    r.at(320, 128, 40)            # CURE
+    r.at(390, 66, 176)            # amount 01
+    r.at(470, 64, 190)            # "That comes to a total of 400 Goth, OK?" Yes
+    r.marks["bought"] = 570
+    r.at(580, 128, 100)           # "You got a CURE!" closes
+    r.at(640, 128, 100, "r")      # the shop list closes: the unit window
+    r.at(720, 128, 100, "r")      # the unit window closes
+    r.at(800, 128, 100, "r")      # right click on the map: the X menu
+    # --- items: equip SONIC (item 1), then DURANDAL (item 2) on the same character -----------------------------------
+    r.at(900, 103, 118)           # ITEMS
+    r.at(940, 103, 118)           # EQUIP ITEM
+    t = equip(r, 1000, 28)
+    r.marks["equipped"] = 1000 + 440 + 60
+    t = equip(r, t, 44)
+    r.marks["swapped"] = t - 640 + 620
+    # --- items: sell the CURE ----------------------------------------------------------------------------------
+    r.at(t, 128, 100, "r")        # the item list closes: the item row
+    r.at(t + 60, 119, 118)        # SELL ITEM
+    r.hover_click(t + 120, 110, 60)   # CURE (third row)
+    r.at(t + 200, 66, 176)        # "How many will you sell?" 01
+    r.at(t + 270, 128, 100)       # "This comes to a total of 200 Goth." closes
+    r.at(t + 320, 64, 176, "h")
+    r.at(t + 330, 64, 176)        # "Are you sure?" Yes
+    r.marks["sold"] = t + 400
+    r.at(t + 420, 128, 100, "r")  # the item list closes
+    r.at(t + 480, 128, 100, "r")  # the item row closes: the X menu
+    r.at(t + 540, 119, 118)       # EDIT UNITS: the army screen
+    a = t + 660
+    r.marks["army"] = a
+    # --- army screen from the X menu: VIEW STATUS (unit 2, its character: the unit info page) -----------------------
+    r.at(a, 71, 117)              # VIEW STATUS (the army screen's icon bar starts at x=63 here: 8 icons)
+    r.at(a + 50, 30, 115)         # unit 2
+    r.hover_click(a + 110, 24, 58)    # a character: its status page follows the pointer
+    r.marks["status"] = a + 190
+    r.at(a + 260, 128, 100, "r")  # back out of the character list
+    r.at(a + 320, 128, 100, "r")  # and out of the unit list: the icon bar
+    # --- REMOVE CHARACTER: Cymbal of unit 2 goes back to the stock ---------------------------------------------------
+    r.at(a + 400, 103, 117)
+    r.at(a + 450, 30, 115)
+    r.hover_click(a + 510, 24, 58)
+    r.at(a + 600, 64, 176, "h")
+    r.at(a + 610, 64, 176)        # "Are you sure?" Yes
+    r.marks["removed"] = a + 680
+    r.at(a + 690, 128, 100, "r")  # the icon bar
+    # --- FORMATION of unit 5: its five characters go to new places in the right panel, "Are you sure?" Yes ---------------
+    f = a + 820
+    r.marks["before_formation"] = f - 10
+    r.at(f, 119, 117)
+    r.at(f + 50, 120, 120)        # unit 5 (a unit that is not out on the map)
+    for k, (pick, drop) in enumerate((((56, 62), (148, 54)), ((56, 78), (148, 70)), ((56, 94), (148, 88)),
+                                      ((88, 70), (180, 56)), ((88, 86), (180, 76)))):
+        r.at(f + 110 + 50 * k, *pick)
+        r.at(f + 135 + 50 * k, *drop)
+    r.at(f + 390, 64, 175, "h")
+    r.at(f + 400, 64, 175)        # "Are you sure?" Yes
+    r.marks["formed"] = f + 500
+    # --- CHANGE CLASS: Maleena (unit 2) becomes a CLERIC ---------------------------------------------------------------
+    c = f + 560
+    r.marks["before_class"] = c - 10
+    r.at(c, 151, 117)
+    r.at(c + 50, 30, 115)
+    r.hover_click(c + 110, 56, 70)
+    r.hover_click(c + 200, 50, 157)   # CLERIC
+    r.at(c + 280, 64, 190, "h")
+    r.at(c + 290, 64, 190)        # "This character will become a CLERIC. Is that OK?" Yes
+    r.marks["classed"] = c + 400
+    r.marks["end"] = c + 420
+    return r
+
+
+def command(exe, inst, out, state, frames, extra=()):
+    cmd = [exe, "--data", inst, "--user", os.path.join(out, "user"), "--no-sram", "--no-mods", "--headless", str(frames),
+           "--load-state", state]
+    for c in build_route().clicks:
+        cmd += ["--click", c]
+    return cmd + list(extra)
+
+
+def run(exe, inst, out, state, frames, shots=(), traces=()):
+    """Run the route up to `frames`; returns (WRAM bytes, stderr)."""
+    dump = os.path.join(out, "wram.bin")
+    extra = ["--dump-wram", dump]
+    for f, name in shots:
+        extra += ["--shot", "%d:%s" % (f, os.path.join(out, name))]
+    for t in traces:
+        extra += ["--trace-call", t]
+    r = subprocess.run(command(exe, inst, out, state, frames, extra), capture_output=True, text=True, timeout=1200)
+    with open(dump, "rb") as fh:
+        return fh.read(), r.stderr
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 1:
+        print("\n".join(build_route().clicks))
+    else:
+        exe, inst, out = sys.argv[1:4]
+        os.makedirs(out, exist_ok=True)
+        st = build_start(exe, inst, out)
+        w, err = run(exe, inst, out, st, build_route().marks["end"] + 100)
+        print("ok", len(w))

@@ -22,6 +22,8 @@ static const Prompt PROMPTS[] = {
     {0x04, 0xE97C, 0xE984, 0xE984, "new game: Warren's speech, next page"},
     // town / temple info plaque (name, population...) from the unit / town choice box: waits for A or B
     {0x05, 0xCE48, 0xCE59, 0xCE59, "town info plaque: close"},
+    // unit info page (status window of the army screen): A = next unit (answer $FF), B = close
+    {0x02, 0xEC3E, 0xEC62, 0xEC5C, "unit info window: next unit / close"},
     // generic "wait for a button" in the text engine (mask in $126B); answer in $126D
     {0x00, 0xE73C, 0xE751, 0xE751, "text window: wait for OK / back", 0x126D, 0x00, 0xFF},
 };
@@ -44,7 +46,8 @@ PROMPT_HOOK(2)
 PROMPT_HOOK(3)
 PROMPT_HOOK(4)
 PROMPT_HOOK(5)
-static int (*const PROMPT_HOOKS[])(void) = {prompt_hook_0, prompt_hook_1, prompt_hook_2, prompt_hook_3, prompt_hook_4, prompt_hook_5};
+PROMPT_HOOK(6)
+static int (*const PROMPT_HOOKS[])(void) = {prompt_hook_0, prompt_hook_1, prompt_hook_2, prompt_hook_3, prompt_hook_4, prompt_hook_5, prompt_hook_6};
 
 void prompts_install(void) {
     for (unsigned i = 0; i < sizeof PROMPTS / sizeof PROMPTS[0]; i++)

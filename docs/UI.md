@@ -28,6 +28,7 @@ input, **gap** = still keyboard / pad only.
 | Credits (staff roll) and copyright screen | after the ending script (`05:C832`) | no input: timer driven | per-frame `--hash` of `credits.state`, 3000 frames, with and without clicks: identical |
 | Last screen ("Chaos Frame / Conquest", Tarot card) | after the copyright screen, about 12000 frames after the credits start | no input: the game waits forever here (no reset in 100000 frames; A, B, START, X, Y, SELECT held for 60 frames do nothing). Reset the console to leave | `final.state`: clicks leave the per-frame hash unchanged |
 | Stage 0 played from the first unit to the stage clear | `tools/stage_route.py` (cold boot, 82000 frames, `--click` only; CTest `stage_clear_mouse`) | mouse: unit window (MOVE icon), march destination on the map, "unit / town" choice box, town and temple scripts, Warren's boss meetings, the battle, the stage clear. Fixed on the way: the town info plaque (`05:CE48`, `prompts.c`, new) closes on a click; the "Do you wish to pull a card?" / "keep this card?" boxes took clicks at the wrong place (`text_engine.c`: rows of a box drawn over the zoomed-in town count from the scene's text origin); the map cursor now registers its click target owner (`world_map.c`) | the run reaches `05:B801` (town) 3 times, `05:B881` (boss meeting) 4 times, `05:B8A6` (after the battle round) and `05:A4D5` (Congratulations, bonus money 4508 Goth); the test also checks a screenshot of the Congratulations screen (orange text pixels). Screens checked by eye on screenshots: unit window, march, town plaque, "You liberated", card questions, Warren's pages, Lans (`Lans:My name is Lans...`), the battle, bonus money |
+| Army management (shop, items, equipment, status, formation, stock, class change) | `tools/army_route.py` (cold boot as name `FIRESEAL`, stage 29 map, `--click` only; CTest `army_mouse`). The start state carries one preparation, see below | mouse: the unit on the stage map -> unit window -> a character (the unit info page, `02:D293`, waits at `02:EC3B` / `02:EC3E` and now closes on a click: before, the page never closed and the route stopped there; `prompts.c`) -> BUY ITEM (CURE, amount, "OK?") -> X menu (right click) -> ITEMS -> EQUIP ITEM (SONIC, then DURANDAL: the game swaps) -> SELL ITEM (CURE) -> EDIT UNITS (army screen: 8 icons from x=63 here, VIEW STATUS, REMOVE CHARACTER, FORMATION, CHANGE CLASS) | the route is checked in the game's RAM at checkpoint frames: money `$1578` (24 bit) -400 / +200, item list `$157E` (id, count), equipment list `$F5BC` (SONIC then DURANDAL), stock list `$0F35..` +1 (REMOVE CHARACTER), unit member order `$0E82..` changes (FORMATION), one class id of `$085A..` changes (Maleena MONK 26 -> CLERIC 24), and a routine hit: `02:D293` opens the info page, `02:EC3B` waits about 60 frames, then stops (the click). Shop price 400 / sell price 200 / 5 buy items (CURE, HEAL, BELL, REVIVE, SUMMONS) are the game's own |
 | Town event, temple, recruit screens (stage 0) | the route above: Warren, the two liberated places (cards, tutorials), the hidden Walled City of Zeltenia (Lans, `recruit 01`) | mouse (the pages and yes/no lists use the generic text hooks) | same run |
 | Event screens of stages 1-29, by opcode (`docs/EVENTS.md`; OGRE-74). The screens that take input are the four rows below; every other opcode shows no screen that waits (flags, branches, Goth, Chaos Frame, alignment, `take_item`, pictures and their fades, `hide_*`, `set_unit_sprite`, the music and `nop`s) | scripts of all stages | see the rows | the opcode list and use counts come from the exported listing (`events.txt`) |
 | Dialogue page (`say`, `say_ext`, opcodes `>= $60`, 05:BF93) | every stage | mouse: text window wait `00:DBB5` / `00:E73C` (`prompts.c`); stage 0 plays it in every script | `stage_clear_mouse`, and `event_screens_mouse` (markers 1, 2) |
@@ -66,6 +67,41 @@ checkpoints (`tools/stage_route.py <ogre> <install>`). Tips for writing a route 
 - A unit that stands on a town gives a small choice box first: unit icon at `118,121`, town icon at `135,121` (the town icon only
   shows the name and population plaque; the town scripts run when a unit arrives).
 - Edge scrolling: a hover (`,h`) at the border for 12 to 30 frames moves the map, then hover back to the middle.
+
+## Army management by mouse only
+
+`tools/army_route.py` is the click list, `tests/run_army_check.py` (CTest `army_mouse`, needs `OGRE_TEST_INSTALL`) runs it and
+checks the game's RAM. About 1 minute interpreted.
+
+Start state (`build_start`): the cold boot of `tools/late_states.py` / `tools/stage_route.py` with clicks only (name `FIRESEAL`:
+the army of 39 characters in 7 units and 300000 Goth; tarot questions; stage 29, Dragon's Haven, started by a click on its place
+on the world map). When the stage map is loaded **one preparation is poked before the state is saved**, because no town of stage 0
+or 29 offers what the route needs and the game has no way to get it by clicks at that point: shop 0 and the player as owner on
+every town (`$1C25 + 2 * town` and `$1C4D + 2 * town`; the shop table of the stage, `07:CACA`, then lists CURE, HEAL, BELL, REVIVE,
+SUMMONS) and two equipment items, ids 1 and 2 (`$157E`), two of each. After the state is saved the route is clicks only (the test
+checks that the command line has no `--script`, `--auto-dismiss`, `--poke16` or `--hold16`).
+
+Findings that a route of your own needs:
+
+- The army screen reached from the X menu of a stage map has **8 icons** (VIEW STATUS, ADD CHARACTER, REMOVE CHARACTER, FORMATION,
+  ERASE CHARACTER, CHANGE CLASS, CHANGE LEADER, ITEM) from x=63; from the world-map scroll menu it has 7 (no ADD CHARACTER) from x=71.
+  Units that are out on the map show "OUT" in the picker (the route uses units 2 and 5).
+- FORMATION: the left panel is the unit, the right panel is the new arrangement. Pick a character (click), drop it in the right panel
+  (click on a free slot; large characters need two slots), until the left panel is empty: then "Are you sure?" appears. Nothing is
+  stored before the Yes.
+- A choice list takes a click only when the pointer was over it for a frame: send `,h` first (`F:x,y,h`), then the click.
+- The "Are you sure?" box sits at y=175 for the formation, equip, sell and remove boxes, "That comes to a total of ... OK?" at y=190.
+- One right click leaves the character list after REMOVE CHARACTER, two leave it after VIEW STATUS; one more would leave the army screen.
+- Unequip: the game offers no click that only removes an item; EQUIP on a character that already has one swaps ("A SONIC was removed,
+  and a DURANDAL equipped") and the old item goes back to the item list.
+
+Fixed on the way: the unit info page (`02:EC3E`, which waits for A or B) had no click handler, so any flow that shows it (the unit
+window's character, EQUIP ITEM) stopped there; the unit picker (`unit_picker.c`) treated only widgets of kind `$F0` as unit panels,
+but the ADD CHARACTER picker numbers the panels of the 2nd and 3rd column `$FF` and `$F1`, so a click on them did nothing.
+
+Not covered (open): ADD CHARACTER (stock to a unit, the "move a character between units" action: the picker and its prompts were
+reached, a full add was not driven to the end), CHANGE LEADER, ERASE CHARACTER, USE / DISPOSE ITEM, a game where the unit is not
+deployed ("OUT").
 
 ## Notes
 

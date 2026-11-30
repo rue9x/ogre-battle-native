@@ -16,13 +16,14 @@
 #define PICK_INPUT 0xAF09    // block that reads the pad (A 8-bit, X/Y 16-bit)
 #define PICK_CONFIRM 0xAF79  // A pressed: act on the focused widget
 #define PICK_CANCEL 0xAF67   // B pressed: back out
-#define KIND_PANEL 0xF0
+#define KIND_PANEL 0xF0      // panel widgets are kinds $F0 and up (the ADD CHARACTER picker numbers the
+                             // panels of the 2nd and 3rd columns $FF and $F1)
 
 // The widget position is the cursor spot near a panel's top-left corner; the panel itself is
 // 78x62 pixels around it. Other widgets are icon-sized.
 static void widget_rect(int i, int *x, int *y, int *w, int *h) {
     int wx = ram8(RAM_WIDGET_X + i), wy = ram8(RAM_WIDGET_Y + i);
-    if (ram8(RAM_WIDGET_KIND + i) == KIND_PANEL) {
+    if (ram8(RAM_WIDGET_KIND + i) >= KIND_PANEL) {
         *x = wx - 13; *y = wy - 4; *w = 78; *h = 62;
     } else {
         *x = wx; *y = wy + 2; *w = 16; *h = 16;
