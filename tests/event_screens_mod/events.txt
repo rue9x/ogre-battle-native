@@ -1,0 +1,23 @@
+; Replaces the second-visit script of the first temple of stage 0 (list2 0 0). Every screen that takes input shows
+; a marker line (`say N`) after it, so a trace of 05:BF93 shows how far the mouse got.
+script screens A
+    give_item 6A        ; "You got a ..." window
+    say 1
+    find_random_item    ; a window when the roll succeeds (not with this seed)
+    say 2
+    ask_retry 0C        ; YES / NO list, repeats while the answer is negative
+    if_choice_zero yes1
+    say 5               ; wrong branch
+    end
+yes1:
+    say 3
+    ask 0C
+    if_choice_nonzero no2
+    say 6               ; wrong branch
+    end
+no2:
+    say 4
+    end
+
+tables
+list2 0 0 screens

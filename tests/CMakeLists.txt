@@ -55,6 +55,13 @@ if(OGRE_TEST_INSTALL)
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL})
 endif()
 
+# Event screens stage 0 does not use, by mouse only from a cold boot (OGRE-74; tests/event_screens_mod): needs an install.
+if(OGRE_TEST_INSTALL)
+  add_test(NAME event_screens_mouse
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_event_screens_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL})
+endif()
+
 # Ending selection (docs/CAMPAIGN.md section 4): needs an install and the user's save state ogre.state (neither is in
 # the repo): cmake -B build -DOGRE_TEST_INSTALL=... -DOGRE_TEST_STATE=/path/ogre.state (or env OGRE_TEST_STATE).
 if(NOT OGRE_TEST_STATE AND DEFINED ENV{OGRE_TEST_STATE})
