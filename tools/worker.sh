@@ -5,7 +5,10 @@
 #   tools/worker.sh status                 one line per known worker: key, alive/dead, branch, last log line
 #
 # The branch is ogre-<number>-work unless one named ogre-<number>-* already exists (locally or on origin);
-# a restarted worker continues on that branch. Logs and pid files: ~/.local/state/ogre-cycle/.
+# a restarted worker continues on that branch. Logs and branch files: ~/.local/state/ogre-cycle/.
+# Each worker runs as its own transient systemd user unit (ogre-worker-OGRE-NN), so it outlives the caller:
+# a process started from ogre-cycle.service would be killed with that service's cgroup when the cycle exits.
+# Inspect one with: systemctl --user status ogre-worker-OGRE-NN
 set -uo pipefail
 
 # The main checkout (holds ogre.sfc and ogre.state), also when run from a worktree.
@@ -13,13 +16,14 @@ repo=$(dirname "$(git -C "$(dirname "$0")" rev-parse --path-format=absolute --gi
 state=${OGRE_CYCLE_STATE:-$HOME/.local/state/ogre-cycle}
 mkdir -p "$state"
 
-alive() { [ -f "$state/$1.pid" ] && kill -0 "$(cat "$state/$1.pid")" 2>/dev/null; }
+unit() { echo "ogre-worker-$1"; }
+alive() { systemctl --user -q is-active "$(unit "$1")"; }
 
 case ${1:-} in
 status)
-    for p in "$state"/OGRE-*.pid; do
+    for p in "$state"/OGRE-*.branch; do
         [ -e "$p" ] || { echo "no workers"; exit 0; }
-        key=$(basename "$p" .pid)
+        key=$(basename "$p" .branch)
         st=dead; alive "$key" && st=alive
         echo "$key $st $(cat "$state/$key.branch" 2>/dev/null) | $(tail -c 300 "$state/$key.log" 2>/dev/null | tr '\n' ' ' | tail -c 160)"
     done
@@ -54,8 +58,12 @@ Finish every acceptance criterion. Run the full ctest suite; all tests must pass
 Then add a Jira comment on $key (criteria met, criteria not met, limits) and move it to Code Review with transition \"Work Finished Need Review\". Do NOT merge.
 If you cannot continue, move it to Blocked (transition \"In Progress to Blocked\") with a comment saying why.
 $note"
-    (cd "$wt" && nohup setsid claude -p "$prompt" --model sonnet --permission-mode auto \
-        >>"$state/$key.log" 2>&1 & echo $! >"$state/$key.pid")
+    # --collect unloads the unit when it ends, so the same name can be started again after a failure.
+    systemd-run --user -q --collect --unit="$(unit "$key")" --working-directory="$wt" \
+        --setenv=PATH="$PATH" --setenv=HOME="$HOME" \
+        -p StandardInput=null -p StandardOutput=append:"$state/$key.log" -p StandardError=append:"$state/$key.log" \
+        "$(command -v claude)" -p "$prompt" --model sonnet --permission-mode auto \
+        || { echo "$key: systemd-run failed"; exit 2; }
     echo "$key: started on $branch (log: $state/$key.log)"
     ;;
 *)
