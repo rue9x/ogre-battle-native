@@ -66,8 +66,11 @@ cmake -S . -B build-recomp -DOGRE_RECOMP=ON && cmake --build build-recomp -j
   commands. `SDL2.dll` is copied next to `ogre.exe` after the build.
 - **Visual Studio 2019+:** install the SDL2 VC dev package, then run
   `cmake -S . -B build -DSDL2_DIR=<SDL2>/cmake` and `cmake --build build --config Release`.
-- **Cross-compiling from Linux:**
-  `cmake -S . -B build-win -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64.cmake -DSDL2_DIR=<SDL2-mingw>/x86_64-w64-mingw32/lib/cmake/SDL2`
+- **Cross-compiling from Linux:** `tools/fetch_win_toolchain.sh` fetches llvm-mingw and SDL2 into
+  `~/.local/opt` (no root), then
+  `cmake -S . -B build-win -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64.cmake -DOGRE_MINGW_COMPILER=clang -DOGRE_MINGW_ROOT=~/.local/opt/llvm-mingw -DSDL2_DIR=~/.local/opt/SDL2-mingw/x86_64-w64-mingw32/lib/cmake/SDL2`.
+  Without the `OGRE_MINGW_*` options it uses system mingw-w64 gcc. Smoke test under wine:
+  `tools/wine_smoke.sh build-win ogre.sfc`. Details in `docs/GETTING_STARTED.md`.
 
 Run `ogre-install.exe` (it opens a window: drop your ROM onto it, or drag the ROM onto the .exe) before starting `ogre.exe`.
 

@@ -100,3 +100,22 @@ python3 tools/check_package.py build/ogre-*.tar.gz   # no ROM data, saves or gen
 ```
 
 `cmake --install build --prefix DIR` installs the same layout into `DIR`.
+
+## Cross-building for Windows from Linux
+
+No root and no system packages: `tools/fetch_win_toolchain.sh` downloads llvm-mingw and the SDL2
+mingw dev package (sha256 checked) into `~/.local/opt` and is safe to rerun.
+
+```sh
+tools/fetch_win_toolchain.sh
+cmake -S . -B build-win -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64.cmake \
+  -DOGRE_MINGW_COMPILER=clang -DOGRE_MINGW_ROOT=$HOME/.local/opt/llvm-mingw \
+  -DSDL2_DIR=$HOME/.local/opt/SDL2-mingw/x86_64-w64-mingw32/lib/cmake/SDL2
+cmake --build build-win --target ogre ogre-install
+```
+
+`build-win` then holds `ogre.exe`, `ogre-install.exe` and `SDL2.dll`; the exes import only Windows
+system DLLs and `SDL2.dll`. Without `OGRE_MINGW_*` the file uses system mingw-w64 gcc. Keep
+`OGRE_RECOMP` off. With wine installed, `tools/wine_smoke.sh build-win path/to/ogre.sfc` installs
+from the ROM and boots the installed game headless (it also runs as CTest `wine_smoke`, skipped
+when wine, `build-win` or the ROM is missing). Windows zip packaging is not done yet.

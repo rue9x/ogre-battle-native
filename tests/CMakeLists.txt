@@ -25,6 +25,12 @@ if(OGRE_TEST_INSTALL)
            COMMAND $<TARGET_FILE:ogre> --data ${OGRE_TEST_INSTALL} --headless 300 --no-sram --hash)
 endif()
 
+# Windows cross build under wine (tools/wine_smoke.sh): skipped (exit 77) without wine, build-win or ROM.
+if(NOT WIN32)
+  add_test(NAME wine_smoke COMMAND ${CMAKE_SOURCE_DIR}/tools/wine_smoke.sh ${CMAKE_SOURCE_DIR}/build-win)
+  set_tests_properties(wine_smoke PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
+endif()
+
 # Example mods: static check always; applied to a real install and run 300 frames when one is given.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME example_mods

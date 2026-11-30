@@ -61,7 +61,7 @@ Done screens are listed in the README "Mouse" table; the screen-by-screen audit 
 | Item | Status |
 |---|---|
 | Linux build | done |
-| Windows build (MinGW cross or MSYS2) verified | todo |
+| Windows build (MinGW cross or MSYS2) verified | done (llvm-mingw cross build, run under wine: `tools/wine_smoke.sh`) |
 | Linux packaging (`package` target tarball, `tools/check_package.py`, `docs/GETTING_STARTED.md`) | done |
 | Windows packaging and install instructions | on hold (Windows build deferred by owner) |
 
