@@ -8,7 +8,7 @@ converts it into game data on your disk. The game then runs from that data and n
 - Your own *Ogre Battle: The March of the Black Queen* (USA) ROM, `ogre.sfc`: the 12 Mbit dump
   with CRC32 `ACFDB7B8`. A 512-byte copier header is accepted.
 - Linux x86-64 with SDL2 installed (for example `sudo pacman -S sdl2` or `sudo apt install libsdl2-2.0-0`).
-- The release package `ogre-<version>-linux-<arch>.tar.gz`, or build it yourself (below).
+- The release package `ogre-<version>-linux-<arch>.tar.gz` (Linux) or `ogre-<version>-windows-x86_64.zip` (Windows, see "Windows" below), or build it yourself (below).
 
 ## 2. Install
 
@@ -118,4 +118,30 @@ cmake --build build-win --target ogre ogre-install
 system DLLs and `SDL2.dll`. Without `OGRE_MINGW_*` the file uses system mingw-w64 gcc. Keep
 `OGRE_RECOMP` off. With wine installed, `tools/wine_smoke.sh build-win path/to/ogre.sfc` installs
 from the ROM and boots the installed game headless (it also runs as CTest `wine_smoke`, skipped
-when wine, `build-win` or the ROM is missing). Windows zip packaging is not done yet.
+when wine, `build-win` or the ROM is missing).
+
+### Windows zip
+
+One command builds the zip (fetching the toolchain on first use) and checks it:
+
+```sh
+tools/build_win_package.sh      # build-win/ogre-<version>-windows-x86_64.zip
+```
+
+The zip has the same flat layout as the Linux tarball (`ogre.exe`, `ogre-install.exe`, `SDL2.dll`,
+`README.md`, `LICENSE`, `docs/`, `examples/`) and is checked by `tools/check_package.py` (no ROM, saves,
+installed data or recompiled code). `tools/wine_smoke.sh <zip> <rom>` unzips it, installs from the ROM
+and boots the game under wine (CTest `win_package` and `wine_smoke_zip`).
+
+## Windows: install and play
+
+1. Unzip `ogre-<version>-windows-x86_64.zip` to a folder you can write to (for example on the
+   Desktop; not `C:\Program Files`, because the game writes `data/` and `user/` beside the exes).
+2. Put your own `ogre.sfc` anywhere (next to the exes is fine). Never share it or the installed `data/` folder.
+3. Start `ogre-install.exe` (double-click). A window opens: drag `ogre.sfc` onto it. It checks the ROM
+   and writes the game data to `data\base\` in the same folder. Or from a terminal:
+   `ogre-install.exe --no-gui ogre.sfc`.
+4. Start `ogre.exe`. The game never reads the ROM.
+5. Saves, states and screenshots go to `user\` in the same folder; mods go in `mods\` (see `docs/MODDING.md`).
+   To move or back up your progress, copy `user\`.
+

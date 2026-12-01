@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Check a release package (tarball or directory) for forbidden content.
+"""Check a release package (tarball, zip or directory) for forbidden content.
 
 Fails on ROM images, save files and states, installed game data, generated recompiled code,
 ROM-sized files, and binaries that embed recompiled blocks (symbols rc_table_XX).
-Usage: check_package.py PKG.tar.gz|DIR
+Usage: check_package.py PKG.tar.gz|PKG.zip|DIR
 """
-import os, sys, tarfile
+import os, sys, tarfile, zipfile
 
 BAD_EXT = {'.sfc', '.smc', '.srm', '.state', '.fig', '.swc'}
 ROM_SIZES = (0x180000, 0x180200)   # 12 Mbit, with and without copier header
@@ -40,6 +40,13 @@ def walk_tar(path):
                 yield m.name, m.size, (lambda m=m: t.extractfile(m).read())
 
 
+def walk_zip(path):
+    with zipfile.ZipFile(path) as z:
+        for i in z.infolist():
+            if not i.is_dir():
+                yield i.filename, i.file_size, (lambda i=i: z.read(i))
+
+
 def walk_dir(path):
     for root, _, files in os.walk(path):
         for f in files:
@@ -48,7 +55,7 @@ def walk_dir(path):
 
 
 def check(path):
-    walker = walk_dir if os.path.isdir(path) else walk_tar
+    walker = walk_dir if os.path.isdir(path) else walk_zip if path.lower().endswith('.zip') else walk_tar
     bad, n = [], 0
     for name, size, read in walker(path):
         n += 1

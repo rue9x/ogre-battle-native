@@ -29,6 +29,12 @@ endif()
 if(NOT WIN32)
   add_test(NAME wine_smoke COMMAND ${CMAKE_SOURCE_DIR}/tools/wine_smoke.sh ${CMAKE_SOURCE_DIR}/build-win)
   set_tests_properties(wine_smoke PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
+  # Windows release zip (tools/build_win_package.sh): built and checked, then the unzipped package is
+  # installed and booted under wine. Both skip (77) without the user-space toolchain, wine or ROM.
+  add_test(NAME win_package COMMAND ${CMAKE_SOURCE_DIR}/tools/build_win_package.sh --check-only)
+  set_tests_properties(win_package PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 1800 RUN_SERIAL ON)
+  add_test(NAME wine_smoke_zip COMMAND ${CMAKE_SOURCE_DIR}/tools/wine_smoke.sh ${CMAKE_SOURCE_DIR}/build-win/ogre-${OGRE_VERSION}-windows-${CMAKE_SYSTEM_PROCESSOR}.zip)
+  set_tests_properties(wine_smoke_zip PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900 DEPENDS win_package)
 endif()
 
 # Example mods: static check always; applied to a real install and run 300 frames when one is given.

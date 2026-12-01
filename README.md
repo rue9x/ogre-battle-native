@@ -9,7 +9,7 @@ own ROM with `ogre-install`, and the game runs from that installed data. See
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design.
 
 New to the game? See [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) (install, run, saves, mods, controls).
-Linux release tarball: `cmake --build build --target package`, checked by `tools/check_package.py`.
+Linux release tarball: `cmake --build build --target package`, checked by `tools/check_package.py`. Windows release zip: `tools/build_win_package.sh` (cross build from Linux, user-space toolchain).
 
 ## Building
 

@@ -18,4 +18,19 @@ with tempfile.TemporaryDirectory() as d:
         w(rel, data)
     n, bad = cp.check(d)
     assert len({b[0] for b in bad}) == 7, bad
+    import zipfile
+    def mkzip(name, extra=()):
+        z = os.path.join(d, name)
+        with zipfile.ZipFile(z, 'w') as f:
+            f.writestr('ogre-0/ogre.exe', b'MZ clean')
+            f.writestr('ogre-0/SDL2.dll', b'MZ sdl')
+            for n, data in extra:
+                f.writestr(n, data)
+        return z
+    n, bad = cp.check(mkzip('ok.zip'))
+    assert n == 2 and not bad, bad
+    n, bad = cp.check(mkzip('bad.zip', [('ogre-0/ogre.sfc', b'x')]))
+    assert n == 3 and len(bad) == 1, bad
+    n, bad = cp.check(mkzip('bad2.zip', [('ogre-0/ogre2.exe', b'..rc_table_80..')]))
+    assert len(bad) == 1, bad
 print('ok')
