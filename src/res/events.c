@@ -25,9 +25,13 @@ static void seterr(char *err, size_t errlen, const char *fmt, ...) {
 #define T_SPECIAL 0xB950u
 #define LISTS_FIRST 0x84EAu
 #define LISTS_END 0x88E4u
-#define NREG 2
+#define NBASE 2    // regions A and B: the scripts of the cartridge
+#define NREG 3     // region C: the overflow area served by the engine (EVOVER_LO..), optional in a listing
 
-static const struct { char name; unsigned lo, hi; } REG[NREG] = { { 'A', 0x88E4, 0xB950 }, { 'B', 0xB97C, 0xBD44 } };
+static const struct { char name; unsigned lo, hi; } REG[NREG] = { { 'A', 0x88E4, 0xB950 }, { 'B', 0xB97C, 0xBD44 }, { 'C', EVOVER_LO, EVOVER_LO + EVOVER_SIZE } };
+
+EventsOverflow g_events_overflow;
+void events_overflow_reset(void) { memset(&g_events_overflow, 0, sizeof g_events_overflow); }
 
 // Argument layout per opcode 0x00..0x5A: b byte, w word, r signed rel8 branch (last).
 static const char *const SPEC[0x5B] = {
@@ -231,10 +235,12 @@ static void put_item(SB *s, const uint8_t *b, unsigned a, int n) {
 int events_to_text(const uint8_t *img, size_t size, char **text, char *err, size_t errlen) {
     Tables t;
     if (tables_read(img, size, &t, err, errlen) != 0) return -1;
-    const uint8_t *b = img + BANK_OFF;
+    uint8_t *b = malloc(0x10000);   // bank 07 as the game sees it: the image plus the overflow area
     Walk *w = calloc(1, sizeof *w);
     SB s = { 0 };
-    if (!w) { seterr(err, errlen, "out of memory"); return -1; }
+    if (!w || !b) { free(w); free(b); seterr(err, errlen, "out of memory"); return -1; }
+    memcpy(b, img + BANK_OFF, 0x10000);
+    memcpy(b + EVOVER_LO, g_events_overflow.data, EVOVER_SIZE);
     int rc = -1;
     for (int i = 0; i < NSTAGE; i++) {
         unsigned e[2] = { t.start[i], t.script2[i] };
@@ -252,8 +258,15 @@ int events_to_text(const uint8_t *img, size_t size, char **text, char *err, size
                "; of every stage, town and special entry; their number cannot change.\n",
            REG[0].lo, REG[0].hi - 1, REG[1].lo, REG[1].hi - 1);
     for (int r = 0; r < NREG; r++) {
+        unsigned end = REG[r].hi;
+        if (r >= NBASE) {   // the overflow area is listed only when scripts live there
+            end = REG[r].lo;
+            for (unsigned a = REG[r].lo; a < REG[r].hi; a++)
+                if (w->cov[a]) end = a + 1;
+            if (end == REG[r].lo) continue;
+        }
         sb_put(&s, "\nregion %c\n", REG[r].name);
-        for (unsigned a = REG[r].lo; a < REG[r].hi;) {
+        for (unsigned a = REG[r].lo; a < end;) {
             if (w->cov[a] == C_OP) {
                 if (w->lbl[a]) sb_put(&s, "S%04X:\n", a);
                 put_item(&s, b, a, w->len[a]);
@@ -261,7 +274,7 @@ int events_to_text(const uint8_t *img, size_t size, char **text, char *err, size
             } else {
                 unsigned n = 0;
                 sb_put(&s, "    db");
-                while (a < REG[r].hi && !w->cov[a] && n < 16) { sb_put(&s, " %02X", b[a]); a++; n++; }
+                while (a < end && !w->cov[a] && n < 16) { sb_put(&s, " %02X", b[a]); a++; n++; }
                 sb_put(&s, "\n");
             }
         }
@@ -279,6 +292,7 @@ int events_to_text(const uint8_t *img, size_t size, char **text, char *err, size
 done:
     if (rc != 0) free(s.p);
     free(w);
+    free(b);
     return rc;
 }
 
@@ -438,8 +452,8 @@ static int parse_listing(Prog *p, const char *text, const char *fname, char *err
         }
         if (!nt) continue;
         if (!strcmp(tok[0], "region")) {
-            int r = nt == 2 ? (tok[1][0] == 'A' ? 0 : tok[1][0] == 'B' ? 1 : -1) : -1;
-            if (r < 0 || tok[1][1]) FAIL("region must be A or B");
+            int r = nt == 2 ? (tok[1][0] == 'A' ? 0 : tok[1][0] == 'B' ? 1 : tok[1][0] == 'C' ? 2 : -1) : -1;
+            if (r < 0 || tok[1][1]) FAIL("region must be A, B or C");
             if (seen[r]) FAIL("region %c appears twice", tok[1][0]);
             seen[r] = 1;
             sect = r;
@@ -500,9 +514,13 @@ static int parse_listing(Prog *p, const char *text, const char *fname, char *err
         p->nitems++;
     }
     for (int r = 0; r < NREG; r++) {
-        if (!seen[r]) { seterr(err, errlen, "%s: region %c is missing", fname, REG[r].name); goto done; }
+        if (!seen[r] && r < NBASE) { seterr(err, errlen, "%s: region %c is missing", fname, REG[r].name); goto done; }
         unsigned size = REG[r].hi - REG[r].lo;
         if (used[r] > size) {
+            if (r >= NBASE) {
+                seterr(err, errlen, "%s: the overflow area (region C) is %u bytes too many (%u of %u)", fname, used[r] - size, used[r], size);
+                goto done;
+            }
             seterr(err, errlen, "%s: region %c is %u bytes too many (%u of %u)", fname, REG[r].name, used[r] - size, used[r], size);
             goto done;
         }
@@ -524,6 +542,7 @@ static int events_from_full(const char *text, uint8_t **img, size_t *size, const
     out = malloc(0x10000);
     if (!out) { seterr(err, errlen, "out of memory"); goto done; }
     memcpy(out, *img + BANK_OFF, 0x10000);   // bank 07 working copy
+    EventsOverflow ov = { { 0 }, 0 };        // region C, never part of the image
     // items
     for (int i = 0; i < p.nitems; i++) {
         Item *it = &p.items[i];
@@ -537,7 +556,8 @@ static int events_from_full(const char *text, uint8_t **img, size_t *size, const
             }
             it->bytes[it->len - 1] = (uint8_t)(int8_t)rel;
         }
-        memcpy(out + it->addr, it->bytes, (size_t)it->len);
+        if (it->addr >= EVOVER_LO && it->addr < EVOVER_LO + EVOVER_SIZE) memcpy(ov.data + (it->addr - EVOVER_LO), it->bytes, (size_t)it->len);
+        else memcpy(out + it->addr, it->bytes, (size_t)it->len);
     }
     // tables: require exactly the set the image has
     unsigned char *seen = calloc(1, 5 * 64 * 64);
@@ -598,6 +618,10 @@ static int events_from_full(const char *text, uint8_t **img, size_t *size, const
     }
     free(seen);
     memcpy(*img + BANK_OFF, out, 0x10000);
+    for (int i = 0; i < p.nitems; i++)
+        if (p.items[i].region == 2 && p.items[i].addr + (unsigned)p.items[i].len - EVOVER_LO > ov.len)
+            ov.len = p.items[i].addr + (unsigned)p.items[i].len - EVOVER_LO;
+    g_events_overflow = ov;
     rc = 0;
 done:
     free(out);
@@ -616,7 +640,7 @@ typedef struct {
     char name[48];
     int region, line;
     unsigned addr, slot, csize;
-    int changed, isnew, dropped, reach;
+    int changed, isnew, dropped, reach, ovf;
     PLine *ln;
     int nln, cap;
 } Chunk;
@@ -943,38 +967,64 @@ static int events_from_partial(const char *text, uint8_t **img, size_t *size, co
         c->dropped = !c->reach;
         if (c->reach && c->changed && (c->isnew || c->csize > c->slot)) compact = 1;
     }
-    for (int r = 0; r < NREG; r++) {
-        emit(&em, r ? "region B" : "region A", 0);
-        int last = -1;
-        for (int i = 0; i < B.n; i++)
-            if (B.c[i].region == r && !B.c[i].dropped) last = i;
-        for (int i = 0; i < B.n; i++) {
-            Chunk *c = &B.c[i];
-            if (c->region != r) continue;
-            if (compact && i == last && !c->changed) {   // packing: zero fill at the end of a region is free space
-                while (c->nln > 1) {
-                    const char *z = c->ln[c->nln - 1].s;
-                    while (*z == ' ') z++;
-                    if (strncmp(z, "db", 2)) break;
-                    z += 2;
-                    while (*z == ' ' || !strncmp(z, "00", 2)) z += *z == ' ' ? 1 : 2;
-                    if (*z) break;
-                    free(c->ln[--c->nln].s);
-                }
+    // A script that grew past its space, or a new one, that does not fit the regions even packed goes to region C, the
+    // overflow area; every other script stays in place (second pass).
+    char e2[400] = "";
+    int ok = 0;
+    for (int pass = 0; pass < 2; pass++) {
+        if (pass) {
+            compact = 0;
+            int any = 0;
+            for (int i = 0; i < B.n; i++) {
+                Chunk *c = &B.c[i];
+                c->ovf = c->reach && c->changed && c->region < NBASE && (c->isnew || c->csize > c->slot);
+                any |= c->ovf;
             }
-            if (c->dropped) {
-                if (!compact && !c->isnew) emit_pad(&em, c->slot);
-                continue;
-            }
-            for (int k = 0; k < c->nln; k++) emit(&em, c->ln[k].s, c->ln[k].orig);
-            if (!compact && c->changed) emit_pad(&em, c->slot - c->csize);
+            if (!any) break;   // nothing could move: the first error stands
         }
-    }
-    emit(&em, "tables", 0);
-    for (int i = 0; i < TL.n; i++) emit(&em, TL.t[i].s, TL.t[i].orig);
+        em.n = 0;
+        em.nmap = 0;
+        if (em.p) em.p[0] = 0;
+        for (int r = 0; r < NREG; r++) {
+            if (r >= NBASE) {   // region C is listed when scripts live there or move there
+                int any = 0;
+                for (int i = 0; i < B.n; i++) any |= (B.c[i].region == r && !B.c[i].dropped) || B.c[i].ovf;
+                if (!any) break;
+            }
+            char hdr[16];
+            snprintf(hdr, sizeof hdr, "region %c", REG[r].name);
+            emit(&em, hdr, 0);
+            int last = -1;
+            for (int i = 0; i < B.n; i++)
+                if (r < NBASE && B.c[i].region == r && !B.c[i].dropped) last = i;
+            for (int i = 0; i < B.n; i++) {
+                Chunk *c = &B.c[i];
+                if (r >= NBASE ? !(c->region == r || c->ovf) : c->region != r) continue;
+                if (compact && i == last && !c->changed) {   // packing: zero fill at the end of a region is free space
+                    while (c->nln > 1) {
+                        const char *z = c->ln[c->nln - 1].s;
+                        while (*z == ' ') z++;
+                        if (strncmp(z, "db", 2)) break;
+                        z += 2;
+                        while (*z == ' ' || !strncmp(z, "00", 2)) z += *z == ' ' ? 1 : 2;
+                        if (*z) break;
+                        free(c->ln[--c->nln].s);
+                    }
+                }
+                if (c->dropped || (r < NBASE && c->ovf)) {   // the script's old space stays as it was; region C is always packed
+                    if (!compact && !c->isnew && r < NBASE) emit_pad(&em, c->slot);
+                    continue;
+                }
+                for (int k = 0; k < c->nln; k++) emit(&em, c->ln[k].s, c->ln[k].orig);
+                if (!compact && c->changed && r < NBASE) emit_pad(&em, c->slot - c->csize);
+            }
+        }
+        emit(&em, "tables", 0);
+        for (int i = 0; i < TL.n; i++) emit(&em, TL.t[i].s, TL.t[i].orig);
 
-    char e2[400];
-    if (events_from_full(em.p, img, size, fname, e2, sizeof e2) != 0) {
+        if (events_from_full(em.p, img, size, fname, e2, sizeof e2) == 0) { ok = 1; break; }
+    }
+    if (!ok) {
         size_t fl = strlen(fname);
         if (!strncmp(e2, fname, fl) && e2[fl] == ':' && isdigit((unsigned char)e2[fl + 1])) {
             char *end;
@@ -1209,7 +1259,7 @@ int events_write_pack(const char *pack_dir, const uint8_t *img, size_t size, cha
     if (!f) { seterr(err, errlen, "cannot write %s", path); return -1; }
     fprintf(f, "; Stage event scripts exported as text (docs/EVENTS.md). Mods replace the whole listing with\n"
                "; [events] file = x.txt\n\n[events]\nfile = events.txt\n");
-    for (int r = 0; r < NREG; r++)
+    for (int r = 0; r < NBASE; r++)
         fprintf(f, "\n[region_%c]\nstart = 0x%04X\nsize = %u\n", REG[r].name, REG[r].lo, REG[r].hi - REG[r].lo);
     fprintf(f, "\n[scripts]\nlabels = %d\n", nscripts);
     if (fclose(f) != 0) { seterr(err, errlen, "cannot write %s", path); return -1; }

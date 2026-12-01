@@ -21,19 +21,19 @@ FL = 0x8D08          # event flag n is the byte 7E:8D08 + n
 fail = 0
 
 
-def run(body, pokes=()):
+def run(body, pokes=(), raw=None):
     d = tempfile.mkdtemp(prefix="ogre_evtcheck_")
     try:
         os.symlink(os.path.join(os.path.abspath(inst), "data"), os.path.join(d, "data"))
-        if body is not None:
+        if body is not None or raw is not None:
             m = os.path.join(d, "mods", "t")
             os.makedirs(m)
             open(os.path.join(m, "mod.ini"), "w").write("[mod]\nname = t\n\n[events]\nfile = e.txt\n")
-            open(os.path.join(m, "e.txt"), "w").write("script S88E4\n" + body + "\n")
+            open(os.path.join(m, "e.txt"), "w").write(raw if raw is not None else "script S88E4\n" + body + "\n")
         a = [exe, "--data", d, "--user", os.path.join(d, "u"), "--no-sram", "--interp", "--headless", "900",
              "--load-state", state, "--auto-dismiss", "--poke16", "1:8F1C=1", "--dump-wram", os.path.join(d, "w.bin"),
              "--trace-call", "05:C132", "--trace-call", "05:BF93"]
-        if body is None:
+        if body is None and raw is None:
             a.insert(a.index("--no-sram") + 1, "--no-mods")
         for p in pokes:
             a += ["--hold16", p]
@@ -95,4 +95,16 @@ for lo, hi in ((0, half), (half, len(CASES))):
     for i in range(lo, hi):
         c, taken = CASES[i]
         check("branch %-30s" % c, (w[FL + 0x180 + i] == 0) == taken, "taken" if w[FL + 0x180 + i] == 0 else "not taken")
+
+# pass 4: scripts that do not fit the ROM regions run from the overflow area (07:4400, OGRE-82). 120 `nop` bytes make
+# each script longer than everything the replaced script frees, so the regions cannot hold it (the install log says so).
+pad = "    nop 5B\n" * 120
+tail = "    say 5\n    set_flag 1F2\n    end\n"
+w, log = run(None, raw="script fresh\n" + pad + tail + "tables\nstage_start 0 fresh\n")
+xs = re.findall(r"call 05:C132 .* X=([0-9A-F]{4})", log)
+check("overflow: a new script runs from 07:4400", xs[:1] == ["4400"] and says(log)[:1] == [5] and w[FL + 0x1F2] == 1, str(xs[:2]))
+w, log = run(None, raw="script S88E4\n    show_picture 2F\n    say 1\n" + pad + "    say 3\n" + tail)
+xs = re.findall(r"call 05:C132 .* X=([0-9A-F]{4})", log)
+check("overflow: an existing script grown past its slot runs from 07:4400",
+      xs[:1] == ["4400"] and says(log)[:3] == [1, 3, 5] and w[FL + 0x1F2] == 1, str(xs[:2]) + str(says(log)))
 sys.exit(1 if fail else 0)

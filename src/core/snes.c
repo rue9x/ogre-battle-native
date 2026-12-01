@@ -2,6 +2,7 @@
 #include <string.h>
 #include <stdio.h>
 #include "cpu.h"
+#include "res/events.h"
 
 Cpu cpu;
 uint64_t g_cyc, g_next_event;
@@ -124,6 +125,8 @@ uint8_t mmio_read(uint32_t a) {
     if (g_itemov_on) { uint8_t v; if (itemov_try(a, &v)) return v; }
     if (g_classov_on) { uint8_t v; if (classov_text_try(a, &v)) return v; }
     if (g_stageov_on) { uint8_t v; if (stageov_try(a & 0xffffff, &v)) return v; }
+    if (g_events_overflow.len && (b & 0x7f) == 7 && lo >= EVOVER_LO && lo < EVOVER_LO + g_events_overflow.len)
+        return g_mdr = g_events_overflow.data[lo - EVOVER_LO];   // event scripts that did not fit the ROM regions
     if (g_joy_trace && ((lo >= 0x4218 && lo <= 0x421f) || lo == 0x4016 || lo == 0x4017 || lo == 0x4212))
         fprintf(stderr, "joyread %04X pc=%02X:%04X\n", lo, cpu.pb, cpu.pc);
     if (!is_sys_bank(b) || lo < 0x2000 || lo >= 0x6000) return g_mdr;

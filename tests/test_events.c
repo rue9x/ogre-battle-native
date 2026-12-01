@@ -282,13 +282,35 @@ int main(int argc, char **argv) {
         CHECK(fails(a, "script S890B\n    end\nscript S890B\n    end\n", "t.txt:3: script S890B defined twice"));
         CHECK(fails(a, "script S890B B\n    end\n", "t.txt:1: script S890B lives in region A"));
         CHECK(fails(a, "script N\n    end\ntables\ntown 0 5 S88E4\n", "t.txt:4: town 0 has 1 entries, no entry 5"));
-        // a new script with no room left in the region: the import reports the overflow
+        // a new script that does not fit the regions goes to the overflow area (region C, 07:4400): not in the image
         {
-            char *big = malloc(100000);
+            char *big = malloc(200000);
             strcpy(big, "script Big\n");
-            for (int i = 0; i < 11000; i++) strcat(big, " nop 5B\n");
-            strcat(big, "tables\nstage_start 3 Big\n");
-            CHECK(fails(a, big, "region A is"));
+            for (int i = 0; i < 5000; i++) strcat(big, " nop 5B\n");
+            strcat(big, "    say 4\n    end\ntables\nstage_start 3 Big\n");
+            events_overflow_reset();
+            CHECK(apply(a, big, &x, err) == 0);
+            CHECK(g_events_overflow.len == 5002 && rd(x, 0x8782 + 6) == EVOVER_LO && g_events_overflow.data[0] == 0x5B &&
+                  g_events_overflow.data[5000] == 0x5F + 4 && g_events_overflow.data[5001] == 0);
+            CHECK(!memcmp(x + OFF + 0x88E4, a + OFF + 0x88E4, 0x890D - 0x88E4));   // the regions keep their scripts
+            // the listing shows region C; a second mod changes another script and keeps the first mod's overflow
+            CHECK(events_to_text(x, IMG, &tx, err, sizeof err) == 0 && strstr(tx, "\nregion C\n") && strstr(tx, "stage_start 3 S4400"));
+            CHECK(apply(x, "script S890B\n    say 7\n    end\n", &y, err) == 0 && g_events_overflow.len == 5002 && rd(y, 0x8782 + 6) == EVOVER_LO);
+            // a full listing re-imports it
+            CHECK(apply(base, tx, &z, err) == 0 && g_events_overflow.len == 5002 && rd(z, 0x8782 + 6) == EVOVER_LO);
+            free(x); free(y); free(z); free(tx);
+            // a script grown past its slot moves to the overflow area when the packed regions do not fit; others stay
+            strcpy(big, "script SB97C\n");
+            for (int i = 0; i < 5000; i++) strcat(big, " nop 5B\n");
+            strcat(big, "    end\n");
+            events_overflow_reset();
+            CHECK(apply(a, big, &x, err) == 0 && g_events_overflow.len == 5001 && rd(x, 0xB950) == EVOVER_LO &&
+                  rd(x, 0xB950 + 42) == EVOVER_LO && rd(x, 0x88E2) == 0x890D && x[OFF + 0xB97C] == 0 && x[OFF + 0xB97D] == 0);
+            free(x);
+            // more than the overflow area holds is a true limit
+            for (int i = 0; i < 7500; i++) strcat(big, " nop 5B\n");
+            CHECK(fails(a, big, "overflow area"));
+            events_overflow_reset();
             free(big);
         }
     }

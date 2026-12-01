@@ -1,0 +1,12 @@
+; Partial events file: a new script for the first town of stage 0. The town's own script is a single `end`, and
+; this one is longer than the few spare bytes of region A, so the installer places it in the overflow area
+; (07:4400, served by the engine) and the town table points there. Nothing else in the regions changes.
+script rally_call
+    show_picture 2F
+    say 5
+    say 6
+    picture_center 40
+    say 7
+    end
+tables
+town 0 0 rally_call

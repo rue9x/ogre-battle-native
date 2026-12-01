@@ -167,9 +167,23 @@ example, and `--trace-call 05:BF93` the string ids; a boss meeting with a mod sc
 The dialogue strings come from the stage's dialogue block, which for a new stage is the base stage's block with the mod's lines
 (`dialogue` key). Branches cannot reach the scripts of the original regions. The lists have one entry per town record of the new stage (up to 20).
 
+## Overflow area for scripts of base stages (OGRE-82)
+
+Regions A and B are full, so scripts that a mod adds to a base stage or grows past their slot do not fit them. Such scripts live in
+**region C**: `07:4400..5FFF` (7168 bytes), pages 4 and 5 of bank 07 above the hardware registers (`$4400..$5FFF` has none), which
+are unmapped on the cartridge. The listing assembler writes them into `g_events_overflow` (`src/res/events.h`), not into the image,
+and `mmio_read` (`src/core/snes.c`) answers reads of `07:4400 + k`, `k < len`, from it; the interpreter reads the script bytes with the
+same long-indirect read as for the ROM, and the table entries (`07:8782`, `07:87BE`, `07:84AE` lists, `07:87FA` lists, `07:B950`)
+hold the `44xx` address, so nothing in the game code changes. Without overflow scripts `len` is 0 and no read is intercepted. The
+overflow area is separate from the window `07:6000..7FFF` of a stage added by a mod (above), so both can be used together. The
+partial form puts a script there only when the packed regions cannot hold the changes (the earlier layout is tried first, so a mod
+that fits keeps working as before); `events_to_text` lists `region C` when it has scripts, so a later mod's partial file sees them.
+Verified in game (`tests/run_event_check.py`, pass 4): `--trace-call 05:C132` shows X = 4400 for a new script and for `S88E4` grown by
+120 bytes, with their dialogue and flag effect.
+
 ## Status of the mod format
 
 Done: all scripts of `$88E4-$B94F` and `$B97C-$BD43` are exported as one labelled listing (`events.txt`), reassembled into the same
 regions with the pointer tables rewritten from labels (scripts may grow as long as the region total fits), and every opcode is named
 (`docs/MODDING.md` "Events"; CTest `test_events`, in game `event_scripts`). Open: the regions are full, so a mod that adds a script to a
-base stage must shorten another (stages added by a mod have their own window, see above).
+base stage goes to the overflow area (above; stages added by a mod have their own window, see above).

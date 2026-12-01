@@ -12,10 +12,22 @@
 // Partial form (a file with `script NAME` sections, no `region` lines): replaces or adds single scripts on top
 // of the current image, optional `tables` lines retarget entries; unreachable scripts are dropped (docs/MODDING.md).
 // Assembling lays each region out from its start address; it must fit the original region size. Table sizes
-// and list lengths are fixed.
+// and list lengths are fixed. A third, optional region C is the overflow area (OGRE-82): scripts that do not fit
+// A or B live there, at 07:4400, an address range that is unmapped on the cartridge. It is never part of the image:
+// the engine serves it (g_events_overflow, read by the memory map). The partial form moves a script there when it
+// grew past its space or is new and the regions are full.
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
+
+#define EVOVER_LO 0x4400u      // 07:4400..5FFF (bank 07 pages 4 and 5 hold no registers above $43FF)
+#define EVOVER_SIZE 0x1C00u
+typedef struct {
+    uint8_t data[EVOVER_SIZE];
+    unsigned len;               // bytes in use from EVOVER_LO; 0 = no overflow scripts, nothing is served
+} EventsOverflow;
+extern EventsOverflow g_events_overflow;
+void events_overflow_reset(void);
 
 // Image -> listing (*text malloc'd). Returns 0, or -1 with a message when the scripts do not parse.
 int events_to_text(const uint8_t *img, size_t size, char **text, char *err, size_t errlen);

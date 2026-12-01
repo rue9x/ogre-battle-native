@@ -295,8 +295,8 @@ stage 24) in the same 8-byte layout as the `characters` records of `recruit N`, 
   Verified (game): a new script in a town table (`town 0 0 my_scene` with `recruit 01`, the opening replaced by `end` to
   free room in region A) runs when a unit enters that town in stage 0 (`05:B820` -> `05:C132`), and the army gets a unit of
   raw class 126 in a free slot (`$07BA`: slot 5, again slot 10 on the next visit), `$085A` = base class.
-- The event regions are full (A 12396 of 12396 bytes, B 968 of 968): a mod that adds a script has to shorten another
-  one (for example `script S88E4 / end`).
+- The event regions are full (A 12396 of 12396 bytes, B 968 of 968): a script a mod adds or grows past its slot goes to an
+  overflow area at `07:4400` served by the engine (docs/EVENTS.md "Overflow area"), like the item and class overlays.
 
 **Own movement and weight** (`movement`, `weight` columns of a new row). The speed of a map unit is computed by `05:CF72`
 (the slowest member decides; called from `05:CFC7`, which stores the unit's movement type in `$19A5,unit`). Per member

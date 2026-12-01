@@ -222,8 +222,8 @@ sheet) is the one of its **base class**, a regular class 1..101. Rules:
     `class` can be a new class (seen in game: stage 0 record 0 gives unit slot 100 the class, its name, stats and hp).
   - `encounters` (30 rows): neutral monsters on the stage map take the id in `class1`..`class3` (checked in the code only:
     the creation routine is the same as for the other two; a new-class enemy fought in a battle poked into the first battle's enemy).
-  The event regions are full in the unchanged game, so a mod that adds a script (`script my_scene`, `tables` /
-  `town 0 0 my_scene`) has to shorten another one in the same file (`script S88E4` / `end` makes room).
+  A mod that adds a script (`script my_scene`, `tables` / `town 0 0 my_scene`) gets room for it: the event regions are
+  full in the unchanged game, so what does not fit goes to the overflow area (see "Events", "Overflow area").
 - Tested in game: a unit created with the class shows its name and stats and the new palette in battle; Change Class
   offers and applies it (`examples/mods/new-class`); own resistances are in the unit's resistance arrays; own growth
   (hp +30 and str +20 per level in the test mod) shows at a level-up after a battle; own movement type and cost.
@@ -900,7 +900,7 @@ file = events.txt
 - `tables`: which script runs when. `stage_start 0 S88E4` is the opening of stage 0; `town 3 2 L`
   is the script of town 2 of stage 3. Every entry must stay; point it at any label.
 - Scripts may grow as long as each region still fits its original size; the error says how many
-  bytes are too many. Branches reach at most 127 bytes forward or 128 back.
+  bytes are too many. A full listing can also place scripts in a `region C` (the overflow area, see "Overflow area" below). Branches reach at most 127 bytes forward or 128 back.
 
 Example: the first stage opens with a different line by changing the first `say 1` under `S88E4:`
 to `say 5`.
@@ -941,9 +941,24 @@ town 0 0 my_scene
   address must load before it (lower `priority`). Zero fill at the end of a region counts as
   free space.
 - A script that no table entry or branch reaches any more is dropped; a new script needs a table line.
-- Errors give `file:line` of the partial file. Region overflow reports how many bytes are too many.
+- When the changed scripts do not fit the regions even packed, the new scripts and the ones that grew past their old space move
+  to the overflow area (below); every other script stays where it is, and the old space of a script that moved is padded
+  with `00`. A script that moves cannot be the target of a branch from another script (a branch reaches 128 bytes at most;
+  the error names the label), and it must end by itself: it does not fall through into the next script.
+- Errors give `file:line` of the partial file.
 
-`examples/mods/opening-scene` is a partial mod.
+`examples/mods/opening-scene` is a partial mod; `examples/mods/more-events` adds a script that does not fit the regions.
+
+#### Overflow area
+
+Regions A and B are full in the unchanged game. Scripts that do not fit them live in **region C**, an overflow area of 7168 bytes
+at `07:4400..5FFF` (an address range that is not mapped on the cartridge). It is never part of the image: the engine serves reads
+of it while a mod needs it, and the script pointer tables point there, so the script interpreter runs the scripts unchanged. The
+`ogre` log says `events: N of 7168 bytes of the overflow area ...` when a mod uses it; without such a mod nothing changes
+(no read is answered and the output hash is the unchanged game's). The partial form fills it by itself. A full listing may
+carry a `region C` section after `region B` (the listing of a game with overflow scripts has one); it holds labels and items like the
+others. More than 7168 bytes is the true limit: the error says how many bytes are too many. Dialogue past block size and a second new
+stage are separate limits.
 
 ## Ending rules
 
