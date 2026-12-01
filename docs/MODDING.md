@@ -614,6 +614,8 @@ events = events.txt       ; its scripts: opening, boss meeting, after the battle
 towns = towns.tsv         ; its town records (names, people, shops), 2..20 rows
 shops = shops.tsv         ; shop rows that differ from the base stage's, this stage only
 encounters = enc.tsv      ; its three neutral monsters (terrain, level, class), this stage only
+unit_count = 3            ; how many roster records the stage counts (1..10)
+slots = slots.tsv         ; its 10 unit slots (x, y), this stage only
 music = 9 1               ; its song: upload id (song + 4) and head, as in `scene_music`
 ```
 
@@ -659,6 +661,12 @@ reports the overlap).
   - `encounters` (OGRE-89): a TSV with the columns of the `encounters` table (`terrain1`, `level1`, `class1` .. `terrain3`, `level3`, `class3`, each
     0..255; an `id` column is ignored) and exactly one row: the neutral monsters met on this stage's map. `class` can be a new class. The base
     stage's row is not changed. Without the key the base stage's row is used.
+  - `unit_count` (OGRE-91): a number 1..10, the roster records the stage counts (the byte at `05:D425`, `$1632`; the loader never makes a unit from a
+    record at or past the count). With `units` it must not be more than the units listed (error naming the file and line). Without the key the
+    base stage's count is used.
+  - `slots` (OGRE-91): a TSV with the columns `x` and `y` (0..65535; an `id` column is ignored) and exactly 10 rows: the unit slots the stage can
+    use, the list at `05:D3CB` that the stage loader copies to `$1CC7` / `$1CDB` (`00:BF00` and `00:C271` store them as the position words `$1905` and
+    `$192D` of a unit). Without the key the base stage's list is used.
   - `music`: two numbers, the upload id (song number + 4, as in `scene_music`; 255 keeps the running song) and the head. The stage uses
     music type 6, so the stage plays this row instead of the base stage's song (battle music is the game's). A base stage of music type 0
     (stages 16, 25, 26, 27) also loses its HDMA table choice (`00:B9E3` tests type 0), so pick another base for a custom song.

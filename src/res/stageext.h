@@ -15,6 +15,7 @@
 #define STAGEEXT_ID 30                    // the id of the new stage ("new id 30" in the mod check)
 #define STAGEEXT_ROW 30                   // its row in `locations` / `location_labels` (world-map object 32)
 #define STAGEEXT_TEXT_MAX 40              // bytes of the name or of the title
+#define STAGEEXT_SLOTS 10                 // unit slots: (x, y) words, the list at 05:D3CB
 #define STAGEEXT_RECORDS 10               // roster records, 11 bytes each
 #define STAGEEXT_RECORD_BYTES 11
 // Windows: address ranges that are unmapped on the cartridge, served by the overlay. The roster and the compressed map
@@ -70,12 +71,17 @@ typedef struct {
     uint8_t shops[STAGEEXT_SHOP_ROWS][5];
     int has_encounters;                   // OGRE-89: the row of `encounters` (3 x terrain, level, class) of the new stage
     uint8_t encounters[9];
+    int has_unit_count;                   // OGRE-91: the byte at 05:D425 (-> $1632), 1..10
+    uint8_t unit_count;
+    int has_slots;                        // OGRE-91: the list of unit slots at 05:D3CB: 10 x (x word, y word)
+    uint8_t slots[4 * STAGEEXT_SLOTS];
     // built by stageext_finalize
     uint8_t win[STAGEEXT_WIN_BANKS][STAGEEXT_WIN_SIZE];   // banks 05..0A: roster at 6000, then the map blocks
     uint16_t win_used[STAGEEXT_WIN_BANKS];
     uint8_t ptrs[12];                     // bank 00 at 6000: the 3-byte block pointers of the map
     uint8_t text[STAGEEXT_TEXT_SIZE];     // bank 11 at 7C00: name, NUL, title, NUL
     uint16_t name_ptr, title_ptr;
+    uint16_t slot_list;                   // bank 05 window address of the unit slots (0 = not replaced)
     uint16_t town_list;                   // bank 05 window address of the town records (0 = not replaced)
     uint16_t town_scripts, list2_scripts; // bank 07 window addresses of the script lists (0 = not replaced)
     uint8_t dlg_ptr[3];                   // 00:FEB3 + 3 * base: the dialogue block (lo hi bank), valid when has_dlg_ptr

@@ -24,6 +24,7 @@ and by the traces of the game's own routines:
   9. with ogre.state (optional 5th argument): a boss meeting (the unit meets enemy unit $14) runs the mod's own script and shows
      its own dialogue; without the overlay the original script runs
  8b. (OGRE-89) the encounter routine creates units of the mod's own encounter row on the new stage and of stage 1's own on the base stage
+ 8c. (OGRE-91) the stage loader copies the mod's unit count and slot list on the new stage and the base stage's own on the base stage
  10. with a recompiled build (optional 4th argument) the per-frame hashes equal those of --interp for the route to the
      stage start, the opening and a town visit
 """
@@ -186,6 +187,15 @@ w, _, err, _ = run("enc_base", 10700, route=ROUTE_BASE, extra_script=MASH,
 cl = encounter_classes(err)
 check(w[ACTIVE] == 0 and len(cl) == 8 and set(cl) <= {37, 62, 48} and len(set(cl)) >= 2,
       "base stage afterwards: its own encounters (classes %s)" % cl)
+
+# 8c. unit count and slot list (OGRE-91): the stage loader 05:8000 copies 05:D425 to $1632 and the 10 (x, y) words of the list at
+# 05:D3CB to $1CC7 / $1CDB. The example counts 3 units and its slots are stage 1's with x + 32; stage 1 counts 6 and starts (6304, 4448).
+w, _, _, _ = run("slots_mod", 10200, extra_script=MASH, flags=["--poke16", "7250:1723=1", "--auto-dismiss"])
+check(w[ACTIVE] == 1 and w[0x1632] == 3 and word(w, 0x1CC7) == 6336 and word(w, 0x1CDB) == 4448 and word(w, 0x1CC7 + 18) == 6336,
+      "new stage: its own unit count (%d) and slots (%d, %d)" % (w[0x1632], word(w, 0x1CC7), word(w, 0x1CDB)))
+w, _, _, _ = run("slots_base", 10200, route=ROUTE_BASE, extra_script=MASH, flags=["--poke16", "7250:1723=1", "--auto-dismiss"])
+check(w[ACTIVE] == 0 and w[0x1632] == 6 and word(w, 0x1CC7) == 6304 and word(w, 0x1CDB) == 4448,
+      "base stage afterwards: its own unit count (%d) and slots (%d, %d)" % (w[0x1632], word(w, 0x1CC7), word(w, 0x1CDB)))
 
 # 5. cleared, 6. Data Save and Continue
 usr = os.path.join(tmp, "user_save")

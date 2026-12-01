@@ -193,6 +193,41 @@ int main(void) {
     CHECK(load(dir, "[stage]\nbase = 2\nencounters = e4.tsv\n", err) != 0 && strstr(err, "e4.tsv:3"));
     CHECK(load(dir, "[stage]\nbase = 2\n", err) == 0 && !g_stageext.has_encounters &&
           stageext_finalize(&g_stageext, NULL, NULL, err, sizeof err) == 0 && !stageext_shadow(&g_stageext, 5, 0xE69F + 18, &v));
+    // OGRE-91: the unit count (05:D425 + base) and the list of unit slots (pointer 05:D3CB + 2 * base)
+    {
+        char sl[512] = "id\tx\ty\n";
+        for (int k = 0; k < 10; k++) { char r[40]; snprintf(r, sizeof r, "%d\t%d\t%d\n", k, 1000 + k, 2000 + 256 * k); strcat(sl, r); }
+        put(dir, "sl1.tsv", sl);
+        CHECK(load(dir, "[stage]\nbase = 2\nunit_count = 4\nslots = sl1.tsv\n", err) == 0 && g_stageext.has_unit_count && g_stageext.has_slots);
+        CHECK(stageext_finalize(&g_stageext, NULL, NULL, err, sizeof err) == 0);
+        CHECK(stageext_shadow(&g_stageext, 5, 0xD425 + 2, &v) == 1 && v == 4);
+        CHECK(!stageext_shadow(&g_stageext, 5, 0xD425 + 1, &v) && !stageext_shadow(&g_stageext, 5, 0xD425 + 3, &v));
+        uint8_t lo, hi;
+        CHECK(stageext_shadow(&g_stageext, 5, 0xD3CB + 4, &lo) == 1 && stageext_shadow(&g_stageext, 5, 0xD3CB + 5, &hi) == 1);
+        unsigned ptr = lo | hi << 8;
+        CHECK(ptr >= STAGEEXT_WIN_BASE && !stageext_shadow(&g_stageext, 5, 0xD3CB + 2, &v));
+        for (int k = 0; k < 10; k++) {
+            uint8_t b[4];
+            for (int j = 0; j < 4; j++) CHECK(stageext_window(&g_stageext, 5, ptr + 4 * k + j, &b[j]) == 1);
+            CHECK((b[0] | b[1] << 8) == 1000 + k && (b[2] | b[3] << 8) == 2000 + 256 * k);
+        }
+        put(dir, "sl2.tsv", "x\ty\n1\t2\n");
+        CHECK(load(dir, "[stage]\nbase = 2\nslots = sl2.tsv\n", err) != 0 && strstr(err, "sl2.tsv") && strstr(err, "exactly 10"));
+        strcpy(sl, "x\ty\n");
+        for (int k = 0; k < 10; k++) strcat(sl, k == 3 ? "70000\t2\n" : "1\t2\n");
+        put(dir, "sl3.tsv", sl);
+        CHECK(load(dir, "[stage]\nbase = 2\nslots = sl3.tsv\n", err) != 0 && strstr(err, "sl3.tsv:5") && strstr(err, "column 'x'"));
+        put(dir, "sl4.tsv", "x\tz\n1\t2\n");
+        CHECK(load(dir, "[stage]\nbase = 2\nslots = sl4.tsv\n", err) != 0 && strstr(err, "sl4.tsv:1") && strstr(err, "unknown column"));
+        CHECK(load(dir, "[stage]\nbase = 2\nunit_count = 0\n", err) != 0 && strstr(err, "unit_count"));
+        CHECK(load(dir, "[stage]\nbase = 2\nunit_count = 11\n", err) != 0 && strstr(err, "unit_count"));
+        put(dir, "u3.tsv", "b0\tclass\tb2\tb3\tb4\tb5\tb6\tb7\tb8\tb9\tb10\n4\t5\t255\t255\t255\t255\t1\t1\t1\t1\t1\n4\t5\t255\t255\t255\t255\t1\t1\t1\t1\t1\n");
+        CHECK(load(dir, "[stage]\nbase = 2\nunits = u3.tsv\nunit_count = 3\n", err) != 0 && strstr(err, "unit_count 3") && strstr(err, "2 units"));
+        CHECK(load(dir, "[stage]\nbase = 2\nunits = u3.tsv\nunit_count = 2\n", err) == 0);
+        CHECK(load(dir, "[stage]\nbase = 2\n", err) == 0 && !g_stageext.has_unit_count && !g_stageext.has_slots &&
+              stageext_finalize(&g_stageext, NULL, NULL, err, sizeof err) == 0 && !stageext_shadow(&g_stageext, 5, 0xD425 + 2, &v) &&
+              !stageext_shadow(&g_stageext, 5, 0xD3CB + 4, &v));
+    }
     CHECK(load(dir, "[stage]\nbase = 1\nmusic = 9\n", err) != 0 && strstr(err, "music"));
     CHECK(load(dir, "[stage]\nbase = 1\nmusic = 9 300\n", err) != 0 && strstr(err, "music"));
 

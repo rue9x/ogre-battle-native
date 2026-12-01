@@ -24,6 +24,8 @@ StageExt g_stageext;
 #define TOWN_SCRIPTS 0x84AEu      // 07:84AE, one word per stage: the list of town scripts
 #define LIST2_SCRIPTS 0x87FAu     // 07:87FA, one word per stage: the second list
 #define SHOP_TABLE 0xCACAu        // 07:CACA, 5 bytes per shop number
+#define UNIT_COUNT 0xD425u        // 05:D425, one byte per stage: the number of roster records the stage counts ($1632)
+#define SLOT_LIST_PTR 0xD3CBu     // 05:D3CB, one word per stage: the list of 10 unit slots (x, y words) -> $1CC7, $1CDB
 #define ENCOUNTER_TABLE 0xE69Fu   // 05:E69F, 9 bytes per stage: 3 x (terrain, level, class); 05:D38F points at the rows
 #define DIALOGUE_PTR 0xFEB3u      // 00:FEB3, 3 bytes per stage: the dialogue block (117 + stage)
 #define DIALOGUE_FIRST 117
@@ -41,6 +43,11 @@ static void seterr(char *err, size_t errlen, const char *fmt, ...) {
     va_start(ap, fmt);
     vsnprintf(err, errlen, fmt, ap);
     va_end(ap);
+}
+
+static void put16(uint8_t *p, unsigned v) {
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
 }
 
 static int parse_int(const char *s, long lo, long hi, long *v) {
@@ -329,6 +336,58 @@ static int parse_encounters(const char *text, const char *label, StageExt *x, ch
     return 0;
 }
 
+// Slots TSV: a header with the columns x and y (an `id` column is ignored) and exactly STAGEEXT_SLOTS rows: the unit slots the
+// stage can use, as the loader 05:8000 copies them from the list at 05:D3CB (word per column, to $1CC7 and $1CDB; 00:BC0E stores
+// them as the position words $1905 and $192D of the unit).
+static int parse_slots(const char *text, const char *label, StageExt *x, char *err, size_t errlen) {
+    int hdr = 0, line = 0, colidx[16], ncol = 0, seen[2] = { 0 }, rows = 0;
+    for (const char *p = text; *p;) {
+        const char *nl = strchr(p, '\n');
+        size_t n = nl ? (size_t)(nl - p) : strlen(p);
+        line++;
+        char buf[512];
+        size_t m = n < sizeof buf - 1 ? n : sizeof buf - 1;
+        memcpy(buf, p, m);
+        buf[m] = 0;
+        p += n + (nl ? 1 : 0);
+        if (m && buf[m - 1] == '\r') buf[--m] = 0;
+        if (!m || buf[0] == '#') continue;
+        char *cell[16];
+        int nc = split_tabs(buf, cell, 16);
+        if (nc < 0) { seterr(err, errlen, "%s:%d: too many columns", label, line); return -1; }
+        if (!hdr) {
+            hdr = 1;
+            ncol = nc;
+            for (int i = 0; i < nc; i++) {
+                colidx[i] = -2;
+                if (!strcmp(cell[i], "id")) continue;
+                if (!strcmp(cell[i], "x")) colidx[i] = 0;
+                else if (!strcmp(cell[i], "y")) colidx[i] = 1;
+                else { seterr(err, errlen, "%s:%d: unknown column '%s'", label, line, cell[i]); return -1; }
+                seen[colidx[i]] = 1;
+            }
+            if (!seen[0] || !seen[1]) { seterr(err, errlen, "%s:%d: missing column '%s'", label, line, seen[0] ? "y" : "x"); return -1; }
+            continue;
+        }
+        if (nc != ncol) { seterr(err, errlen, "%s:%d: expected %d columns, found %d", label, line, ncol, nc); return -1; }
+        if (rows >= STAGEEXT_SLOTS) { seterr(err, errlen, "%s:%d: more than %d slots", label, line, STAGEEXT_SLOTS); return -1; }
+        for (int i = 0; i < nc; i++) {
+            long v;
+            if (colidx[i] < 0) continue;
+            if (parse_int(cell[i], 0, 65535, &v) != 0) {
+                seterr(err, errlen, "%s:%d: column '%s': '%s' is not a number 0..65535", label, line, colidx[i] ? "y" : "x", cell[i]);
+                return -1;
+            }
+            put16(x->slots + 4 * rows + 2 * colidx[i], (unsigned)v);
+        }
+        rows++;
+    }
+    if (!hdr) { seterr(err, errlen, "%s: no header line", label); return -1; }
+    if (rows != STAGEEXT_SLOTS) { seterr(err, errlen, "%s: %d slots, the stage uses exactly %d", label, rows, STAGEEXT_SLOTS); return -1; }
+    x->has_slots = 1;
+    return 0;
+}
+
 int stageext_load(const char *dir, const char *label, const char *text, char *err, size_t errlen) {
     Ini ini;
     char e[300];
@@ -340,11 +399,11 @@ int stageext_load(const char *dir, const char *label, const char *text, char *er
     int rc = -1;
     StageExt x;
     memset(&x, 0, sizeof x);
-    char *maptext = NULL, *unitstext = NULL, *townstext = NULL, *shopstext = NULL, *enctext = NULL, *evtext = NULL;
+    char *maptext = NULL, *unitstext = NULL, *slotstext = NULL, *townstext = NULL, *shopstext = NULL, *enctext = NULL, *evtext = NULL;
     if (!s) { seterr(err, errlen, "%s: no [stage] section", label); goto done; }
     for (int i = 0; i < s->npairs; i++) {
         static const char *const known[] = { "name", "title", "base", "unlock_after", "x", "y", "label", "map", "units",
-                                          "dialogue", "events", "music", "towns", "shops", "encounters", NULL };
+                                          "dialogue", "events", "music", "towns", "shops", "encounters", "unit_count", "slots", NULL };
         int ok = 0;
         for (int k = 0; known[k]; k++) ok |= !strcmp(s->pairs[i].key, known[k]);
         if (!ok) { seterr(err, errlen, "%s:%d: unknown key '%s' in [stage]", label, s->line, s->pairs[i].key); goto done; }
@@ -442,6 +501,27 @@ int stageext_load(const char *dir, const char *label, const char *text, char *er
         if (read_text(dir, v, label, &enctext, err, errlen) != 0) goto done;
         if (parse_encounters(enctext, v, &x, err, errlen) != 0) goto done;
     }
+    if ((v = ini_get(s, "slots"))) {
+        if (read_text(dir, v, label, &slotstext, err, errlen) != 0) goto done;
+        if (parse_slots(slotstext, v, &x, err, errlen) != 0) goto done;
+    }
+    if ((v = ini_get(s, "unit_count"))) {
+        long n;
+        if (parse_int(v, 1, STAGEEXT_RECORDS, &n) != 0) {
+            seterr(err, errlen, "%s:%d: unit_count must be a number 1..%d", label, s->line, STAGEEXT_RECORDS);
+            goto done;
+        }
+        if (x.has_units) {
+            int used = 0;
+            for (int r = 0; r < STAGEEXT_RECORDS; r++) used += x.units[r][1] != 0xFF;
+            if (n > used) {
+                seterr(err, errlen, "%s:%d: unit_count %ld is more than the %d units of the roster", label, s->line, n, used);
+                goto done;
+            }
+        }
+        x.has_unit_count = 1;
+        x.unit_count = (uint8_t)n;
+    }
     snprintf(x.src, sizeof x.src, "%s", label);
     x.defined = 1;
     stageext_reset();
@@ -458,6 +538,7 @@ done:
     free(townstext);
     free(shopstext);
     free(enctext);
+    free(slotstext);
     free(evtext);
     ini_free(&ini);
     return rc;
@@ -485,23 +566,27 @@ static int win_alloc(StageExt *x, size_t n, int *bank, uint16_t *off) {
 #define WB_SCRIPTS 2
 #define WB_NAMES 4
 
-static void put16(uint8_t *p, unsigned v) {
-    p[0] = (uint8_t)v;
-    p[1] = (uint8_t)(v >> 8);
-}
-
 int stageext_finalize(StageExt *x, uint8_t **img, size_t *size, char *err, size_t errlen) {
     if (!x->defined) return 0;
     memset(x->win, 0, sizeof x->win);
     memset(x->win_used, 0, sizeof x->win_used);
     memset(x->ptrs, 0, sizeof x->ptrs);
     memset(x->text, 0, sizeof x->text);
-    x->town_list = x->town_scripts = x->list2_scripts = 0;
+    x->town_list = x->town_scripts = x->list2_scripts = x->slot_list = 0;
     x->has_dlg_ptr = 0;
     uint16_t off;
     if (x->has_units) {
         win_alloc_in(x, WB_ROSTER, STAGEEXT_RECORDS * STAGEEXT_RECORD_BYTES, &off);   // first: bank 05 at 6000
         for (int r = 0; r < STAGEEXT_RECORDS; r++) memcpy(x->win[WB_ROSTER] + off + r * STAGEEXT_RECORD_BYTES, x->units[r], STAGEEXT_RECORD_BYTES);
+    }
+
+    if (x->has_slots) {
+        if (win_alloc_in(x, WB_ROSTER, sizeof x->slots, &off) != 0) {
+            seterr(err, errlen, "%s: the unit slots do not fit the stage overlay", x->src);
+            return -1;
+        }
+        memcpy(x->win[WB_ROSTER] + off, x->slots, sizeof x->slots);
+        x->slot_list = (uint16_t)(STAGEEXT_WIN_BASE + off);
     }
 
     // Scripts (bank 07, from 6000: byte 0 is the script that only ends) and the lists of town scripts.
@@ -689,6 +774,11 @@ int stageext_shadow(const StageExt *x, uint32_t bank, uint32_t addr, uint8_t *ou
         if (x->has_units) {
             put16(w, STAGEEXT_WIN_BASE);
             if (row_byte(addr, ROSTER_PTR + 2 * b, w, 2, out)) return 1;
+        }
+        if (x->has_unit_count && row_byte(addr, UNIT_COUNT + b, &x->unit_count, 1, out)) return 1;
+        if (x->slot_list) {
+            put16(w, x->slot_list);
+            if (row_byte(addr, SLOT_LIST_PTR + 2 * b, w, 2, out)) return 1;
         }
         if (x->has_encounters && row_byte(addr, ENCOUNTER_TABLE + 9 * b, x->encounters, 9, out)) return 1;
         if (x->town_list) {
