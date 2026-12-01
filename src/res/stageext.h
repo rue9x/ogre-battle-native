@@ -77,6 +77,14 @@ typedef struct {
     uint8_t unit_count;
     int has_slots;                        // OGRE-91: the list of unit slots at 05:D3CB: 10 x (x word, y word)
     uint8_t slots[4 * STAGEEXT_SLOTS];
+    int has_day_limit;                    // OGRE-92: the word at 05:D173 (-> $1655), 1..65535
+    uint16_t day_limit;
+    int has_time_offset;                  // OGRE-92: the signed byte at 05:D1AF (-> $15FD)
+    uint8_t time_offset;
+    int has_rating_terms;                 // OGRE-92: the byte at 05:D407 (-> $1631), 1..3
+    uint8_t rating_terms;
+    int has_swap_hq;                      // OGRE-92: the byte at 05:D1CD (swaps the two headquarters), 0 or 1
+    uint8_t swap_hq;
     // built by stageext_finalize
     uint8_t win[STAGEEXT_WIN_BANKS][STAGEEXT_WIN_SIZE];   // banks 05..0A: roster at 6000, then the map blocks
     uint16_t win_used[STAGEEXT_WIN_BANKS];

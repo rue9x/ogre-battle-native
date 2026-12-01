@@ -240,6 +240,25 @@ int main(void) {
               stageext_finalize(&g_stageext, NULL, NULL, err, sizeof err) == 0 && !stageext_shadow(&g_stageext, 5, 0xD425 + 2, &v) &&
               !stageext_shadow(&g_stageext, 5, 0xD3CB + 4, &v));
     }
+    // OGRE-92: the stage rule bytes: day_limit (word 05:D173), time_offset (05:D1AF), rating_terms (05:D407), swap_headquarters (05:D1CD)
+    {
+        CHECK(load(dir, "[stage]\nbase = 2\nday_limit = 600\ntime_offset = -3\nrating_terms = 2\nswap_headquarters = 0\n", err) == 0 &&
+              stageext_finalize(&g_stageext, NULL, NULL, err, sizeof err) == 0);
+        uint8_t lo, hi;
+        CHECK(stageext_shadow(&g_stageext, 5, 0xD173 + 4, &lo) == 1 && stageext_shadow(&g_stageext, 5, 0xD173 + 5, &hi) == 1 && (lo | hi << 8) == 600);
+        CHECK(!stageext_shadow(&g_stageext, 5, 0xD173 + 2, &v) && !stageext_shadow(&g_stageext, 5, 0xD173 + 6, &v));
+        CHECK(stageext_shadow(&g_stageext, 5, 0xD1AF + 2, &v) == 1 && v == 0xFD && !stageext_shadow(&g_stageext, 5, 0xD1AF + 1, &v));
+        CHECK(stageext_shadow(&g_stageext, 5, 0xD407 + 2, &v) == 1 && v == 2 && !stageext_shadow(&g_stageext, 5, 0xD407 + 3, &v));
+        CHECK(stageext_shadow(&g_stageext, 5, 0xD1CD + 2, &v) == 1 && v == 0 && !stageext_shadow(&g_stageext, 5, 0xD1CD + 1, &v));
+        CHECK(load(dir, "[stage]\nbase = 2\nday_limit = 0\n", err) != 0 && strstr(err, "mods/t/stage.ini") && strstr(err, "day_limit"));
+        CHECK(load(dir, "[stage]\nbase = 2\nday_limit = 65536\n", err) != 0 && strstr(err, "day_limit"));
+        CHECK(load(dir, "[stage]\nbase = 2\ntime_offset = 128\n", err) != 0 && strstr(err, "time_offset"));
+        CHECK(load(dir, "[stage]\nbase = 2\nrating_terms = 4\n", err) != 0 && strstr(err, "rating_terms"));
+        CHECK(load(dir, "[stage]\nbase = 2\nswap_headquarters = 2\n", err) != 0 && strstr(err, "swap_headquarters"));
+        CHECK(load(dir, "[stage]\nbase = 2\n", err) == 0 && stageext_finalize(&g_stageext, NULL, NULL, err, sizeof err) == 0 &&
+              !stageext_shadow(&g_stageext, 5, 0xD173 + 4, &v) && !stageext_shadow(&g_stageext, 5, 0xD1AF + 2, &v) &&
+              !stageext_shadow(&g_stageext, 5, 0xD407 + 2, &v) && !stageext_shadow(&g_stageext, 5, 0xD1CD + 2, &v));
+    }
     CHECK(load(dir, "[stage]\nbase = 1\nmusic = 9\n", err) != 0 && strstr(err, "music"));
     CHECK(load(dir, "[stage]\nbase = 1\nmusic = 9 300\n", err) != 0 && strstr(err, "music"));
 

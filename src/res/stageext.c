@@ -26,6 +26,10 @@ StageExt g_stageext;
 #define SHOP_TABLE 0xCACAu        // 07:CACA, 5 bytes per shop number
 #define UNIT_COUNT 0xD425u        // 05:D425, one byte per stage: the number of roster records the stage counts ($1632)
 #define SLOT_LIST_PTR 0xD3CBu     // 05:D3CB, one word per stage: the list of 10 unit slots (x, y words) -> $1CC7, $1CDB
+#define DAY_LIMIT 0xD173u         // 05:D173, one word per stage: the day limit ($1655, compared with the day count $1657)
+#define TIME_OFFSET 0xD1AFu       // 05:D1AF, one signed byte per stage: added to / subtracted from the clock byte $1571 ($15FD)
+#define RATING_TERMS 0xD407u      // 05:D407, one byte per stage: how many of the 3 measures 05:96DE takes the maximum of ($1631)
+#define SWAP_HQ 0xD1CDu           // 05:D1CD, one byte per stage: nonzero swaps the first two locations (05:8147: the headquarters)
 #define ENCOUNTER_TABLE 0xE69Fu   // 05:E69F, 9 bytes per stage: 3 x (terrain, level, class); 05:D38F points at the rows
 #define GFX_RECORD_INDEX 0xCFF9u  // 00:CFF9, 1 byte per stage: the Mode 7 graphics record (tile set and terrain of the map)
 #define DIALOGUE_PTR 0xFEB3u      // 00:FEB3, 3 bytes per stage: the dialogue block (117 + stage)
@@ -404,7 +408,7 @@ int stageext_load(const char *dir, const char *label, const char *text, char *er
     if (!s) { seterr(err, errlen, "%s: no [stage] section", label); goto done; }
     for (int i = 0; i < s->npairs; i++) {
         static const char *const known[] = { "name", "title", "base", "unlock_after", "x", "y", "label", "map", "units",
-                                          "dialogue", "events", "music", "towns", "shops", "encounters", "unit_count", "slots", "tiles_from", NULL };
+                                          "dialogue", "events", "music", "towns", "shops", "encounters", "unit_count", "slots", "tiles_from", "day_limit", "time_offset", "rating_terms", "swap_headquarters", NULL };
         int ok = 0;
         for (int k = 0; known[k]; k++) ok |= !strcmp(s->pairs[i].key, known[k]);
         if (!ok) { seterr(err, errlen, "%s:%d: unknown key '%s' in [stage]", label, s->line, s->pairs[i].key); goto done; }
@@ -527,6 +531,30 @@ int stageext_load(const char *dir, const char *label, const char *text, char *er
         }
         x.has_unit_count = 1;
         x.unit_count = (uint8_t)n;
+    }
+    if ((v = ini_get(s, "day_limit"))) {
+        long n;
+        if (parse_int(v, 1, 65535, &n) != 0) { seterr(err, errlen, "%s:%d: day_limit must be a number 1..65535", label, s->line); goto done; }
+        x.has_day_limit = 1;
+        x.day_limit = (uint16_t)n;
+    }
+    if ((v = ini_get(s, "time_offset"))) {
+        long n;
+        if (parse_int(v, -128, 127, &n) != 0) { seterr(err, errlen, "%s:%d: time_offset must be a number -128..127", label, s->line); goto done; }
+        x.has_time_offset = 1;
+        x.time_offset = (uint8_t)(int8_t)n;
+    }
+    if ((v = ini_get(s, "rating_terms"))) {
+        long n;
+        if (parse_int(v, 1, 3, &n) != 0) { seterr(err, errlen, "%s:%d: rating_terms must be a number 1..3", label, s->line); goto done; }
+        x.has_rating_terms = 1;
+        x.rating_terms = (uint8_t)n;
+    }
+    if ((v = ini_get(s, "swap_headquarters"))) {
+        long n;
+        if (parse_int(v, 0, 1, &n) != 0) { seterr(err, errlen, "%s:%d: swap_headquarters must be 0 or 1", label, s->line); goto done; }
+        x.has_swap_hq = 1;
+        x.swap_hq = (uint8_t)n;
     }
     snprintf(x.src, sizeof x.src, "%s", label);
     x.defined = 1;
@@ -789,6 +817,13 @@ int stageext_shadow(const StageExt *x, uint32_t bank, uint32_t addr, uint8_t *ou
             if (row_byte(addr, ROSTER_PTR + 2 * b, w, 2, out)) return 1;
         }
         if (x->has_unit_count && row_byte(addr, UNIT_COUNT + b, &x->unit_count, 1, out)) return 1;
+        if (x->has_day_limit) {
+            put16(w, x->day_limit);
+            if (row_byte(addr, DAY_LIMIT + 2 * b, w, 2, out)) return 1;
+        }
+        if (x->has_time_offset && row_byte(addr, TIME_OFFSET + b, &x->time_offset, 1, out)) return 1;
+        if (x->has_rating_terms && row_byte(addr, RATING_TERMS + b, &x->rating_terms, 1, out)) return 1;
+        if (x->has_swap_hq && row_byte(addr, SWAP_HQ + b, &x->swap_hq, 1, out)) return 1;
         if (x->slot_list) {
             put16(w, x->slot_list);
             if (row_byte(addr, SLOT_LIST_PTR + 2 * b, w, 2, out)) return 1;

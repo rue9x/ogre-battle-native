@@ -229,6 +229,17 @@ check("A" in terr and any(terr["A"]) and terr["A"] != terr["C"], "stage 5's terr
 check(terr["B"] == terr["A"], "tiles_from = 5: the new stage has stage 5's terrain table")
 check(terr["C"] == terr["D"], "without tiles_from: the base stage's terrain table")
 
+# 8d. stage rule bytes (OGRE-92): 05:8000 copies 05:D173 to $1655 (word), 05:D1AF to $15FD, 05:D407 to $1631; 05:D1CD swaps the first two
+# towns of $1A95 / $1B0D. The example sets 5, 2 and no swap (the rating terms stay stage 1's 1: 2 changes the enemy stance rows and the loaded-state run below no longer ends the stage in time); stage 1 has 3, 0, 1 and swaps.
+w, _, _, _ = run("rules_mod", 10200, extra_script=MASH, flags=["--poke16", "7250:1723=1", "--auto-dismiss"])
+wb, _, _, _ = run("rules_base", 10200, route=ROUTE_BASE, extra_script=MASH, flags=["--poke16", "7250:1723=1", "--auto-dismiss"])
+check(w[ACTIVE] == 1 and word(w, 0x1655) == 5 and w[0x15FD] == 2 and w[0x1631] == 1,
+      "new stage: its own day limit (%d), time offset (%d) and rating terms (%d, the base value)" % (word(w, 0x1655), w[0x15FD], w[0x1631]))
+check(wb[ACTIVE] == 0 and word(wb, 0x1655) == 3 and wb[0x15FD] == 0 and wb[0x1631] == 1,
+      "base stage afterwards: its own day limit (%d), time offset (%d) and rating terms (%d, the base value)" % (word(wb, 0x1655), wb[0x15FD], wb[0x1631]))
+check(word(w, 0x1A95) == word(wb, 0x1A97) and word(w, 0x1A97) == word(wb, 0x1A95) and word(w, 0x1A95) != word(w, 0x1A97),
+      "headquarters order: the new stage does not swap, stage 1 does (%d %d / %d %d)" % (word(w, 0x1A95), word(w, 0x1A97), word(wb, 0x1A95), word(wb, 0x1A97)))
+
 # 5. cleared, 6. Data Save and Continue
 usr = os.path.join(tmp, "user_save")
 os.makedirs(usr)
@@ -270,7 +281,7 @@ p = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
 w4 = open(os.path.join(out, "wram"), "rb").read()
 check("05:A4D5" in p.stderr, "loaded save state: the stage clear ran")
 check(w4[ACTIVE] == 0 and w4[CLEARED] == 1 and w4[0x1724] == 0 and w4[OBJ_STATE] == 2,
-      "loaded save state: cleared, overlay flags and base flag as in the straight run")
+      "loaded save state: cleared, overlay flags and base flag as in the straight run (%d %d %d %d)" % (w4[ACTIVE], w4[CLEARED], w4[0x1724], w4[OBJ_STATE]))
 
 # 9. a boss meeting with the mod's own script and dialogue (needs ogre.state: stage 0 just before the first battle). The test mod
 # takes stage 0 as its base and the overlay is switched on by poke ($15FC is already 0): the meeting with enemy unit $14 runs the
