@@ -178,6 +178,18 @@ int main(void) {
     CHECK(load(dir, "[stage]\nbase = 1\ntowns = t5.tsv\n", err) != 0 && strstr(err, "t5.tsv:2") && strstr(err, "not both"));
     put(dir, "s1.tsv", "shop\titem1\titem2\titem3\titem4\titem5\n30\t1\t1\t1\t1\t1\n");
     CHECK(load(dir, "[stage]\nbase = 1\nshops = s1.tsv\n", err) != 0 && strstr(err, "s1.tsv:2") && strstr(err, "shop"));
+    // OGRE-90: tiles_from redirects the read of 00:CFF9 + base to 00:CFF9 + tiles_from
+    {
+        uint32_t to = 0;
+        CHECK(load(dir, "[stage]\nbase = 2\ntiles_from = 7\n", err) == 0 && g_stageext.has_tiles && g_stageext.tiles_from == 7);
+        CHECK(stageext_redirect(&g_stageext, 0, 0xCFF9 + 2, &to) == 1 && to == 0xCFF9 + 7);
+        CHECK(stageext_redirect(&g_stageext, 0x80, 0xCFF9 + 2, &to) == 1);
+        CHECK(!stageext_redirect(&g_stageext, 0, 0xCFF9 + 3, &to) && !stageext_redirect(&g_stageext, 5, 0xCFF9 + 2, &to));
+        CHECK(load(dir, "[stage]\nbase = 2\ntiles_from = 0\n", err) == 0 && stageext_redirect(&g_stageext, 0, 0xCFF9 + 2, &to) && to == 0xCFF9);
+        CHECK(load(dir, "[stage]\nbase = 2\ntiles_from = 30\n", err) != 0 && strstr(err, "tiles_from") && strstr(err, ":1"));
+        CHECK(load(dir, "[stage]\nbase = 2\ntiles_from = abc\n", err) != 0 && strstr(err, "tiles_from"));
+        CHECK(load(dir, "[stage]\nbase = 2\n", err) == 0 && !g_stageext.has_tiles && !stageext_redirect(&g_stageext, 0, 0xCFF9 + 2, &to));
+    }
     // OGRE-89: the encounter row (05:E69F + 9 * base) of the new stage
     put(dir, "e1.tsv", "id\tterrain1\tlevel1\tclass1\tterrain2\tlevel2\tclass2\tterrain3\tlevel3\tclass3\n0\t1\t2\t3\t4\t5\t6\t7\t8\t9\n");
     CHECK(load(dir, "[stage]\nbase = 2\nencounters = e1.tsv\n", err) == 0 && g_stageext.has_encounters);

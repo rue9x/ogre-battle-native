@@ -25,6 +25,8 @@ and by the traces of the game's own routines:
      its own dialogue; without the overlay the original script runs
  8b. (OGRE-89) the encounter routine creates units of the mod's own encounter row on the new stage and of stage 1's own on the base stage
  8c. (OGRE-91) the stage loader copies the mod's unit count and slot list on the new stage and the base stage's own on the base stage
+ 8d. (OGRE-90) tiles_from: the terrain table 7F:C000 the stage loader builds from the graphics record of the stage is the chosen
+     stage's on the new stage (equal to a new stage whose base is that stage), stage 1's own without the key and on the base stage
  10. with a recompiled build (optional 4th argument) the per-frame hashes equal those of --interp for the route to the
      stage start, the opening and a town visit
 """
@@ -196,6 +198,36 @@ check(w[ACTIVE] == 1 and w[0x1632] == 3 and word(w, 0x1CC7) == 6336 and word(w, 
 w, _, _, _ = run("slots_base", 10200, route=ROUTE_BASE, extra_script=MASH, flags=["--poke16", "7250:1723=1", "--auto-dismiss"])
 check(w[ACTIVE] == 0 and w[0x1632] == 6 and word(w, 0x1CC7) == 6304 and word(w, 0x1CDB) == 4448,
       "base stage afterwards: its own unit count (%d) and slots (%d, %d)" % (w[0x1632], word(w, 0x1CC7), word(w, 0x1CDB)))
+# 8d. tiles_from (OGRE-90): 00:CFF9 gives stage 1 record 1 and stage 5 record 2, so the terrain table 7F:C000 (256 tiles x 4) differs.
+# A: base = 5 (the reference: the loader reads record 2); B: base = 1, tiles_from = 5; C: the example (record 1); D: stage 1 itself.
+def variant(name, ini_edit):
+    d = os.path.join(tmp, name)
+    os.makedirs(os.path.join(d, "mods"))
+    os.symlink(os.path.join(install, "data"), os.path.join(d, "data"))
+    shutil.copytree(os.path.join(inst, "mods", "new-stage"), os.path.join(d, "mods", "new-stage"), symlinks=True)
+    f = os.path.join(d, "mods", "new-stage", "stage.ini")
+    text = open(f).read()
+    open(f, "w").write(ini_edit(text))
+    return d
+
+
+TERRAIN = 0x1C000
+dirA = variant("instA", lambda t: "".join(l for l in t.replace("base = 1", "base = 5").splitlines(True)
+                                                      if not l.startswith(("dialogue", "events", "towns", "shops"))))
+dirB = variant("instB", lambda t: t.replace("base = 1", "base = 1\ntiles_from = 5"))
+terr = {}
+for k, d in (("A", dirA), ("B", dirB), ("C", inst)):
+    w, _, err, _ = run("tiles" + k, 9200, flags=["--poke16", "7250:1723=1", "--auto-dismiss"], data=d)
+    check(len(w) > ACTIVE and w[ACTIVE] == 1, "tiles %s: the new stage is active %s" % (k, err[-300:] if len(w) <= ACTIVE else ""))
+    if len(w) <= ACTIVE or w[ACTIVE] != 1:
+        print(err[-600:], "$15FC =", w[0x15FC] if len(w) > 0x15FC else None)
+        continue
+    terr[k] = bytes(w[TERRAIN:TERRAIN + 1024])
+w, _, err, _ = run("tilesD", 9200, route=ROUTE_BASE, flags=["--poke16", "7250:1723=1", "--auto-dismiss"])
+terr["D"] = bytes(w[TERRAIN:TERRAIN + 1024])
+check("A" in terr and any(terr["A"]) and terr["A"] != terr["C"], "stage 5's terrain table differs from stage 1's")
+check(terr["B"] == terr["A"], "tiles_from = 5: the new stage has stage 5's terrain table")
+check(terr["C"] == terr["D"], "without tiles_from: the base stage's terrain table")
 
 # 5. cleared, 6. Data Save and Continue
 usr = os.path.join(tmp, "user_save")

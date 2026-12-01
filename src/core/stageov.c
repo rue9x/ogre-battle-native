@@ -216,6 +216,7 @@ void stageov_mem_init(void) {
     if (x->has_music) null_page(0x05, 0xA);                                     // 05:AB26 scene_music
     if (x->town_scripts || x->list2_scripts || (x->has_events && (x->ev.has_start || x->ev.has_script2)))
         null_page(0x07, 0x8);                                                   // 07:84AE, 07:8782, 07:87BE, 07:87FA
+    if (x->has_tiles) null_page(0x00, 0xC);                                     // 00:CFF9 graphics record index
     if (x->has_encounters) null_page(0x05, 0xE);                                // 05:E69F encounters
     if (x->shops_set) null_page(0x07, 0xC);                                     // 07:CACA shops
 }
@@ -229,7 +230,11 @@ int stageov_try(uint32_t a, uint8_t *out) {
         uint8_t *p = g_fptr[a >> 12 & 0xfff];
         if (!p) return 0;
         v = p[a & 0xfff];
-        if (g_wram[STAGEEXT_FLAG_ACTIVE]) stageext_shadow(sx(), bank, lo, &v);
+        if (g_wram[STAGEEXT_FLAG_ACTIVE]) {
+            uint32_t to;
+            if (stageext_redirect(sx(), bank, lo, &to) && g_fptr[to >> 12]) v = g_fptr[to >> 12][to & 0xfff];
+            else stageext_shadow(sx(), bank, lo, &v);
+        }
     }
     g_mdr = v;
     *out = v;

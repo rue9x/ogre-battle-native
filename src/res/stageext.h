@@ -69,6 +69,8 @@ typedef struct {
     int town_namelen[STAGEEXT_TOWNS_MAX]; // 0 = the record's name_ref is raw
     uint32_t shops_set;                   // bit r: row r of the shop table is replaced
     uint8_t shops[STAGEEXT_SHOP_ROWS][5];
+    int has_tiles;                        // OGRE-90: the map tile set and terrain are those of stage tiles_from
+    uint8_t tiles_from;
     int has_encounters;                   // OGRE-89: the row of `encounters` (3 x terrain, level, class) of the new stage
     uint8_t encounters[9];
     int has_unit_count;                   // OGRE-91: the byte at 05:D425 (-> $1632), 1..10
@@ -103,6 +105,8 @@ int stageext_finalize(StageExt *x, uint8_t **img, size_t *size, char *err, size_
 // Engine side. Byte of a window: bank (05..0A, 00 or 11, with or without bit 7) and the address; 1 and *out, or 0.
 int stageext_window(const StageExt *x, uint32_t bank, uint32_t addr, uint8_t *out);
 // Bytes of a ROM table that the new stage replaces while it is played, for the bank:address read. 1 and *out, or 0.
+// If a read of bank:addr must come from another address of the original image (tiles_from), set *to (bank 0) and return 1.
+int stageext_redirect(const StageExt *x, uint32_t bank, uint32_t addr, uint32_t *to);
 int stageext_shadow(const StageExt *x, uint32_t bank, uint32_t addr, uint8_t *out);
 // Is every stage of the unlock list cleared? flags = the 30 bytes at $1723.
 int stageext_unlocked(const StageExt *x, const uint8_t *flags);

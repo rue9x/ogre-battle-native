@@ -316,7 +316,9 @@ the towns, music, scripts, rules and the clear test all read the base stage's ta
 | state of the towns | native: `05:83A8` loads and `05:83EF` saves the 40 + 20 bytes of `7E:8600 + 40 * stage` / `7E:8AB0 + 20 * stage`; while the stage is active the first starts from the state of a new game and the second does nothing, so the base stage's own state is never touched | verified (code) |
 | world-map cursor | native: `04:ABAC` puts the cursor on the location of stage `$15FC`; after the new stage `$15FC` is 29 for that routine (object 32, the new stage's own location) and the base stage again at its RTS `04:ABEE` | verified (game): label frame 40 after the clear |
 
-Not replaceable (the base stage's are used): rules, tile set and terrain. Towns: a map with more towns than the base stage needs town tiles of its own
+| tile set and terrain (OGRE-90) | `tiles_from`: shadow of the byte `00:CFF9 + base` (the graphics record index), answered with the byte of `00:CFF9 + tiles_from` read from the image (`stageext_redirect`). `00:CF3A` reads that one byte once and uses the same 32-byte record `00:D017 + 32 * rec` for both the Mode 7 characters (VRAM) and the terrain table `7F:C000`; the Mode 7 palette (`00:B0A1`, 4 global sets) is not read per stage, and the battle tile sets are picked by `$7E:F925`, not by this byte | verified (game): the terrain table `7F:C000` of a new stage with `tiles_from = 5` equals that of a new stage whose base is 5 (stage 1 has record 1, stage 5 record 2) and the base stage keeps its own |
+
+Not replaceable (the base stage's are used): rules. Towns: a map with more towns than the base stage needs town tiles of its own
 (GRAPHICS.md, values 22..25); the records follow the order of the locations the map scan finds (OGRE-71 gives up to 20 records, the
 size of the stage loader's arrays, and a clear error beyond that).
 

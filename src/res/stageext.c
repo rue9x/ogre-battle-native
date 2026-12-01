@@ -27,6 +27,7 @@ StageExt g_stageext;
 #define UNIT_COUNT 0xD425u        // 05:D425, one byte per stage: the number of roster records the stage counts ($1632)
 #define SLOT_LIST_PTR 0xD3CBu     // 05:D3CB, one word per stage: the list of 10 unit slots (x, y words) -> $1CC7, $1CDB
 #define ENCOUNTER_TABLE 0xE69Fu   // 05:E69F, 9 bytes per stage: 3 x (terrain, level, class); 05:D38F points at the rows
+#define GFX_RECORD_INDEX 0xCFF9u  // 00:CFF9, 1 byte per stage: the Mode 7 graphics record (tile set and terrain of the map)
 #define DIALOGUE_PTR 0xFEB3u      // 00:FEB3, 3 bytes per stage: the dialogue block (117 + stage)
 #define DIALOGUE_FIRST 117
 
@@ -403,7 +404,7 @@ int stageext_load(const char *dir, const char *label, const char *text, char *er
     if (!s) { seterr(err, errlen, "%s: no [stage] section", label); goto done; }
     for (int i = 0; i < s->npairs; i++) {
         static const char *const known[] = { "name", "title", "base", "unlock_after", "x", "y", "label", "map", "units",
-                                          "dialogue", "events", "music", "towns", "shops", "encounters", "unit_count", "slots", NULL };
+                                          "dialogue", "events", "music", "towns", "shops", "encounters", "unit_count", "slots", "tiles_from", NULL };
         int ok = 0;
         for (int k = 0; known[k]; k++) ok |= !strcmp(s->pairs[i].key, known[k]);
         if (!ok) { seterr(err, errlen, "%s:%d: unknown key '%s' in [stage]", label, s->line, s->pairs[i].key); goto done; }
@@ -496,6 +497,11 @@ int stageext_load(const char *dir, const char *label, const char *text, char *er
     if ((v = ini_get(s, "shops"))) {
         if (read_text(dir, v, label, &shopstext, err, errlen) != 0) goto done;
         if (parse_shops(shopstext, v, &x, err, errlen) != 0) goto done;
+    }
+    if ((v = ini_get(s, "tiles_from"))) {
+        if (parse_int(v, 0, 29, &n) != 0) { seterr(err, errlen, "%s:%d: tiles_from must be a stage number 0..29", label, s->line); goto done; }
+        x.has_tiles = 1;
+        x.tiles_from = (uint8_t)n;
     }
     if ((v = ini_get(s, "encounters"))) {
         if (read_text(dir, v, label, &enctext, err, errlen) != 0) goto done;
@@ -754,6 +760,13 @@ int stageext_window(const StageExt *x, uint32_t bank, uint32_t addr, uint8_t *ou
 static int row_byte(uint32_t addr, uint32_t at, const uint8_t *bytes, int n, uint8_t *out) {
     if (addr < at || addr >= at + (uint32_t)n) return 0;
     *out = bytes[addr - at];
+    return 1;
+}
+
+// OGRE-90: the stage loader's read of the graphics record index (00:CFF9 + stage) answers with the row of tiles_from instead.
+int stageext_redirect(const StageExt *x, uint32_t bank, uint32_t addr, uint32_t *to) {
+    if (!x->defined || !x->has_tiles || (bank & 0x7f) != 0 || addr != GFX_RECORD_INDEX + x->base) return 0;
+    *to = GFX_RECORD_INDEX + x->tiles_from;
     return 1;
 }
 

@@ -617,6 +617,7 @@ encounters = enc.tsv      ; its three neutral monsters (terrain, level, class), 
 unit_count = 3            ; how many roster records the stage counts (1..10)
 slots = slots.tsv         ; its 10 unit slots (x, y), this stage only
 music = 9 1               ; its song: upload id (song + 4) and head, as in `scene_music`
+tiles_from = 5            ; the map's tile set and terrain table of stage 5 (0..29); default: the base stage's
 ```
 
 Every key except `base` is optional: a part that is not given is the base stage's. Paths stay inside the mod directory. Errors name
@@ -658,6 +659,10 @@ reports the overlap).
     new game and is not saved: playing the new stage never changes the base stage's.
   - `shops`: a TSV with `shop` (0..29) and `item1` .. `item5` (item ids). Each row replaces that shop number for this stage only; the
     towns above name the shop number.
+  - `tiles_from` (OGRE-90): a stage number 0..29. While the new stage is active the stage loader reads the graphics record index of that stage
+    (`00:CFF9`), so the map's tile set (Mode 7 characters) and its terrain table (`7F:C000`, what units walk on) are that stage's; the map file's
+    tile numbers must fit it. The base stage keeps its own. The Mode 7 palette is not per stage (4 global sets), so nothing is chosen for it;
+    other values than 0..29 or a non-number give `file:line: tiles_from must be a stage number 0..29`.
   - `encounters` (OGRE-89): a TSV with the columns of the `encounters` table (`terrain1`, `level1`, `class1` .. `terrain3`, `level3`, `class3`, each
     0..255; an `id` column is ignored) and exactly one row: the neutral monsters met on this stage's map. `class` can be a new class. The base
     stage's row is not changed. Without the key the base stage's row is used.
