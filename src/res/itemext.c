@@ -61,6 +61,20 @@ static int parse_num(const char *s, long *v) {
     return 0;
 }
 
+static const struct { const char *name; uint8_t like; } effects[ITEMEXT_EFFECTS] = {
+    {NULL, 0}, {"heal_hp", 166}, {"raise_str", 159}, {"raise_agi", 160}, {"raise_int", 161}, {"raise_cha", 162},
+    {"raise_ali", 163}, {"raise_luk", 164},
+};
+
+static int effect_by_name(const char *n) {
+    for (int k = 1; k < ITEMEXT_EFFECTS; k++) if (!strcmp(effects[k].name, n)) return k;
+    return -1;
+}
+
+static const char *effect_list(void) {
+    return "heal_hp, raise_str, raise_agi, raise_int, raise_cha, raise_ali, raise_luk";
+}
+
 int itemext_split(const char *text, const char *label, char **out, char *err, size_t errlen) {
     char *buf = strdup(text);
     Buf o = {0};
@@ -68,7 +82,7 @@ int itemext_split(const char *text, const char *label, char **out, char *err, si
     int rc = -1;
     if (!buf || buf_add(&o, "", 0) != 0) { seterr(err, errlen, "out of memory"); goto done; }
     int hdr = 0, lineno = 0, ncell = 0;
-    int col_id = 0, col_type = -1, col_like = -1;
+    int col_id = 0, col_type = -1, col_like = -1, col_effect = -1, col_amount = -1;
     int col_stat[ITEMEXT_STATS], col_name = -1, col_value = -1, col_desc = -1;
     char *pos = buf;
     for (int i = 0; i < ITEMEXT_STATS; i++) col_stat[i] = -1;
@@ -97,6 +111,8 @@ int itemext_split(const char *text, const char *label, char **out, char *err, si
             for (int k = 0; k < nc; k++) {
                 if (!strcmp(cells[k], "type")) col_type = k;
                 else if (!strcmp(cells[k], "like")) col_like = k;
+                else if (!strcmp(cells[k], "effect")) col_effect = k;
+                else if (!strcmp(cells[k], "amount")) col_amount = k;
                 else if (!strcmp(cells[k], "name")) col_name = k;
                 else if (!strcmp(cells[k], "value")) col_value = k;
                 else if (!strcmp(cells[k], "description")) col_desc = k;
@@ -104,7 +120,7 @@ int itemext_split(const char *text, const char *label, char **out, char *err, si
             }
             // the header without the type column
             for (int k = 0, first = 1; k < nc; k++) {
-                if (k == col_type || k == col_like || k == col_desc) continue;
+                if (k == col_type || k == col_like || k == col_desc || k == col_effect || k == col_amount) continue;
                 if (!first) buf_add(&o, "\t", 1);
                 buf_add(&o, cells[k], strlen(cells[k]));
                 first = 0;
@@ -157,6 +173,8 @@ int itemext_split(const char *text, const char *label, char **out, char *err, si
                 for (int s = 0; s < ITEMEXT_STATS; s++) x->stat[s][ix] = 0;
                 x->type[ix] = ITEMEXT_TYPE_DEFAULT;
                 x->like[ix] = 0;
+                x->effect[ix] = 0;
+                x->amount[ix] = 0;
                 x->desclen[ix] = 0;
             }
             char e2[160];
@@ -204,6 +222,34 @@ int itemext_split(const char *text, const char *label, char **out, char *err, si
                 }
                 x->like[ix] = (uint8_t)v;
             }
+            if (col_effect >= 0 && *cells[col_effect]) {
+                int k = effect_by_name(cells[col_effect]);
+                if (k < 0) {
+                    seterr(err, errlen, "%s:%d: column 'effect': '%s' is not an effect kind (%s)", label, lineno, cells[col_effect], effect_list());
+                    goto done;
+                }
+                x->effect[ix] = (uint8_t)k;
+            }
+            if (col_amount >= 0 && *cells[col_amount]) {
+                long v;
+                if (parse_num(cells[col_amount], &v) != 0 || v < 1 || v > ITEMEXT_AMOUNT_MAX) {
+                    seterr(err, errlen, "%s:%d: column 'amount': '%s' is not a number in 1..%d", label, lineno, cells[col_amount], ITEMEXT_AMOUNT_MAX);
+                    goto done;
+                }
+                x->amount[ix] = (uint8_t)v;
+            }
+            if (x->effect[ix] && x->like[ix]) {
+                seterr(err, errlen, "%s:%d: new item %ld has both 'like' and 'effect' (use one: like copies an original item, effect has its own amount)", label, lineno, id);
+                goto done;
+            }
+            if (x->effect[ix] && !x->amount[ix]) {
+                seterr(err, errlen, "%s:%d: new item %ld has an 'effect' and needs an 'amount' (1..%d)", label, lineno, id, ITEMEXT_AMOUNT_MAX);
+                goto done;
+            }
+            if (!x->effect[ix] && x->amount[ix]) {
+                seterr(err, errlen, "%s:%d: new item %ld has an 'amount' without an 'effect'", label, lineno, id);
+                goto done;
+            }
             if (col_desc >= 0 && *cells[col_desc]) {
                 size_t n;
                 uint8_t *d = text_markup_encode(cells[col_desc], &n, e2, sizeof e2);
@@ -238,13 +284,18 @@ int itemext_split(const char *text, const char *label, char **out, char *err, si
                    ITEMEXT_FIRST, ITEMEXT_LAST);
             goto done;
         }
+        if ((col_effect >= 0 && *cells[col_effect]) || (col_amount >= 0 && *cells[col_amount])) {
+            seterr(err, errlen, "%s:%d: columns 'effect' and 'amount' only exist for new items (ids %d..%d)", label, lineno,
+                   ITEMEXT_FIRST, ITEMEXT_LAST);
+            goto done;
+        }
         if (col_desc >= 0 && *cells[col_desc]) {
             seterr(err, errlen, "%s:%d: column 'description' only exists for new items (ids %d..%d)", label, lineno,
                    ITEMEXT_FIRST, ITEMEXT_LAST);
             goto done;
         }
         for (int k = 0, first = 1; k < nc; k++) {
-            if (k == col_type || k == col_like || k == col_desc) continue;
+            if (k == col_type || k == col_like || k == col_desc || k == col_effect || k == col_amount) continue;
             if (!first) buf_add(&o, "\t", 1);
             buf_add(&o, cells[k], strlen(cells[k]));
             first = 0;
@@ -340,4 +391,13 @@ int itemext_text(const ItemExt *x, uint32_t a, uint8_t *out) {
     if (a < ITEMEXT_TEXT_BASE || a >= ITEMEXT_TEXT_BASE + (uint32_t)x->text_used) return 0;
     *out = x->text[a - ITEMEXT_TEXT_BASE];
     return 1;
+}
+
+int itemext_effect(const ItemExt *x, int id, int *template_id, int *amount) {
+    if (id < ITEMEXT_FIRST || id > ITEMEXT_LAST || id - ITEMEXT_FIRST >= x->n) return 0;
+    int ix = id - ITEMEXT_FIRST, k = x->effect[ix];
+    if (!k) return 0;
+    *template_id = effects[k].like;
+    *amount = x->amount[ix];
+    return k;
 }

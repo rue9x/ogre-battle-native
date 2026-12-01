@@ -33,13 +33,48 @@ static int hook_equip_check(void) {
     return 1;
 }
 
+// Own effect of a new item (OGRE-85): the amount that replaces the constant of the original use routine while the item's
+// template runs. 0 = none. Set by item_use, dropped when the ITEMS menu loop starts again (06:8BA5: after a use and after a cancel).
+static int g_pend_kind, g_pend_amount;
+
 // 06:8BED (the ITEMS menu): A = the item id of the chosen slot, stored at $03AE, which every use effect then reads
 // (the checks of 06:8BF0.., 06:8C4C and the effect chain of bank 09 compare it with the ids of the original items). A new
-// item with a `like` stores its template instead, so it has that item's effect (docs/TABLES.md).
+// item with a `like` stores its template instead, so it has that item's effect; one with an `effect` stores the id of the
+// original item of that kind (HEAL, STR. ..) and remembers its amount for the two hooks below (docs/TABLES.md).
 static int hook_item_use(void) {
-    int like = itemext_like(&g_itemext, (int)(cpu.a & 0xff));
+    int id = (int)(cpu.a & 0xff), like = itemext_like(&g_itemext, id), tpl, amount;
+    g_pend_kind = 0;
+    int kind = itemext_effect(&g_itemext, id, &tpl, &amount);
+    if (kind) { like = tpl; g_pend_kind = kind; g_pend_amount = amount; }
     if (like) cpu.a = (cpu.a & 0xff00) | (uint32_t)like;
     return 0;                                 // the original STA $03AE runs with the template id
+}
+
+static int hook_item_menu_loop(void) {
+    g_pend_kind = 0;
+    return 0;
+}
+
+// 06:9B14 LDA #$64 / STA $03A4: the HP that HEAL (and the helper 06:9B08) restores. With a pending heal_hp the amount is the item's.
+static int hook_heal_amount(void) {
+    if (g_pend_kind != 1) return 0;
+    cpu.a = (cpu.a & 0xff00) | (uint32_t)g_pend_amount;
+    cpu.fz = 0;
+    cpu.fn = (g_pend_amount & 0x80) != 0;
+    cpu.pc += 2;                              // past the LDA #imm
+    return 1;
+}
+
+// 06:A89E: the random 5..10 that STR., AGI., INT. (06:A891) and CHA., ALI., LUK. (06:A882) add to the stat. With a
+// pending raise_* the amount is the item's: return it in A (the routine ends with CLC, so is the carry) and RTS.
+static int hook_stat_amount(void) {
+    if (g_pend_kind < 2) return 0;
+    cpu.a = (cpu.a & 0xff00) | (uint32_t)g_pend_amount;
+    cpu.fz = 0;
+    cpu.fn = (g_pend_amount & 0x80) != 0;
+    cpu.fc = 0;
+    cpu.pc = pull16() + 1;                    // RTS
+    return 1;
 }
 
 // 05:9E85 (A = stage dialogue block - 117, X = string id) returns in X the address of a string of a dialogue block and
@@ -74,6 +109,12 @@ void itemov_install(void) {
     hook_register(HOOK_KEY(5, 0x9E85, 1, 0), hook_item_desc, "item_desc");
     hook_register(HOOK_KEY(6, 0x8BED, 1, 0), hook_item_use, "item_use");
     hook_register(HOOK_KEY(6, 0x8BED, 1, 1), hook_item_use, "item_use_x8");
+    g_pend_kind = 0;
+    for (int x = 0; x < 2; x++) {
+        hook_register(HOOK_KEY(6, 0x8BA5, 1, x), hook_item_menu_loop, x ? "item_menu_loop_x8" : "item_menu_loop");
+        hook_register(HOOK_KEY(6, 0x9B14, 1, x), hook_heal_amount, x ? "item_heal_amount_x8" : "item_heal_amount");
+        hook_register(HOOK_KEY(6, 0xA89E, 1, x), hook_stat_amount, x ? "item_stat_amount_x8" : "item_stat_amount");
+    }
 }
 
 void itemov_mem_init(void) {

@@ -255,6 +255,13 @@ overlay"). Rules:
   cannot be used. A value that is not a number in 1..200 (0, 201.., text) is an error that names the file and line.
   The base game has no per-class equip rule: any character can equip any equipment item, so `like` has no class part.
   Brand-new effects are not possible: pick the original item with the effect you want.
+- Optional columns `effect` and `amount` give the new item its own amount for an original use effect (use from the ITEMS
+  menu, the item is used up as the original). `effect` is one of `heal_hp` (restores `amount` HP, capped at the maximum, as HEAL),
+  `raise_str`, `raise_agi`, `raise_int` (add `amount` to the stat, as STR., AGI., INT.) or `raise_cha`, `raise_ali`, `raise_luk`
+  (as CHA., ALI., LUK., capped at 100); `amount` is 1..255 and is needed with `effect`. Unlike the originals (HEAL always 100,
+  stat items a random 5..10) the amount is fixed. `effect` and `like` together, an unknown kind, an amount outside 1..255 or an
+  `amount` without `effect` are errors that name the file and line. Both columns exist for new items only. Other original kinds
+  (CURE, REVIVE, ...) have no amount: use `like`.
 - Ids must be consecutive from 201 over all mods (a gap is an error), at most 254. An id above 254 is an error.
 - A later mod can change single cells of an existing new item (partial rows, empty cells are skipped), like for the
   original rows.

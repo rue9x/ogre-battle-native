@@ -182,6 +182,49 @@ int main(void) {
     CHECK(itemext_split(t, "m/items.tsv", &rest, err, sizeof err) == -1 && strstr(err, "m/items.tsv:2:") && strstr(err, "'like'"));
     free(t);
 
+    // effect + amount (OGRE-85)
+    {
+        static const char *H = "id\tname\tvalue\tstr\tint\tres_physical\tres_fire\tres_cold\tres_lightning\tres_black\tres_white\teffect\tamount\tlike\n";
+        static const char *R = "\tA\t1\t0\t0\t0\t0\t0\t0\t0\t0\t";
+        struct { const char *cells; const char *want; } bad[] = {      // cells after the stats: effect, amount, like
+            {"nonsense\t5\t", "m/items.tsv:2: column 'effect': 'nonsense' is not an effect kind"},
+            {"heal_hp\t0\t", "m/items.tsv:2: column 'amount': '0' is not a number in 1..255"},
+            {"heal_hp\t256\t", "m/items.tsv:2: column 'amount': '256'"},
+            {"heal_hp\tx\t", "m/items.tsv:2: column 'amount': 'x'"},
+            {"heal_hp\t\t", "m/items.tsv:2: new item 201 has an 'effect' and needs an 'amount'"},
+            {"\t5\t", "m/items.tsv:2: new item 201 has an 'amount' without an 'effect'"},
+            {"heal_hp\t5\t166", "m/items.tsv:2: new item 201 has both 'like' and 'effect'"},
+        };
+        for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
+            char row[512];
+            itemext_reset();
+            snprintf(row, sizeof row, "%s201%s%s\n", H, R, bad[i].cells);
+            CHECK(itemext_split(row, "m/items.tsv", &rest, err, sizeof err) == -1 && strstr(err, bad[i].want));
+        }
+        char row[512];
+        itemext_reset();
+        snprintf(row, sizeof row, "%s201%sheal_hp\t37\t\n202%sraise_str\t7\t\n203%s\t\t5\n", H, R, R, R);
+        CHECK(itemext_split(row, "m/items.tsv", &rest, err, sizeof err) == 0 && rest && !strstr(rest, "heal_hp") && !strstr(rest, "effect"));
+        free(rest);
+        CHECK(itemext_finalize(&g_itemext, err, sizeof err) == 0);
+        int tpl = 0, amt = 0;
+        CHECK(itemext_effect(&g_itemext, 201, &tpl, &amt) == 1 && tpl == 166 && amt == 37);
+        CHECK(itemext_effect(&g_itemext, 202, &tpl, &amt) == 2 && tpl == 159 && amt == 7);
+        CHECK(itemext_effect(&g_itemext, 203, &tpl, &amt) == 0 && itemext_like(&g_itemext, 203) == 5);
+        // an original row cannot have an effect
+        itemext_reset();
+        snprintf(row, sizeof row, "id\tname\tvalue\teffect\tamount\n5\tA\t1\theal_hp\t5\n");
+        CHECK(itemext_split(row, "m/items.tsv", &rest, err, sizeof err) == -1 && strstr(err, "m/items.tsv:2:") && strstr(err, "'effect'"));
+        // a later partial row that adds a like to an item with an effect is an error
+        itemext_reset();
+        snprintf(row, sizeof row, "%s201%sheal_hp\t37\t\n", H, R);
+        CHECK(itemext_split(row, "m/items.tsv", &rest, err, sizeof err) == 0);
+        free(rest);
+        snprintf(row, sizeof row, "id\tlike\n201\t166\n");
+        CHECK(itemext_split(row, "n/items.tsv", &rest, err, sizeof err) == -1 && strstr(err, "n/items.tsv:2:") && strstr(err, "'like' and 'effect'"));
+    }
+    itemext_reset();
+
     // gaps and overflow
     itemext_reset();
     t = tsv("203\tA\t1\t0\t0\t0\t0\t0\t0\t0\t0\t\n");

@@ -59,7 +59,7 @@ Done screens are listed in the README "Mouse" table; the screen-by-screen audit 
 ### Open gaps (Milestone 4)
 
 - A mod cannot add a second new stage: the per-stage tables cannot grow and the overlay serves only stage id 30 (docs/CAMPAIGN.md 7).
-- A mod cannot give a new item an effect of its own; it can only copy an original item with `like` (docs/MODDING.md "New items").
+- A mod can give a new item its own amount for the original effect kinds (heal HP, raise a stat: `effect` + `amount`, in game `item_effect`); effect kinds that no original item has, and the other original kinds (cure, revive, ...), are not possible (docs/MODDING.md "New items").
 - A mod cannot grow a dialogue block past 8449 unpacked bytes (docs/MODDING.md "Stage dialogue").
 
 ## Milestone 5: platforms and release

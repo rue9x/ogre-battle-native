@@ -394,6 +394,23 @@ Survey (disassembly; checked in game, `stage0-start.state`, item 166 HEAL poked 
 - Limits: only ids the code knows as use items (151..183) work as a use template; a template with no use effect gives "Nothing
   happened". The new item keeps its own stat columns (`str` etc.); only the use effect and the equip rule are copied.
 
+### Own use effect and amount of new items: `effect`, `amount` (OGRE-85)
+
+Optional columns of a new row (`itemext_effect`, `src/res/itemext.c`); kinds `heal_hp` (template HEAL 166), `raise_str`
+(159), `raise_agi` (160), `raise_int` (161), `raise_cha` (162), `raise_ali` (163), `raise_luk` (164), amount 1..255.
+Survey (disassembly): the ITEMS menu dispatches on the id in `$03AE` through a word table at `06:8D22` (index id - 151, target
+in bank 06: HEAL `06:9AF5`, STR. `06:99BB`, AGI. `06:99E5`, INT. `06:9A0F`, CHA. `06:9A39`, ALI. `06:9A63`, LUK. `06:9A8B`).
+- HEAL calls the helper `06:9B08`, which sets `$03A4` from `LDA #$64` at `06:9B14` (the 100 HP) and caps at the maximum.
+- STR./AGI./INT. call `06:A891`, CHA./ALI./LUK. `06:A882` (cap 100); both add the result of `06:A89E` (random 0..5 + 5) to the stat byte
+  (`7E:F24C` strength, ...).
+- Hooks (only registered when items were added): `item_use` stores the template id of the effect in `$03AE` (like `like`) and
+  remembers kind and amount; `item_heal_amount` (`06:9B14`) loads the amount instead of 100 for heal_hp; `item_stat_amount`
+  (`06:A89E`) returns the amount instead of the random value for raise_*; `item_menu_loop` (`06:8BA5`, the ITEMS menu loop
+  entry after a use or a cancel) drops the pending effect. The original routines do the rest (message, target pick, use up).
+- Checked in game (`tests/run_item_effect_check.py`, CTest `item_effect`, `stage0-start.state`): HEAL restores 100 to one character,
+  item 203 (heal_hp 37) exactly 37, STR. raises one strength byte by 5..10, item 204 (raise_str 7) by exactly 7; both used up.
+- Limits: HP+ (HP. 158 uses a different routine), CURE, REVIVE and the other kinds have no amount here.
+
 ## Id bounds seen in code (class)
 
 - Unit slot index `CPX #$64` (100 units, not a class bound) at `03:ECD4`, `02:A45A`-region and many loops.
