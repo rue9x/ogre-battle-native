@@ -107,6 +107,28 @@ int main(void) {
         free(t4);
     }
     classext_reset();
+    {   // OGRE-81: own leader flag (0/1) and compatibility (0..255)
+        char *t6 = malloc(400);
+        strcpy(t6, "id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tleader\tcompatibility\n"
+                   "126\tZOLA\t300\t50\t51\t52\t53\t54\t55\t1\t1\t77\n"
+                   "127\tBO\t99\t1\t2\t3\t4\t5\t6\t2\t0\t\n"
+                   "128\tCY\t99\t1\t2\t3\t4\t5\t6\t3\t\t255\n");
+        CHECK(classext_split(t6, "m.tsv", &rest, err, sizeof err) == 0);
+        free(rest);
+        CHECK(classext_finalize(&g_classext, err, sizeof err) == 0);
+        const ClassExt *x = &g_classext;
+        CHECK(x->has_own[CLASSEXT_OWN_LEADER][0] && x->own[CLASSEXT_OWN_LEADER][0] == 1 && x->own[CLASSEXT_OWN_COMPAT][0] == 77);
+        CHECK(x->has_own[CLASSEXT_OWN_LEADER][1] && x->own[CLASSEXT_OWN_LEADER][1] == 0 && !x->has_own[CLASSEXT_OWN_COMPAT][1]);
+        CHECK(!x->has_own[CLASSEXT_OWN_LEADER][2] && x->own[CLASSEXT_OWN_COMPAT][2] == 255);
+        strcpy(t6, "id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tleader\n126\tX\t1\t1\t1\t1\t1\t1\t1\t5\t2\n");
+        classext_reset();
+        CHECK(classext_split(t6, "m3.tsv", &rest, err, sizeof err) == -1 && strstr(err, "leader") && strstr(err, "0..1") && strstr(err, "m3.tsv:2:"));
+        strcpy(t6, "id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tcompatibility\n126\tX\t1\t1\t1\t1\t1\t1\t1\t5\t256\n");
+        classext_reset();
+        CHECK(classext_split(t6, "m4.tsv", &rest, err, sizeof err) == -1 && strstr(err, "compatibility") && strstr(err, "0..255"));
+        free(t6);
+    }
+    classext_reset();
     {   // OGRE-64: own attacks, attack counts and sprite sheets (sprite and map_sprite exist only for new classes)
         char *t5 = malloc(600);
         strcpy(t5, "id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tattack_front\tattack_back\tfront_count\tback_count\tsprite\tmap_sprite\n"

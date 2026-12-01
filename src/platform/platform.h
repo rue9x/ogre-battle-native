@@ -11,6 +11,8 @@ typedef struct {
     const char *dump_wram, *load_state;
     struct { int f; unsigned a; int v; int hold, last; } pokes[64];   // hold: written every frame from f to last (inclusive)
     int npokes;
+    struct { int f; unsigned bank, addr, a, x, y; } calls[8];   // --call: run a routine at the start of frame f
+    int ncalls;
     struct { int f, x, y, r; } clicks[4096];   // r: 0 left click, 1 right click, 2 move only
     int nclicks;
     struct { uint32_t f; const char *p; } shots[64], sstates[16];

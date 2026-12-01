@@ -97,6 +97,14 @@ int main(int argc, char **argv) {
             // F:ADDR=VALUE (hex address, decimal value): debug write to WRAM at frame F
             sscanf(argv[++i], "%d:%x=%d", &o->pokes[o->npokes].f, &o->pokes[o->npokes].a, &o->pokes[o->npokes].v); o->npokes++;
         }
+        else if (!strcmp(argv[i], "--call") && i + 1 < argc && o->ncalls < 8) {
+            // F:BB:AAAA[:A[:X[:Y]]]: at the start of frame F run the routine BB:AAAA (m1 x0, JSR/RTS) with the hex registers A, X, Y; see headless.c
+            unsigned b = 0, a = 0, ra = 0, rx = 0, ry = 0;
+            int f = 0, n = sscanf(argv[++i], "%d:%x:%x:%x:%x:%x", &f, &b, &a, &ra, &rx, &ry);
+            if (n < 3) { fprintf(stderr, "bad --call\n"); return 2; }
+            o->calls[o->ncalls].f = f; o->calls[o->ncalls].bank = b; o->calls[o->ncalls].addr = a;
+            o->calls[o->ncalls].a = ra; o->calls[o->ncalls].x = rx; o->calls[o->ncalls++].y = ry;
+        }
         else if (!strcmp(argv[i], "--hold16") && i + 1 < argc && o->npokes < 64) {
             // F[-G]:ADDR=VALUE like --poke16, but written again every frame from F to G (default: to the end), for a
             // value the game keeps changing

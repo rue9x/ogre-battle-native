@@ -65,8 +65,8 @@ static int parse_num(const char *s, long *v, int hex) {
 static const char *const grow_names[4] = { "hp_per_level", "str_per_level", "agi_per_level", "int_per_level" };
 static const char *const res_names[6] = { "res_physical", "res_fire", "res_cold", "res_lightning", "res_black", "res_white" };
 static const char *const own_names[CLASSEXT_NOWN] = { "movement", "weight", "cost", "cost_per_level", "attack_front", "attack_back",
-                                                      "front_count", "back_count", "sprite", "map_sprite" };
-static const long own_max[CLASSEXT_NOWN] = { 9, 255, 65535, 255, 255, 255, 15, 15, SPRITES_FIRST_SHEET + SPRITES_NSHEETS - 1, SPRITES_MAP_LAST };
+                                                      "front_count", "back_count", "sprite", "map_sprite", "leader", "compatibility" };
+static const long own_max[CLASSEXT_NOWN] = { 9, 255, 65535, 255, 255, 255, 15, 15, SPRITES_FIRST_SHEET + SPRITES_NSHEETS - 1, SPRITES_MAP_LAST, 1, 255 };
 static const char *const req_names[4] = { "req_level", "req_ali_min", "req_ali_max", "req_cha_min" };
 
 enum { C_ID, C_NAME, C_HP, C_STAT0, C_BASE = C_STAT0 + NSTAT, C_KIND, C_PAL, C_FLAGS, C_FROM, C_GROW0, C_RES0 = C_GROW0 + 4,

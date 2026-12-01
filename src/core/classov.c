@@ -34,6 +34,10 @@
 //   03:8968 / 03:DFF2   sheet number 50..65: the block pointer of the added block instead of 00:FB50 + 3 * sheet
 //   map sprites 52..61 need no hook: the sheet in bank 0A has free rows (res/sprites.h)
 //
+// Phase 6 (OGRE-81): own leader flag and compatibility (table reads by the effective class, slot in X before the read)
+//   leader 02:9575 02:A268 02:A47D 02:A56F 02:BFBB 02:E2C6 09:9495 09:94E3 09:96E6 (and the chosen-class check, 02:9A0C / 02:DE46)
+//   compat 00:80FE 00:8101 03:8DCA 03:8DD9 03:8DF9 03:DA16 03:DA49 03:DA4B 05:875D 06:8612
+//
 // The name text is served at 11:6000..11:7FFF (see snes.c mmio_read), which is unmapped on the cartridge.
 #include <stdio.h>
 #include <string.h>
@@ -277,7 +281,8 @@ static int ff93_site(void) {
     if (i < 0) return 0;
     uint32_t base = cx()->base_class[i];
     cpu.x = (uint16_t)(base - 1);
-    cpu.a = rd8(((uint32_t)cpu.db << 16) + 0xFF93 + (base - 1));
+    cpu.a = cx()->has_own[CLASSEXT_OWN_LEADER][i] ? cx()->own[CLASSEXT_OWN_LEADER][i]
+                                                  : rd8(((uint32_t)cpu.db << 16) + 0xFF93 + (base - 1));
     NZ8(cpu.a);
     cpu.pc = 0;     // set by the caller
     return 1;
@@ -408,6 +413,56 @@ static int hk_cpl_BADF(void) {
     cpu.pc = 0xBAEC;
     return 1;
 }
+
+// ---------------------------------------------------------------- phase 6 (OGRE-81): leader flag and compatibility
+// The game reads both through the effective class: `LDA $085A,X / DEC / TAX / LDA table,X` with the unit slot in X before the
+// first LDA. A site names the pc of that `LDA $085A,X` (slot_pc, X = slot there; 0 = unit 0 with `LDA $085A`) and the pc of
+// the table read (read_pc). The hook runs the block to both, lets the read happen, and replaces A with the mod's own value
+// when the unit's raw class ($07BA) is a new class that has one. An SBC (opcode F9) is done by hand with the own value.
+typedef struct { uint16_t slot_pc, read_pc; } Site;
+
+static int own_value_sites(const Site *s, int n, int field) {
+    for (int k = 0; k < n; k++) {
+        if (s[k].slot_pc && run_to(s[k].slot_pc)) return 1;
+        uint32_t slot = s[k].slot_pc ? cpu.x & 0xffff : 0;
+        if (run_to(s[k].read_pc)) return 1;
+        int i = slot < 0x100 ? classext_index(cx(), g_wram[0x7BA + slot]) : -1;
+        if (i < 0 || !cx()->has_own[field][i]) continue;        // the read runs with the rest of the block
+        uint32_t v = cx()->own[field][i];
+        if (rd8(((uint32_t)cpu.pb << 16) | cpu.pc) == 0xF9) {  // SBC abs,Y: $F63C is the only one
+            cpu.pc += 3;
+            sbc8((uint8_t)v);
+        } else {
+            if (interp_one()) return 1;
+            SETA8(v);
+            NZ8(v);
+        }
+    }
+    finish_block();
+    return 1;
+}
+#define SITES(name, field, ...) \
+    static int name(void) { static const Site s[] = { __VA_ARGS__ }; return own_value_sites(s, (int)(sizeof s / sizeof *s), field); }
+#define LEADER CLASSEXT_OWN_LEADER
+#define COMPAT CLASSEXT_OWN_COMPAT
+SITES(hk_ldr_9575, LEADER, { 0x9577, 0x957C })
+SITES(hk_ldr_A268, LEADER, { 0xA27D, 0xA282 })
+SITES(hk_ldr_A47D, LEADER, { 0xA47F, 0xA484 })
+SITES(hk_ldr_A56F, LEADER, { 0xA588, 0xA58D })
+SITES(hk_ldr_BFBB, LEADER, { 0xBFC1, 0xBFC6 })
+SITES(hk_ldr_E2C6, LEADER, { 0xE2C8, 0xE2CD })
+SITES(hk_ldr_9495, LEADER, { 0x9496, 0x949B })
+SITES(hk_ldr_94E3, LEADER, { 0x94E3, 0x94E8 })
+SITES(hk_ldr_96E6, LEADER, { 0x96E6, 0x96EB })
+SITES(hk_cmp_80FE, COMPAT, { 0, 0x8107 })
+SITES(hk_cmp_8101, COMPAT, { 0, 0x8107 })
+SITES(hk_cmp_8DCA, COMPAT, { 0x8DCA, 0x8DCB })
+SITES(hk_cmp_8DD9, COMPAT, { 0x8DD9, 0x8DDA })
+SITES(hk_cmp_8DF9, COMPAT, { 0x8DF9, 0x8DFA })
+SITES(hk_cmp_DA16, COMPAT, { 0xDA28, 0xDA31 })
+SITES(hk_cmp_DA49, COMPAT, { 0xDA5E, 0xDA65 })
+SITES(hk_cmp_875D, COMPAT, { 0x875D, 0x8762 })
+SITES(hk_cmp_8612, COMPAT, { 0x8627, 0x862C }, { 0x863A, 0x8640 })
 
 // ---------------------------------------------------------------- phase 4 (OGRE-64): attacks, counts, sprites
 // Every hook below runs the block with interp_one() up to the read of the base class's table, lets it read, and then
@@ -565,6 +620,25 @@ static void register_phase2(void) {
     for (int x = 0; x < 2; x++) H(4, 0xBADF, 0, x, hk_cpl_BADF);
     H(4, 0xBB88, 1, 1, hk_res_BB88);
     H(4, 0xBB80, 1, 0, hk_res_BB80);
+    H(2, 0x9575, 1, 0, hk_ldr_9575);
+    H(2, 0xA268, 1, 0, hk_ldr_A268);
+    H(2, 0xA47D, 1, 0, hk_ldr_A47D);
+    H(2, 0xA56F, 1, 0, hk_ldr_A56F);
+    H(2, 0xBFBB, 1, 0, hk_ldr_BFBB);
+    H(2, 0xE2C6, 1, 0, hk_ldr_E2C6);
+    H(9, 0x9495, 1, 0, hk_ldr_9495);
+    H(9, 0x94E3, 1, 0, hk_ldr_94E3);
+    H(9, 0x96E6, 1, 0, hk_ldr_96E6);
+    H(0, 0x80FE, 1, 0, hk_cmp_80FE);
+    H(0, 0x8101, 1, 0, hk_cmp_8101);
+    H(3, 0x8DCA, 1, 0, hk_cmp_8DCA);
+    H(3, 0x8DD9, 1, 0, hk_cmp_8DD9);
+    H(3, 0x8DF9, 1, 0, hk_cmp_8DF9);
+    H(3, 0xDA16, 1, 0, hk_cmp_DA16);
+    H(3, 0xDA49, 1, 0, hk_cmp_DA49);
+    H(3, 0xDA4B, 1, 0, hk_cmp_DA49);
+    H(5, 0x875D, 1, 0, hk_cmp_875D);
+    H(6, 0x8612, 1, 0, hk_cmp_8612);
     H(3, 0x8AD1, 1, 0, hk_attack);
     H(3, 0x8AD4, 1, 0, hk_attack);
     H(3, 0x82F4, 1, 0, hk_count_battle);

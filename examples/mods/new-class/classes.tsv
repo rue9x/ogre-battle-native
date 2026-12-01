@@ -4,6 +4,7 @@
 # hp_per_level .. int_per_level and res_* are own growth and resistances (empty: the base class's).
 # attack_front, attack_back (attack codes), front_count, back_count (attacks per battle, 0..15), sprite (battle sprite sheet 0..49) and
 # map_sprite (map sprite 0..49) are the own attacks, counts and sprites: ZOLA casts ICECLOUD (102) 5 times in front, 6 in the back.
-id	name	hp	str	agi	int	cha	ali	luk	base_class	name_kind	palette	change_from	req_level	req_ali_min	req_ali_max	req_cha_min	hp_per_level	str_per_level	res_fire	attack_front	attack_back	front_count	back_count	sprite	map_sprite
-126	ZOLA	321	111	112	113	114	115	116	1	4	0x1782	1 2	1	0	100	0	30	20	90	102	102	5	6	12	13
-127	MIRO	100	50	50	50	50	50	50	5	4		1	1	0	100	0									
+# leader (1 / 0) and compatibility (0..255) are the own leader flag and compatibility: ZOLA (a Fighter, who cannot lead) can lead a unit, with compatibility 99.
+id	name	hp	str	agi	int	cha	ali	luk	base_class	name_kind	palette	change_from	req_level	req_ali_min	req_ali_max	req_cha_min	hp_per_level	str_per_level	res_fire	attack_front	attack_back	front_count	back_count	sprite	map_sprite	leader	compatibility
+126	ZOLA	321	111	112	113	114	115	116	1	4	0x1782	1 2	1	0	100	0	30	20	90	102	102	5	6	12	13	1	99
+127	MIRO	100	50	50	50	50	50	50	5	4		1	1	0	100	0											

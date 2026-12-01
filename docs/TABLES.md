@@ -695,3 +695,14 @@ points at a small INI file. The rows it touches:
 | `stage_music_type`, `scene_music` | base stage's row, row 25 | OGRE-71: type 6 and the mod's upload and head |
 
 Tested: `tests/test_stageext.c` (parsing, windows, shadows, unlock rule, errors), `tests/run_new_stage_check.py` (in game).
+
+## Class overlay phase 6 (OGRE-81): own leader flag and compatibility
+
+Both tables are read through the effective class (`$085A,X`, the base class): `LDA $085A,X / DEC / TAX / LDA table,X` with the unit slot in X. Per site a hook runs the block up to the `LDA $085A,X` (slot), then to the table read, lets it read, and replaces A with the own value of the unit's raw class (`$07BA`) when it has one (`classov.c`, `Site` list). A read by a fixed unit 0 (`00:8107`) uses slot 0.
+
+| Table | Sites (block entry, read) |
+|---|---|
+| leader `02:FF93` (0/1; the Change Class check `02:9A12`, `02:DE4C` reads by the chosen class) | `02:9575/957C`, `02:A268/A282`, `02:A47D/A484`, `02:A56F/A58D`, `02:BFBB/BFC6`, `02:E2C6/E2CD`, `09:9495/949B`, `09:94E3/94E8`, `09:96E6/96EB` |
+| compatibility `03:F63C` | `00:80FE` and `00:8101` / `8107`, `03:8DCA/8DCB`, `03:8DD9/8DDA`, `03:8DF9/8DFA`, `03:DA16/DA31`, `03:DA49` and `DA4B` / `DA65` (an `SBC`, done by hand), `05:875D/8762`, `06:8612/862C` and `8640` |
+
+Not hooked: the leader icon of the unit status screen (`02:B98E`, `02:D200`: the class index is computed earlier, the slot is not at hand). Verified (game): leader through `02:955A` (carry), compatibility through `03:8DBF` (the target pick), both run with `--call` in `tests/run_class_flags_check.py`; the other sites are the same shape, checked in the code only.

@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "cpu.h"
+#include "hooks.h"
 #include "platform.h"
 #include "res/png.h"
 #include "savestate.h"
@@ -99,7 +100,30 @@ static void oam_dump(void) {
 }
 
 extern int g_diag;
+
+// --call (tests): at the start of a frame the routine runs as a JSR from the game's main loop; at its RTS the registers and
+// the 16 bytes at the direct page are printed to stderr and the interrupted state is restored, so the game goes on as before.
+#define CALL_RETURN 0xFFF0
+static uint8_t saved_cpu[sizeof cpu];
+static int call_return(void) {
+    fprintf(stderr, "call-ret A=%04X X=%04X Y=%04X C=%d Z=%d dp:", cpu.a, cpu.x, cpu.y, cpu.fc, cpu.fz);
+    for (int k = 0; k < 16; k++) fprintf(stderr, " %02X", g_wram[(cpu.d + k) & 0x1ffff]);
+    fprintf(stderr, "\n");
+    memcpy(&cpu, saved_cpu, sizeof cpu);
+    return 1;
+}
+static void call_start(const Options *o, int k) {
+    memcpy(saved_cpu, &cpu, sizeof cpu);
+    cpu.e = 0; cpu.fm = 1; cpu.fx = 0;
+    cpu.pb = o->calls[k].bank; cpu.db = o->calls[k].bank; cpu.pc = o->calls[k].addr;
+    cpu.a = o->calls[k].a; cpu.x = o->calls[k].x; cpu.y = o->calls[k].y;
+    g_wram[cpu.s] = (CALL_RETURN - 1) >> 8; cpu.s--;
+    g_wram[cpu.s] = (CALL_RETURN - 1) & 0xff; cpu.s--;
+}
+
 int headless_run(const Options *o) {
+    for (int k = 0; k < o->ncalls; k++)    // the RTS returns into the bank of the routine
+        for (int m = 0; m < 2; m++) for (int x = 0; x < 2; x++) hook_register(HOOK_KEY(o->calls[k].bank, CALL_RETURN, m, x), call_return, "call_return");
     if (o->wav) fwrite(wav_hdr(0), 1, 44, o->wav);
     int dismiss_t = 0;
     uint32_t wav_n = 0;
@@ -116,6 +140,7 @@ int headless_run(const Options *o) {
         g_joy[0] = script_buttons(f);
         for (int k = 0; k < o->npokes; k++)
             if (o->pokes[k].f == f || (o->pokes[k].hold && f > o->pokes[k].f && f <= o->pokes[k].last)) { g_wram[o->pokes[k].a] = o->pokes[k].v & 0xff; g_wram[o->pokes[k].a + 1] = o->pokes[k].v >> 8; }
+        for (int k = 0; k < o->ncalls; k++) if (o->calls[k].f == f) call_start(o, k);
         if (o->auto_dismiss) {
             // press A while a text box (solid white border line) is on screen
             int box = 0;

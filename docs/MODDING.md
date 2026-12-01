@@ -174,7 +174,7 @@ Rows above 125 are new classes, see "New classes" (after the items table).
 
 A mod adds classes by writing rows with ids 126 to 254 in its `classes` TSV (example: `examples/mods/new-class`). A new
 class is a template class, like the game's named characters 102..125: it has its own name, base stats and palette, and
-everything else (growth per level, resistances, movement, weight, cost, leader flag, attacks, class change list, sprite
+everything else (growth per level, resistances, movement, weight, cost, leader flag, compatibility, attacks, class change list, sprite
 sheet) is the one of its **base class**, a regular class 1..101. Rules:
 
 - A new row needs `name`, `hp`, `str`, `agi`, `int`, `cha`, `ali`, `luk` (the base values, as for ids 82..125) and the new
@@ -191,12 +191,12 @@ sheet) is the one of its **base class**, a regular class 1..101. Rules:
   member of that class again. A character of a new class is offered the `class_change` list of its base class.
 - Own data (OGRE-56): `hp_per_level`, `str_per_level`, `agi_per_level`, `int_per_level` (level-up gain; an empty cell keeps
   the base class's) and `res_physical`, `res_fire`, `res_cold`, `res_lightning`, `res_black`, `res_white` (an empty cell
-  keeps the base class's; the other five of a class with any own value are copied from the base class). Attacks,
-  compatibility and leader flag are always the base class's; movement, weight and cost are in the next item.
+  keeps the base class's; the other five of a class with any own value are copied from the base class). Movement, weight,
+  cost, attacks, leader flag and compatibility have their own items below; the class change list is always the base class's.
 - The class name is shown in the class list of Change Class, its confirm text and the class label of the status screen
   (and of the unit list); the name of the unit (name kind 4) is the same text.
 - The columns `base_class`, `name_kind`, `palette`, `flags` and `change_from` only exist for new classes. Every other
-  class column that is not named above (`compatibility`, ...) has no value for a new class: a value in it is an error.
+  class column that is not named above has no value for a new class: a value in it is an error.
   A partial row of an existing new class (empty cells are skipped) from a later mod changes single cells.
 - Ids must be consecutive from 126 over all mods (a gap is an error); an id above 254 is an error. `name` is 1..12 bytes
   (the longest name in the game has 9), same `{XX}` escapes as other names.
@@ -204,6 +204,12 @@ sheet) is the one of its **base class**, a regular class 1..101. Rules:
   optional columns of a new row (an empty cell keeps the base class's value). The map speed of a unit uses the slowest
   member's weight, then its movement type; the unit's cost is `cost + (level - 1) * cost_per_level` and rises by
   `cost_per_level` at each level-up. Slots from 100 up (stage units) have no cost.
+- Own leader flag and compatibility (OGRE-81): `leader` (0 or 1) and `compatibility` (0..255) are optional columns of a new row (an
+  empty cell keeps the base class's value; a value outside the range is an error that names file, line and column). `leader` 1
+  lets a unit of the class be the leader of a unit (the leader choices of the formation screens, Change Class and the check that a
+  unit has a leader), 0 forbids it, whatever the base class says. `compatibility` is what the game compares between units (the
+  battle target pick, the spread of a unit's members). Not covered: the leader icon of the unit status screen (`02:B98E`,
+  `02:D200`) still shows the base class's flag. Example: ZOLA in `examples/mods/new-class`; the in game test is `class_flags`.
 - Where the game creates units of a class from a table, the new id is a byte like any other: the creation routine handles
   it. Three tables place a class (OGRE-61):
   - `characters` (18 rows, the records of the `recruit N` event opcode; `class` is the class id byte): a script that runs

@@ -18,7 +18,8 @@
 
 // Optional own columns of a new class (index into ClassExt.own / has_own)
 enum { CLASSEXT_OWN_MOVE, CLASSEXT_OWN_WEIGHT, CLASSEXT_OWN_COST, CLASSEXT_OWN_CPL, CLASSEXT_OWN_ATK_FRONT, CLASSEXT_OWN_ATK_BACK,
-       CLASSEXT_OWN_FRONT_COUNT, CLASSEXT_OWN_BACK_COUNT, CLASSEXT_OWN_SPRITE, CLASSEXT_OWN_MAPSPRITE, CLASSEXT_NOWN };
+       CLASSEXT_OWN_FRONT_COUNT, CLASSEXT_OWN_BACK_COUNT, CLASSEXT_OWN_SPRITE, CLASSEXT_OWN_MAPSPRITE,
+       CLASSEXT_OWN_LEADER, CLASSEXT_OWN_COMPAT, CLASSEXT_NOWN };
 
 typedef struct {
     int n;                                // after classext_finalize: ids 126 .. 125+n are defined
@@ -37,6 +38,7 @@ typedef struct {
     uint8_t res[6][CLASSEXT_MAX];         // res_physical, res_fire, res_cold, res_lightning, res_black, res_white
     uint8_t has_res[6][CLASSEXT_MAX];
     // OGRE-61: own movement type (0..9), weight (0..255), cost (u16) and cost_per_level (0..255)
+    // OGRE-81: own leader flag (0/1) and compatibility (0..255)
     // OGRE-64: own attack codes, attack counts (0..15 per row) and sprite sheets (0..49), see CLASSEXT_OWN_*
     uint16_t own[CLASSEXT_NOWN][CLASSEXT_MAX];
     uint8_t has_own[CLASSEXT_NOWN][CLASSEXT_MAX];
