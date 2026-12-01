@@ -167,8 +167,9 @@ example, and `--trace-call 05:BF93` the string ids; a boss meeting with a mod sc
 The dialogue strings come from the stage's dialogue block, which for a new stage is the base stage's block with the mod's lines
 (`dialogue` key). Branches cannot reach the scripts of the original regions. The lists have one entry per town record of the new stage (up to 20).
 
-## Next steps (for a mod format)
+## Status of the mod format
 
-Export all scripts of `$88E4-$B94F` and `$B97C-$BD43` as one labelled listing per region. Reassembling it into the same
-region and rewriting the pointer tables from labels lets scripts grow as long as the region total fits. Name opcodes
-as their meaning is verified.
+Done: all scripts of `$88E4-$B94F` and `$B97C-$BD43` are exported as one labelled listing (`events.txt`), reassembled into the same
+regions with the pointer tables rewritten from labels (scripts may grow as long as the region total fits), and every opcode is named
+(`docs/MODDING.md` "Events"; CTest `test_events`, in game `event_scripts`). Open: the regions are full, so a mod that adds a script to a
+base stage must shorten another (stages added by a mod have their own window, see above).
