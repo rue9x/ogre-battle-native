@@ -203,8 +203,8 @@ static int expansion_place(uint8_t **img, size_t *size, const uint8_t *cb, size_
     return 0;
 }
 
-int lzblock_store(uint8_t **img, size_t *size, LzRef ref, const uint8_t *data, size_t len, const char *what,
-                  char *err, size_t errlen) {
+static int store(uint8_t **img, size_t *size, LzRef ref, const uint8_t *data, size_t len, int raw, const char *what,
+                 char *err, size_t errlen) {
     size_t off, dlen, used;
     uint8_t *old = lzblock_load(*img, *size, ref, &off, &dlen, &used, err, errlen);
     if (!old) return -1;
@@ -228,7 +228,17 @@ int lzblock_store(uint8_t **img, size_t *size, LzRef ref, const uint8_t *data, s
         }
     }
     size_t clen;
-    uint8_t *cb = lz_compress(data, len, &clen);
+    uint8_t *cb;
+    if (raw) {                                 // header with csize 0, then the bytes as they are
+        clen = 4 + len;
+        cb = malloc(clen);
+        if (cb) {
+            cb[0] = (uint8_t)len; cb[1] = (uint8_t)(len >> 8); cb[2] = cb[3] = 0;
+            memcpy(cb + 4, data, len);
+        }
+    } else {
+        cb = lz_compress(data, len, &clen);
+    }
     if (!cb) { seterr(err, errlen, "out of memory"); return -1; }
     if (clen <= used) {
         memcpy(*img + off, cb, clen);          // in place
@@ -284,4 +294,14 @@ int lzblock_extra_add(uint8_t **img, size_t *size, const uint8_t *data, size_t l
     if (rc != 0) return -1;
     g_extra[g_nextra] = at;
     return g_nextra++;
+}
+
+int lzblock_store(uint8_t **img, size_t *size, LzRef ref, const uint8_t *data, size_t len, const char *what,
+                  char *err, size_t errlen) {
+    return store(img, size, ref, data, len, 0, what, err, errlen);
+}
+
+int lzblock_store_raw(uint8_t **img, size_t *size, LzRef ref, const uint8_t *data, size_t len, const char *what,
+                      char *err, size_t errlen) {
+    return store(img, size, ref, data, len, 1, what, err, errlen);
 }

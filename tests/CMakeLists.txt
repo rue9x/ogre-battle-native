@@ -118,6 +118,10 @@ if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
     add_test(NAME class_flags
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_class_flags_check.py
                      $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE_DIR})
+    # A dialogue block grown past 8449 unpacked bytes, served from the image (OGRE-84)
+    add_test(NAME long_block
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_long_block_check.py
+                     $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE_DIR})
     # Own Change Class targets and leader icon of new classes (OGRE-83)
     add_test(NAME class_change
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_class_change_check.py

@@ -82,3 +82,8 @@ uint8_t *lzblock_load(const uint8_t *img, size_t size, LzRef ref, size_t *off, s
 // error messages. On error the image is unchanged.
 int lzblock_store(uint8_t **img, size_t *size, LzRef ref, const uint8_t *data, size_t len, const char *what,
                   char *err, size_t errlen);
+
+// The same, but the data is stored uncompressed (header csize 0, then the bytes), so that a hook can serve it from the
+// image without unpacking it (dialogue blocks over the game's unpack buffer, res/dialogue.h).
+int lzblock_store_raw(uint8_t **img, size_t *size, LzRef ref, const uint8_t *data, size_t len, const char *what,
+                      char *err, size_t errlen);

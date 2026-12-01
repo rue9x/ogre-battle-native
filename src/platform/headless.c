@@ -108,6 +108,8 @@ static uint8_t saved_cpu[sizeof cpu];
 static int call_return(void) {
     fprintf(stderr, "call-ret A=%04X X=%04X Y=%04X C=%d Z=%d dp:", cpu.a, cpu.x, cpu.y, cpu.fc, cpu.fz);
     for (int k = 0; k < 16; k++) fprintf(stderr, " %02X", g_wram[(cpu.d + k) & 0x1ffff]);
+    fprintf(stderr, " mem:");   // 32 bytes at A:X (a routine that returns a pointer, e.g. 05:9E85 for a dialogue string)
+    for (int k = 0; k < 32; k++) fprintf(stderr, " %02X", rd8(((cpu.a & 0xff) << 16) | ((cpu.x + k) & 0xffff)));
     fprintf(stderr, "\n");
     memcpy(&cpu, saved_cpu, sizeof cpu);
     return 1;

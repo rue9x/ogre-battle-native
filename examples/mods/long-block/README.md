@@ -1,0 +1,1 @@
+Long Block: rewrites the descriptions of items 1..40 (dialogue block 148) with own, longer text. The block grows to about 9.4 KB unpacked, past the 8449 bytes the game can unpack, so strings after byte 8449 (items 190..200) are served by the engine. Select on an item in a shop list shows its description. No game data is included.

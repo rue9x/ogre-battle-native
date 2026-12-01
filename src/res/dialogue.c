@@ -196,7 +196,7 @@ int dialogue_build(const uint8_t *img, size_t size, int block, const char *tsv, 
     nb = rebuild(d, n, offs, lens, r, &nlen);
     if (!nb) { seterr(err, errlen, "out of memory"); goto done; }
     if (nlen > DLG_MAX_SIZE) {
-        seterr(err, errlen, "%s: block %d is %zu bytes decompressed, the limit is %d (cut %zu bytes)", fname, block, nlen,
+        seterr(err, errlen, "%s: block %d is %zu bytes decompressed, the limit is %d (%zu bytes too many)", fname, block, nlen,
                DLG_MAX_SIZE, nlen - DLG_MAX_SIZE);
         goto done;
     }
@@ -216,7 +216,9 @@ int dialogue_apply(uint8_t **img, size_t *size, int block, const char *tsv, cons
     if (dialogue_build(*img, *size, block, tsv, fname, &nb, &nlen, err, errlen) != 0) return -1;
     char what[700];
     snprintf(what, sizeof what, "%s: block %d", fname, block);
-    int rc = lzblock_store(img, size, LZREF_MASTER(DLG_MASTER_BASE + block), nb, nlen, what, err, errlen);
+    LzRef ref = LZREF_MASTER(DLG_MASTER_BASE + block);
+    int rc = nlen > DLG_ORIG_MAX ? lzblock_store_raw(img, size, ref, nb, nlen, what, err, errlen)
+                                 : lzblock_store(img, size, ref, nb, nlen, what, err, errlen);
     free(nb);
     return rc;
 }

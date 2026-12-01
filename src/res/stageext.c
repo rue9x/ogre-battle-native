@@ -529,6 +529,12 @@ int stageext_finalize(StageExt *x, const uint8_t *img, size_t size, char *err, s
             seterr(err, errlen, "%s", e);
             return -1;
         }
+        if (nlen > DLG_ORIG_MAX) {   // a stage's dialogue is unpacked by the game itself
+            seterr(err, errlen, "%s: the dialogue is %zu bytes decompressed, the limit is %d (%zu bytes too many)",
+                   x->dialogue_src, nlen, DLG_ORIG_MAX, nlen - DLG_ORIG_MAX);
+            free(nb);
+            return -1;
+        }
         uint8_t *cb = lz_compress(nb, nlen, &clen);
         free(nb);
         int b;

@@ -14,8 +14,10 @@
 // the new ids. (03:8228 CPX #$64 is not an item guard: it bounds the unit slot, see docs/TABLES.md.)
 #include <stdio.h>
 #include "cpu.h"
+#include "res/dialogue.h"
 #include "res/itemext.h"
 #include "hooks.h"
+#include "snes.h"
 
 
 int g_itemov_on;
@@ -77,22 +79,48 @@ static int hook_stat_amount(void) {
     return 1;
 }
 
-// 05:9E85 (A = stage dialogue block - 117, X = string id) returns in X the address of a string of a dialogue block and
-// sets the bank byte $49. The shop list asks it for block 148 (A = $1F), string = item id, to show the item
-// description (05:9C26). Block 148 has 200 strings and no room for more, so for the new ids the answer is a pointer
-// into the overlay text window (bank 07, see itemext.h) instead: the text engine reads it like any other string.
-static int hook_item_desc(void) {
-    uint32_t id = cpu.x & 0xff;
-    if ((cpu.a & 0xff) != 0x1f || id < ITEMEXT_FIRST) return 0;
-    uint16_t p = itemext_desc_ptr(&g_itemext, (int)id);
-    if (!p) return 0;
-    cpu.x = p;
-    cpu.a = (cpu.a & 0xff00) | 0x07;
-    wr8((uint32_t)(cpu.d + 0x49) & 0xffff, 0x07);   // the bank byte of the pointer ($49)
-    cpu.fz = 0;
-    cpu.fn = 0;
+// Return from a hooked 05:9E85 with X = the address of a string in bank `bank` ($49 too), like its own RTS.
+static int return_string(uint32_t addr, uint32_t bank) {
+    cpu.x = addr & 0xffff;
+    cpu.a = bank & 0xff;
+    wr8((uint32_t)(cpu.d + 0x49) & 0xffff, bank & 0xff);
+    cpu.fz = (bank & 0xff) == 0;
+    cpu.fn = (bank & 0x80) != 0;
     cpu.pc = pull16() + 1;                  // RTS
     return 1;
+}
+
+// 05:9E85 (A = stage dialogue block - 117, X = string id) returns in X the address of a string of a dialogue block and
+// sets the bank byte $49. The block is normally unpacked to 7E:D028, which holds 8449 bytes (DLG_ORIG_MAX). Two cases
+// are served from the image instead, and the text engine reads the string like any other:
+// - a block a mod grew past that size is stored uncompressed (header csize 0, res/dialogue.h): the string is at the
+//   block's address + 4 + the word of the offset table; nothing is unpacked, the cache $1666 is set as the original does;
+// - the shop list asks for block 148 (A = $1F), string = item id, to show the item description (05:9C26). Block 148 has
+//   200 strings and no room for more, so for the new ids the answer is a pointer into the overlay text window (bank 07,
+//   see itemext.h).
+#define DIALOGUE_CACHE 0x1666u          // block number of the dialogue in 7E:D028; FF = none (stageov.c)
+
+// A read that costs no cycles: the hook looks at the block header on every call, unpacked or not, and must not change
+// the timing of a game without a grown block.
+static uint8_t peek(uint32_t a) {
+    uint8_t *p = g_rptr[(a & 0xffffff) >> 12];
+    return p ? p[a & 0xfff] : 0xff;
+}
+
+static int hook_dialogue_string(void) {
+    uint32_t blk = cpu.a & 0xff, id = cpu.x;
+    if (blk == 0x1f && (id & 0xff) >= ITEMEXT_FIRST && g_itemext.n) {
+        uint16_t p = itemext_desc_ptr(&g_itemext, (int)(id & 0xff));
+        if (p) return return_string(p, 0x07);
+    }
+    uint32_t t = 0xFEB3 + 3 * blk;          // the block pointer table (stageov shadows it for a stage added by a mod)
+    uint32_t addr = peek(t) | peek(t + 1) << 8, bank = peek(t + 2);
+    uint32_t hdr = (bank << 16) | addr;
+    if (peek(hdr + 2) | peek(hdr + 3)) return 0;                       // compressed: the game unpacks it
+    if ((peek(hdr) | peek(hdr + 1) << 8) <= DLG_ORIG_MAX) return 0;    // raw but small: the game copies it
+    g_wram[DIALOGUE_CACHE] = (uint8_t)blk;
+    uint32_t o = hdr + 4 + 2 * (id - 1);
+    return return_string(addr + 4 + (peek(o) | peek(o + 1) << 8), bank);
 }
 
 static int is_item_page(uint32_t pg) {
@@ -102,11 +130,11 @@ static int is_item_page(uint32_t pg) {
 
 void itemov_install(void) {
     g_itemov_on = 0;
+    hook_register(HOOK_KEY(5, 0x9E85, 1, 0), hook_dialogue_string, "dialogue_string");
     if (!g_itemext.n) return;
     g_itemov_on = 1;
     hook_register(HOOK_KEY(6, 0x8D67, 1, 0), hook_equip_check, "item_equip_check");
     hook_register(HOOK_KEY(9, 0x981D, 1, 0), hook_equip_check, "item_equip_check2");
-    hook_register(HOOK_KEY(5, 0x9E85, 1, 0), hook_item_desc, "item_desc");
     hook_register(HOOK_KEY(6, 0x8BED, 1, 0), hook_item_use, "item_use");
     hook_register(HOOK_KEY(6, 0x8BED, 1, 1), hook_item_use, "item_use_x8");
     g_pend_kind = 0;

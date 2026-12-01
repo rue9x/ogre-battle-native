@@ -129,6 +129,29 @@ int main(int argc, char **argv) {
     CHECK(t && strstr(t, "\n2\tagain\n"));
     free(t);
 
+    // a block past DLG_ORIG_MAX (8449 bytes) is stored uncompressed (csize 0) for the engine to serve; it reads back
+    // the same and a later edit that brings it under the limit stores it compressed again
+    {
+        static char grown[16000];
+        size_t g = (size_t)sprintf(grown, "id\ttext\n1\t");
+        unsigned q = 7;
+        for (int i = 0; i < 9300; i++) { q = q * 1103515245u + 12345u; grown[g++] = (char)('a' + (q >> 16) % 26); }
+        g += (size_t)sprintf(grown + g, "\n2\tlast line\n");
+        CHECK(dialogue_apply(&img, &size, 117, grown, "grown.tsv", err, sizeof err) == 0);
+        unsigned at = (img[PTR(117) + 2] << 15) | (img[PTR(117) + 1] & 0x7F) << 8 | img[PTR(117)];
+        unsigned sz = img[at] | img[at + 1] << 8;
+        CHECK(sz > DLG_ORIG_MAX && img[at + 2] == 0 && img[at + 3] == 0 && (at & 0x7FFF) + 4 + sz <= 0x8000);
+        t = decode(img, size, 117);
+        CHECK(t && strstr(t, "\n2\tlast line\n") && strlen(t) > 9300);
+        free(t);
+        CHECK(dialogue_apply(&img, &size, 117, "id\ttext\n1\tsmall\n", "small.tsv", err, sizeof err) == 0);
+        at = (img[PTR(117) + 2] << 15) | (img[PTR(117) + 1] & 0x7F) << 8 | img[PTR(117)];
+        CHECK((img[at + 2] | img[at + 3]) != 0 || (img[at] | img[at + 1] << 8) <= DLG_ORIG_MAX);
+        t = decode(img, size, 117);
+        CHECK(t && strstr(t, "\n1\tsmall\n") && strstr(t, "\n2\tlast line\n"));
+        free(t);
+    }
+
     // errors leave the image untouched
     uint8_t *snap = malloc(size);
     memcpy(snap, img, size);
@@ -144,7 +167,7 @@ int main(int argc, char **argv) {
     k = strlen(huge);
     for (int i = 0; i < DLG_MAX_SIZE + 50; i++) huge[k++] = (char)('a' + i % 26);
     huge[k++] = '\n'; huge[k] = 0;
-    CHECK(dialogue_apply(&img, &size, 117, huge, "huge.tsv", err, sizeof err) == -1 && strstr(err, "huge.tsv") && strstr(err, "limit"));
+    CHECK(dialogue_apply(&img, &size, 117, huge, "huge.tsv", err, sizeof err) == -1 && strstr(err, "huge.tsv") && strstr(err, "limit") && strstr(err, "bytes too many"));
     CHECK(!memcmp(snap, img, size));
     free(huge);
     free(snap);

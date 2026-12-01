@@ -9,9 +9,12 @@
 
 #define DLG_FIRST_BLOCK 117
 #define DLG_LAST_BLOCK 152
-// Largest decompressed block the game can take: it unpacks into 7E:D028 (05:9E85), which has room for
-// 0x2FD8 bytes up to the end of the bank; 8449 is the largest original block (148), known to work.
-#define DLG_MAX_SIZE 8449
+// Largest decompressed block the game unpacks itself: it unpacks into 7E:D028 (05:9E85); 8449 is the largest original
+// block (148), known to work. Other data lives in 7E:F12A..FFFF, so a bigger block is not unpacked: it is stored
+// uncompressed and the engine serves its strings straight from the image (core/itemov.c, hook on 05:9E85).
+#define DLG_ORIG_MAX 8449
+// Largest block a mod may build: stored uncompressed with its 4-byte header inside one 32 KB bank.
+#define DLG_MAX_SIZE (0x8000 - 4)
 // Where relocated blocks go: image offsets 0x180000..0x1FFFFF (LoROM banks $30-$3F).
 #define DLG_EXPANSION_START LZB_EXPANSION_START
 #define DLG_EXPANSION_END LZB_EXPANSION_END

@@ -136,9 +136,17 @@ stage text: 0D, 00, 14, 10).
   = the string address in bank `$7E` (then the text engine runs it). The same buffer `7E:D028` is also a target of
   graphics unpacking (`04:81D9`, source bank `19`).
 - Room: `7E:D028` to the end of bank 7E is `0x2FD8` = 12248 bytes (the decoder's 16-bit destination index
-  would wrap into `7E:0000` beyond that). Not verified what else lives in `7E:F12A..FFFF` while dialogue is
-  shown, so the limit used by the mod loader is the largest original block, 8449 bytes (block 148, ends at
-  `7E:F129`), which is known to work. Original sizes: 117 = 4264, ..., max 8449.
+  would wrap into `7E:0000` beyond that). `7E:F12A..FFFF` is not free: the code reads and writes many addresses
+  there (battle and unit state, `7E:F148`, `F1E8`, `F24C`, `F42C`, `F5BC`, `F925..F9FF`, ...), so the game's
+  unpack limit stays the largest original block, 8449 bytes (block 148, ends at `7E:F129`). Original sizes: 117 = 4264,
+  ..., max 8449. Bank 7F is busy as well (graphics, the map copy at `7F:8000`, unlock state at `7F:7000`).
+- Blocks over 8449 bytes (OGRE-84): a mod's block is stored uncompressed (header `csize` = 0, then the bytes; the format
+  already allows that) at `0x180000+` inside one 32 KB bank. The hook `dialogue_string` on `05:9E85` (`src/core/itemov.c`)
+  reads the pointer at `00:FEB3 + 3 * A` and the header; when `csize` = 0 and `size` > 8449 it does not unpack: it sets the
+  cache `$1666`, returns X = block address + 4 + the offset word of string X and A = `$49` = the block's bank (instead of
+  `7E`) and does the `RTS` itself. The text engine reads strings through `$49`:X and works with any bank. Every other
+  call runs the original code, so a game without a grown block is unchanged (verified: same state hashes). Checked in game:
+  `--call 05:9E85` for strings of block 148 with the example mod; string 200 sits 10295 bytes into the data.
 - Decoder details (`00:98FA..9972`): the window is the destination memory itself (`src = dst + off - 0x800`
   in bank `$48`, so a reference before the start of the output reads old WRAM; the compressor never
   produces one). Reference length is `(b1 >> 3) + 3` = 3..34, distance 1..0x800. Termination is by exact

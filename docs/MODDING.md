@@ -687,8 +687,12 @@ written in place. Otherwise the image grows to 2 MB and the block moves to the a
 other mod setting is needed. Several mods may edit the same block; later mods see the earlier
 changes. Errors name the file and line (bad markup, id outside 1..N, END inside a text).
 
-The limit is the unpacked size: 8449 bytes (the largest original block) including the offset
-table (2 bytes per string) and one END per string. The error message says how many bytes are too many. Edit one string's
+The limit is the unpacked size: 32764 bytes (one 32 KB bank less the 4-byte header), including the offset
+table (2 bytes per string) and one END per string. The error message names the file and says how many bytes are too many. The game unpacks a block into a buffer that
+holds 8449 bytes (the largest original block), so a block over that size is not packed: it is stored uncompressed
+in the added area and the engine hands the text engine the address of each string in the image. Nothing changes for a
+block of 8449 bytes or less. Example: `examples/mods/long-block` (block 148, about 10 KB unpacked; in game `long_block`).
+The dialogue block of a `[new_stage]` is unpacked by the game itself and keeps the 8449 byte limit. Edit one string's
 text only: keep `{VAR xx}`, `{MARK}` and other control codes the original line uses, and keep
 lines about 30 characters wide.
 
