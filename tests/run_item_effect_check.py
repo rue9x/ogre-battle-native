@@ -57,7 +57,7 @@ USE_CLICKS = clicks(87, (100, 28)) + [(3800, 104, 63, "")]
 EQUIP_CLICKS = clicks(104, (100, 28))
 
 
-def run(d, word):
+def run(d, word, dead=False):
     wram = os.path.join(d, "w.bin")
     script = os.path.join(d, "s.txt")
     with open(script, "w") as f:
@@ -71,6 +71,10 @@ def run(d, word):
         cmd += ["--poke16", "2900:%04X=10" % a]
     for a in (0x0ADA, 0x0ADC, 0x0ADE, 0x0AE0, 0x0AE2):
         cmd += ["--poke16", "2900:%04X=200" % a]
+    if dead:      # characters 1..4 dead (status bit 0 of $08FA+n, HP 0) so REVIVE has something to do
+        for n in range(1, 5):
+            cmd += ["--poke16", "2900:%04X=0" % (0x099A + 2 * n)]
+        cmd += ["--poke16", "2900:08FB=1", "--poke16", "2900:08FC=1", "--poke16", "2900:08FD=1"]
     for f, x, y, k in USE_CLICKS:
         cmd += ["--click", "%d:%d,%d%s" % (f, x, y, "," + k if k else "")]
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
@@ -78,7 +82,7 @@ def run(d, word):
         print(r.stderr[-400:])
     w = open(wram, "rb").read()
     hp = [w[0x099A + 2 * n] | w[0x099B + 2 * n] << 8 for n in range(5)]
-    return w[0x157E:0x1582], hp, w[0xF24C:0xF24C + 20]
+    return w[0x157E:0x1582], hp, w[0xF24C:0xF24C + 20], w
 
 
 with tempfile.TemporaryDirectory(prefix="ogre_itemeffect_") as d:
@@ -103,5 +107,17 @@ with tempfile.TemporaryDirectory(prefix="ogre_itemeffect_") as d:
     dl = [b - a for a, b in zip(own[2], stat[2]) if a != b]
     check("STR 7 (own raise_str 7) raises one strength byte by exactly 7: %s" % dl, dl == [7])
     check("STR 7 is used up: %s" % stat[0].hex(), stat[0][:2] == b"\0\0")
+
+    # OGRE-87: kinds without an amount do exactly what the original item does: the same run with the template item gives
+    # the same unit and army state ($0700..$14FF; the item name text differs), the item is used up, and the use changed something against not using one.
+    for name, own_id, tpl_id, dead in (("HP UP X (hp_up)", 205, 158, False), ("CURE X (cure)", 206, 165, False),
+                                       ("REVIVE X (revive)", 207, 167, True)):
+        a = run(d, own_id + 256, dead)
+        t = run(d, tpl_id + 256, dead)
+        n = run(d, 0, dead)
+        ndiff = [i for i in range(0x700, 0x1500) if a[3][i] != t[3][i]]
+        check("%s: same unit and army state as the original item (differing bytes: %s)" % (name, ndiff[:8]), not ndiff)
+        check("%s is used up: %s" % (name, a[0].hex()), a[0][:2] == b"\0\0")
+        check("%s changes the game state against no use" % name, a[3][0x700:0x1500] != n[3][0x700:0x1500])
 
 sys.exit(1 if fail else 0)

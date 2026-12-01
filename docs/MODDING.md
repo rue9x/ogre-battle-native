@@ -260,8 +260,10 @@ overlay"). Rules:
   `raise_str`, `raise_agi`, `raise_int` (add `amount` to the stat, as STR., AGI., INT.) or `raise_cha`, `raise_ali`, `raise_luk`
   (as CHA., ALI., LUK., capped at 100); `amount` is 1..255 and is needed with `effect`. Unlike the originals (HEAL always 100,
   stat items a random 5..10) the amount is fixed. `effect` and `like` together, an unknown kind, an amount outside 1..255 or an
-  `amount` without `effect` are errors that name the file and line. Both columns exist for new items only. Other original kinds
-  (CURE, REVIVE, ...) have no amount: use `like`.
+  `amount` without `effect` are errors that name the file and line. Both columns exist for new items only. The kinds `hp_up`
+  (as HP., raises the maximum HP by the original random value), `cure` (as CURE) and `revive` (as REVIVE) have no amount: the
+  original routine decides, and an `amount` with them is an error. The other original use items (class and quest items, ALL
+  HEAL, ...) depend on stage state and are not effect kinds: copy them with `like` if their flow works.
 - Ids must be consecutive from 201 over all mods (a gap is an error), at most 254. An id above 254 is an error.
 - A later mod can change single cells of an existing new item (partial rows, empty cells are skipped), like for the
   original rows.

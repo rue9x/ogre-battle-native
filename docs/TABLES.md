@@ -409,7 +409,17 @@ in bank 06: HEAL `06:9AF5`, STR. `06:99BB`, AGI. `06:99E5`, INT. `06:9A0F`, CHA.
   entry after a use or a cancel) drops the pending effect. The original routines do the rest (message, target pick, use up).
 - Checked in game (`tests/run_item_effect_check.py`, CTest `item_effect`, `stage0-start.state`): HEAL restores 100 to one character,
   item 203 (heal_hp 37) exactly 37, STR. raises one strength byte by 5..10, item 204 (raise_str 7) by exactly 7; both used up.
-- Limits: HP+ (HP. 158 uses a different routine), CURE, REVIVE and the other kinds have no amount here.
+- Limits: HP. (158) has a random amount of its own routine, see below.
+
+### Amount-less effect kinds: `hp_up`, `cure`, `revive` (OGRE-87)
+
+Kinds 8..10 of `effect` (`ITEMEXT_FIRST_PLAIN`): `item_use` stores the template id (HP. 158 `06:9970`, CURE 165 `06:9AB5`, REVIVE 167
+`06:9BD5`) and nothing else; the amount hooks do not act on them (`hook_stat_amount` only for kinds 2..7). `amount` with them is an error.
+- Checked in game (`item_effect`, `stage0-start.state`, characters 1..4 set dead for REVIVE): the same run with the original item and
+  with the new item gives equal unit and army state (`$0700..$14FF`), the item is used up, and the state differs from no use.
+- Limits: HP. keeps its random amount. ALL HEAL (169, `06:A424`) goes through the flow of `06:8C35` and reads battle/stage state
+  (`$04EE`, `$0422`); the original item did not complete in the test state either, so it is not a kind. The remaining use ids (150s,
+  170..183: class change, quest and summon items) depend on stage state; use `like` for them.
 
 ## Id bounds seen in code (class)
 

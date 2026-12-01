@@ -194,6 +194,9 @@ int main(void) {
             {"heal_hp\t\t", "m/items.tsv:2: new item 201 has an 'effect' and needs an 'amount'"},
             {"\t5\t", "m/items.tsv:2: new item 201 has an 'amount' without an 'effect'"},
             {"heal_hp\t5\t166", "m/items.tsv:2: new item 201 has both 'like' and 'effect'"},
+            {"cure\t5\t", "m/items.tsv:2: new item 201: effect 'cure' has no amount"},       // OGRE-87
+            {"revive\t1\t", "m/items.tsv:2: new item 201: effect 'revive' has no amount"},
+            {"cure\t\t165", "m/items.tsv:2: new item 201 has both 'like' and 'effect'"},
         };
         for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
             char row[512];
@@ -211,6 +214,22 @@ int main(void) {
         CHECK(itemext_effect(&g_itemext, 201, &tpl, &amt) == 1 && tpl == 166 && amt == 37);
         CHECK(itemext_effect(&g_itemext, 202, &tpl, &amt) == 2 && tpl == 159 && amt == 7);
         CHECK(itemext_effect(&g_itemext, 203, &tpl, &amt) == 0 && itemext_like(&g_itemext, 203) == 5);
+        // kinds without an amount (OGRE-87)
+        itemext_reset();
+        snprintf(row, sizeof row, "%s201%shp_up\t\t\n202%scure\t\t\n203%srevive\t\t\n", H, R, R, R);
+        CHECK(itemext_split(row, "m/items.tsv", &rest, err, sizeof err) == 0);
+        free(rest);
+        CHECK(itemext_finalize(&g_itemext, err, sizeof err) == 0);
+        CHECK(itemext_effect(&g_itemext, 201, &tpl, &amt) == 8 && tpl == 158 && amt == 0);
+        CHECK(itemext_effect(&g_itemext, 202, &tpl, &amt) == 9 && tpl == 165);
+        CHECK(itemext_effect(&g_itemext, 203, &tpl, &amt) == 10 && tpl == 167);
+        {
+            char r2[512];
+            snprintf(r2, sizeof r2, "id\tname\tvalue\teffect\n");
+            itemext_reset();
+            snprintf(r2, sizeof r2, "%s201%sall_heal\t\t\n", H, R);
+            CHECK(itemext_split(r2, "m/items.tsv", &rest, err, sizeof err) == -1 && strstr(err, "'all_heal' is not an effect kind"));
+        }
         // an original row cannot have an effect
         itemext_reset();
         snprintf(row, sizeof row, "id\tname\tvalue\teffect\tamount\n5\tA\t1\theal_hp\t5\n");

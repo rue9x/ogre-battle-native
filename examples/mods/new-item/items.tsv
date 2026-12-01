@@ -1,9 +1,12 @@
 # A new item: ids 201..254 are new rows. Every column is required except type (0..12, default 12), like and description
 # (like = an original item id 1..200: the new item has the use effect and the equip rule of that item; empty = none;
 # description = markup text, {NL} = new line; shown with Select in a shop list; empty = none).
-# effect + amount = an own use effect from the ITEMS menu instead of like: heal_hp, raise_str, raise_agi, raise_int, raise_cha, raise_ali, raise_luk, amount 1..255 (not together with like).
+# effect + amount = an own use effect from the ITEMS menu instead of like: heal_hp, raise_str, raise_agi, raise_int, raise_cha, raise_ali, raise_luk, amount 1..255 (not together with like); hp_up, cure, revive have no amount (the original routine does it all).
 id	name	value	str	int	res_physical	res_fire	res_cold	res_lightning	res_black	res_white	type	description	effect	amount	like
 201	NEW SWORD	1234	11	-3	5	0	0	0	0	0	0	"New Sword"{NL}A blade made by a mod.{NL}STR+11,INT-3			1
 202	NEW HEAL	300	0	0	0	0	0	0	0	0	12	"New Heal"{NL}Works like HEAL.			166
 203	HEAL 37	250	0	0	0	0	0	0	0	0	12	"Heal 37"{NL}Restores 37 HP.	heal_hp	37	
 204	STR 7	900	0	0	0	0	0	0	0	0	12	"Strength 7"{NL}Raises STR by 7.	raise_str	7	
+205	HP UP X	800	0	0	0	0	0	0	0	0	12	"Hp Up X"{NL}Raises maximum HP.	hp_up		
+206	CURE X	200	0	0	0	0	0	0	0	0	12	"Cure X"{NL}Cures a status.	cure		
+207	REVIVE X	500	0	0	0	0	0	0	0	0	12	"Revive X"{NL}Revives a dead unit.	revive		

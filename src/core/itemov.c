@@ -47,7 +47,7 @@ static int hook_item_use(void) {
     int id = (int)(cpu.a & 0xff), like = itemext_like(&g_itemext, id), tpl, amount;
     g_pend_kind = 0;
     int kind = itemext_effect(&g_itemext, id, &tpl, &amount);
-    if (kind) { like = tpl; g_pend_kind = kind; g_pend_amount = amount; }
+    if (kind) { like = tpl; g_pend_kind = kind; g_pend_amount = amount; }   // kinds from ITEMEXT_FIRST_PLAIN on: the template alone
     if (like) cpu.a = (cpu.a & 0xff00) | (uint32_t)like;
     return 0;                                 // the original STA $03AE runs with the template id
 }
@@ -70,7 +70,7 @@ static int hook_heal_amount(void) {
 // 06:A89E: the random 5..10 that STR., AGI., INT. (06:A891) and CHA., ALI., LUK. (06:A882) add to the stat. With a
 // pending raise_* the amount is the item's: return it in A (the routine ends with CLC, so is the carry) and RTS.
 static int hook_stat_amount(void) {
-    if (g_pend_kind < 2) return 0;
+    if (g_pend_kind < 2 || g_pend_kind >= ITEMEXT_FIRST_PLAIN) return 0;
     cpu.a = (cpu.a & 0xff00) | (uint32_t)g_pend_amount;
     cpu.fz = 0;
     cpu.fn = (g_pend_amount & 0x80) != 0;

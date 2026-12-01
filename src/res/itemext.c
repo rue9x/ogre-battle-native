@@ -64,6 +64,7 @@ static int parse_num(const char *s, long *v) {
 static const struct { const char *name; uint8_t like; } effects[ITEMEXT_EFFECTS] = {
     {NULL, 0}, {"heal_hp", 166}, {"raise_str", 159}, {"raise_agi", 160}, {"raise_int", 161}, {"raise_cha", 162},
     {"raise_ali", 163}, {"raise_luk", 164},
+    {"hp_up", 158}, {"cure", 165}, {"revive", 167},      // no amount: the original routine alone (OGRE-87)
 };
 
 static int effect_by_name(const char *n) {
@@ -72,7 +73,7 @@ static int effect_by_name(const char *n) {
 }
 
 static const char *effect_list(void) {
-    return "heal_hp, raise_str, raise_agi, raise_int, raise_cha, raise_ali, raise_luk";
+    return "heal_hp, raise_str, raise_agi, raise_int, raise_cha, raise_ali, raise_luk, hp_up, cure, revive";
 }
 
 int itemext_split(const char *text, const char *label, char **out, char *err, size_t errlen) {
@@ -242,7 +243,11 @@ int itemext_split(const char *text, const char *label, char **out, char *err, si
                 seterr(err, errlen, "%s:%d: new item %ld has both 'like' and 'effect' (use one: like copies an original item, effect has its own amount)", label, lineno, id);
                 goto done;
             }
-            if (x->effect[ix] && !x->amount[ix]) {
+            if (x->effect[ix] >= ITEMEXT_FIRST_PLAIN && x->amount[ix]) {
+                seterr(err, errlen, "%s:%d: new item %ld: effect '%s' has no amount (the original routine decides; remove the 'amount')", label, lineno, id, effects[x->effect[ix]].name);
+                goto done;
+            }
+            if (x->effect[ix] && x->effect[ix] < ITEMEXT_FIRST_PLAIN && !x->amount[ix]) {
                 seterr(err, errlen, "%s:%d: new item %ld has an 'effect' and needs an 'amount' (1..%d)", label, lineno, id, ITEMEXT_AMOUNT_MAX);
                 goto done;
             }
