@@ -23,7 +23,7 @@
 //            unlock rule and let the original loop treat it like the markers of stages 0..28
 //
 // The story of the stage (OGRE-71) is served the same way: the dialogue block pointer (00:FEB3), the script pointers and
-// lists (07:8782, 07:87BE, 07:84AE, 07:87FA), the town records (05:D227), the shop rows (07:CACA), the music type
+// lists (07:8782, 07:87BE, 07:84AE, 07:87FA), the town records (05:D227), the shop rows (07:CACA), the encounter row (05:E69F), the music type
 // (05:D443) and one row of scene_music (05:AB26) are shadowed while the stage is active, and the windows hold what they
 // point at. Native parts: the opening script (00:AC21, the top of the stage's main loop: once the screen is on it runs the
 // script of the stage file's `opening` the way a boss meeting runs its script), the state of the towns (05:83A8 loads it, 05:83EF
@@ -216,6 +216,7 @@ void stageov_mem_init(void) {
     if (x->has_music) null_page(0x05, 0xA);                                     // 05:AB26 scene_music
     if (x->town_scripts || x->list2_scripts || (x->has_events && (x->ev.has_start || x->ev.has_script2)))
         null_page(0x07, 0x8);                                                   // 07:84AE, 07:8782, 07:87BE, 07:87FA
+    if (x->has_encounters) null_page(0x05, 0xE);                                // 05:E69F encounters
     if (x->shops_set) null_page(0x07, 0xC);                                     // 07:CACA shops
 }
 

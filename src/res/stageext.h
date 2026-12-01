@@ -68,6 +68,8 @@ typedef struct {
     int town_namelen[STAGEEXT_TOWNS_MAX]; // 0 = the record's name_ref is raw
     uint32_t shops_set;                   // bit r: row r of the shop table is replaced
     uint8_t shops[STAGEEXT_SHOP_ROWS][5];
+    int has_encounters;                   // OGRE-89: the row of `encounters` (3 x terrain, level, class) of the new stage
+    uint8_t encounters[9];
     // built by stageext_finalize
     uint8_t win[STAGEEXT_WIN_BANKS][STAGEEXT_WIN_SIZE];   // banks 05..0A: roster at 6000, then the map blocks
     uint16_t win_used[STAGEEXT_WIN_BANKS];

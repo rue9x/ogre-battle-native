@@ -24,6 +24,7 @@ StageExt g_stageext;
 #define TOWN_SCRIPTS 0x84AEu      // 07:84AE, one word per stage: the list of town scripts
 #define LIST2_SCRIPTS 0x87FAu     // 07:87FA, one word per stage: the second list
 #define SHOP_TABLE 0xCACAu        // 07:CACA, 5 bytes per shop number
+#define ENCOUNTER_TABLE 0xE69Fu   // 05:E69F, 9 bytes per stage: 3 x (terrain, level, class); 05:D38F points at the rows
 #define DIALOGUE_PTR 0xFEB3u      // 00:FEB3, 3 bytes per stage: the dialogue block (117 + stage)
 #define DIALOGUE_FIRST 117
 
@@ -277,6 +278,57 @@ static int parse_shops(const char *text, const char *label, StageExt *x, char *e
     return 0;
 }
 
+// Encounters TSV: a header with terrain1 level1 class1 .. terrain3 level3 class3 (the columns of `encounters`; an `id` column is
+// ignored) and one row, the 3 neutral monsters of the new stage.
+static int parse_encounters(const char *text, const char *label, StageExt *x, char *err, size_t errlen) {
+    static const char *const cols[9] = { "terrain1", "level1", "class1", "terrain2", "level2", "class2", "terrain3", "level3", "class3" };
+    int hdr = 0, line = 0, colidx[16], ncol = 0, seen[9] = { 0 }, rows = 0;
+    for (const char *p = text; *p;) {
+        const char *nl = strchr(p, '\n');
+        size_t n = nl ? (size_t)(nl - p) : strlen(p);
+        line++;
+        char buf[512];
+        size_t m = n < sizeof buf - 1 ? n : sizeof buf - 1;
+        memcpy(buf, p, m);
+        buf[m] = 0;
+        p += n + (nl ? 1 : 0);
+        if (m && buf[m - 1] == '\r') buf[--m] = 0;
+        if (!m || buf[0] == '#') continue;
+        char *cell[16];
+        int nc = split_tabs(buf, cell, 16);
+        if (nc < 0) { seterr(err, errlen, "%s:%d: too many columns", label, line); return -1; }
+        if (!hdr) {
+            hdr = 1;
+            ncol = nc;
+            for (int i = 0; i < nc; i++) {
+                colidx[i] = -2;
+                if (!strcmp(cell[i], "id")) continue;
+                for (int k = 0; k < 9; k++)
+                    if (!strcmp(cell[i], cols[k])) { colidx[i] = k; seen[k] = 1; }
+                if (colidx[i] == -2) { seterr(err, errlen, "%s:%d: unknown column '%s'", label, line, cell[i]); return -1; }
+            }
+            for (int k = 0; k < 9; k++)
+                if (!seen[k]) { seterr(err, errlen, "%s:%d: missing column '%s'", label, line, cols[k]); return -1; }
+            continue;
+        }
+        if (nc != ncol) { seterr(err, errlen, "%s:%d: expected %d columns, found %d", label, line, ncol, nc); return -1; }
+        if (++rows > 1) { seterr(err, errlen, "%s:%d: the new stage has one row of encounters, found a second", label, line); return -1; }
+        for (int i = 0; i < nc; i++) {
+            long v;
+            if (colidx[i] < 0) continue;
+            if (parse_int(cell[i], 0, 255, &v) != 0) {
+                seterr(err, errlen, "%s:%d: column '%s': '%s' is not a number 0..255", label, line, cols[colidx[i]], cell[i]);
+                return -1;
+            }
+            x->encounters[colidx[i]] = (uint8_t)v;
+        }
+    }
+    if (!hdr) { seterr(err, errlen, "%s: no header line", label); return -1; }
+    if (!rows) { seterr(err, errlen, "%s: no encounter row", label); return -1; }
+    x->has_encounters = 1;
+    return 0;
+}
+
 int stageext_load(const char *dir, const char *label, const char *text, char *err, size_t errlen) {
     Ini ini;
     char e[300];
@@ -288,11 +340,11 @@ int stageext_load(const char *dir, const char *label, const char *text, char *er
     int rc = -1;
     StageExt x;
     memset(&x, 0, sizeof x);
-    char *maptext = NULL, *unitstext = NULL, *townstext = NULL, *shopstext = NULL, *evtext = NULL;
+    char *maptext = NULL, *unitstext = NULL, *townstext = NULL, *shopstext = NULL, *enctext = NULL, *evtext = NULL;
     if (!s) { seterr(err, errlen, "%s: no [stage] section", label); goto done; }
     for (int i = 0; i < s->npairs; i++) {
         static const char *const known[] = { "name", "title", "base", "unlock_after", "x", "y", "label", "map", "units",
-                                          "dialogue", "events", "music", "towns", "shops", NULL };
+                                          "dialogue", "events", "music", "towns", "shops", "encounters", NULL };
         int ok = 0;
         for (int k = 0; known[k]; k++) ok |= !strcmp(s->pairs[i].key, known[k]);
         if (!ok) { seterr(err, errlen, "%s:%d: unknown key '%s' in [stage]", label, s->line, s->pairs[i].key); goto done; }
@@ -386,6 +438,10 @@ int stageext_load(const char *dir, const char *label, const char *text, char *er
         if (read_text(dir, v, label, &shopstext, err, errlen) != 0) goto done;
         if (parse_shops(shopstext, v, &x, err, errlen) != 0) goto done;
     }
+    if ((v = ini_get(s, "encounters"))) {
+        if (read_text(dir, v, label, &enctext, err, errlen) != 0) goto done;
+        if (parse_encounters(enctext, v, &x, err, errlen) != 0) goto done;
+    }
     snprintf(x.src, sizeof x.src, "%s", label);
     x.defined = 1;
     stageext_reset();
@@ -401,6 +457,7 @@ done:
     free(unitstext);
     free(townstext);
     free(shopstext);
+    free(enctext);
     free(evtext);
     ini_free(&ini);
     return rc;
@@ -633,6 +690,7 @@ int stageext_shadow(const StageExt *x, uint32_t bank, uint32_t addr, uint8_t *ou
             put16(w, STAGEEXT_WIN_BASE);
             if (row_byte(addr, ROSTER_PTR + 2 * b, w, 2, out)) return 1;
         }
+        if (x->has_encounters && row_byte(addr, ENCOUNTER_TABLE + 9 * b, x->encounters, 9, out)) return 1;
         if (x->town_list) {
             put16(w, x->town_list);
             if (row_byte(addr, TOWN_LIST_PTR + 2 * b, w, 2, out)) return 1;

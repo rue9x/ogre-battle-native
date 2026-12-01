@@ -178,6 +178,21 @@ int main(void) {
     CHECK(load(dir, "[stage]\nbase = 1\ntowns = t5.tsv\n", err) != 0 && strstr(err, "t5.tsv:2") && strstr(err, "not both"));
     put(dir, "s1.tsv", "shop\titem1\titem2\titem3\titem4\titem5\n30\t1\t1\t1\t1\t1\n");
     CHECK(load(dir, "[stage]\nbase = 1\nshops = s1.tsv\n", err) != 0 && strstr(err, "s1.tsv:2") && strstr(err, "shop"));
+    // OGRE-89: the encounter row (05:E69F + 9 * base) of the new stage
+    put(dir, "e1.tsv", "id\tterrain1\tlevel1\tclass1\tterrain2\tlevel2\tclass2\tterrain3\tlevel3\tclass3\n0\t1\t2\t3\t4\t5\t6\t7\t8\t9\n");
+    CHECK(load(dir, "[stage]\nbase = 2\nencounters = e1.tsv\n", err) == 0 && g_stageext.has_encounters);
+    CHECK(stageext_finalize(&g_stageext, NULL, NULL, err, sizeof err) == 0);
+    for (int k = 0; k < 9; k++)
+        CHECK(stageext_shadow(&g_stageext, 5, 0xE69F + 18 + k, &v) == 1 && v == k + 1);
+    CHECK(!stageext_shadow(&g_stageext, 5, 0xE69F + 17, &v) && !stageext_shadow(&g_stageext, 5, 0xE69F + 27, &v));
+    put(dir, "e2.tsv", "terrain1\tlevel1\tclass1\tterrain2\tlevel2\tclass2\tterrain3\tlevel3\tclass3\n1\t2\t3\t4\t5\t256\t7\t8\t9\n");
+    CHECK(load(dir, "[stage]\nbase = 2\nencounters = e2.tsv\n", err) != 0 && strstr(err, "e2.tsv:2") && strstr(err, "class2"));
+    put(dir, "e3.tsv", "terrain1\tlevel1\tclass1\n1\t2\t3\n");
+    CHECK(load(dir, "[stage]\nbase = 2\nencounters = e3.tsv\n", err) != 0 && strstr(err, "e3.tsv:1") && strstr(err, "missing column"));
+    put(dir, "e4.tsv", "terrain1\tlevel1\tclass1\tterrain2\tlevel2\tclass2\tterrain3\tlevel3\tclass3\n1\t2\t3\t4\t5\t6\t7\t8\t9\n1\t2\t3\t4\t5\t6\t7\t8\t9\n");
+    CHECK(load(dir, "[stage]\nbase = 2\nencounters = e4.tsv\n", err) != 0 && strstr(err, "e4.tsv:3"));
+    CHECK(load(dir, "[stage]\nbase = 2\n", err) == 0 && !g_stageext.has_encounters &&
+          stageext_finalize(&g_stageext, NULL, NULL, err, sizeof err) == 0 && !stageext_shadow(&g_stageext, 5, 0xE69F + 18, &v));
     CHECK(load(dir, "[stage]\nbase = 1\nmusic = 9\n", err) != 0 && strstr(err, "music"));
     CHECK(load(dir, "[stage]\nbase = 1\nmusic = 9 300\n", err) != 0 && strstr(err, "music"));
 

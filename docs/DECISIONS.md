@@ -83,6 +83,6 @@ parser of the partial events form, `dialogue_build`, the 9-byte record of `citie
 the state of its towns and the cursor on the world map need three more native blocks. The scripts and the records are in windows, so a mod
 can have more towns than the base stage (up to the 20 the stage loader's arrays hold) and its own shop rows without a bigger table.
 
-**Cost and limits:** one new stage; the stage plays with the base stage's rules, encounters, tile set and terrain; a mod that
+**Cost and limits:** one new stage; the stage plays with the base stage's rules, tile set and terrain; a mod that
 wants another set of those picks another base. A new map is at most 6 windows of 8 KB of compressed blocks. See
 docs/CAMPAIGN.md "Adding a stage" for what is and is not replaceable.

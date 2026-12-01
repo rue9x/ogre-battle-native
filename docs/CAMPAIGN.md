@@ -310,10 +310,11 @@ the towns, music, scripts, rules and the clear test all read the base stage's ta
 | music (OGRE-71) | shadow of the music type `05:D443 + base` (type 6) and of row 25 of `scene_music` (`05:AB26 + 50`: upload, head) | verified (game): `--trace-call 0C:8062` shows the upload |
 | towns (OGRE-71) | shadow of the town list pointer `05:D227 + 2 * base` -> records in `05:6000..`, names as a word in bank 09 (`09:6000..`) that points at the string; the stage loader's arrays hold 20 records | verified (game): `$1603`, `$1B85`, `$1BAD` hold the mod's records |
 | shops (OGRE-71) | shadow of the rows of the shop table `07:CACA` (5 item ids per shop number 0..29) that the mod replaces; a town's `shop` column is the row | verified (unit test: shadow rows); the shop screen was not opened in a run |
+| encounters (OGRE-89) | shadow of the 9 bytes of the base stage's row of `encounters` at `05:E69F + 9 * base` (3 records of terrain, level, class; the stage loader reads the row pointer `05:D38F` into `$1600`, `05:91E8` picks a record and creates the unit through `05:916D`). Without the key the base stage's row is read | verified (game): `05:916D` gets the mod's classes on the new stage and the base stage's own afterwards; unit test: parsing, errors and the shadow row |
 | state of the towns | native: `05:83A8` loads and `05:83EF` saves the 40 + 20 bytes of `7E:8600 + 40 * stage` / `7E:8AB0 + 20 * stage`; while the stage is active the first starts from the state of a new game and the second does nothing, so the base stage's own state is never touched | verified (code) |
 | world-map cursor | native: `04:ABAC` puts the cursor on the location of stage `$15FC`; after the new stage `$15FC` is 29 for that routine (object 32, the new stage's own location) and the base stage again at its RTS `04:ABEE` | verified (game): label frame 40 after the clear |
 
-Not replaceable (the base stage's are used): encounters, rules, tile set and terrain, the number of units the stage counts
+Not replaceable (the base stage's are used): rules, tile set and terrain, the number of units the stage counts
 (`05:D425`), the list of unit slots the stage can use. Towns: a map with more towns than the base stage needs town tiles of its own
 (GRAPHICS.md, values 22..25); the records follow the order of the locations the map scan finds (OGRE-71 gives up to 20 records, the
 size of the stage loader's arrays, and a clear error beyond that).

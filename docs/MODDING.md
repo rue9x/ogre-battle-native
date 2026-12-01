@@ -611,6 +611,7 @@ dialogue = dialogue.tsv   ; lines for the stage's dialogue block (as in "Stage d
 events = events.txt       ; its scripts: opening, boss meeting, after the battle, towns (see below)
 towns = towns.tsv         ; its town records (names, people, shops), 2..20 rows
 shops = shops.tsv         ; shop rows that differ from the base stage's, this stage only
+encounters = enc.tsv      ; its three neutral monsters (terrain, level, class), this stage only
 music = 9 1               ; its song: upload id (song + 4) and head, as in `scene_music`
 ```
 
@@ -653,6 +654,9 @@ reports the overlap).
     new game and is not saved: playing the new stage never changes the base stage's.
   - `shops`: a TSV with `shop` (0..29) and `item1` .. `item5` (item ids). Each row replaces that shop number for this stage only; the
     towns above name the shop number.
+  - `encounters` (OGRE-89): a TSV with the columns of the `encounters` table (`terrain1`, `level1`, `class1` .. `terrain3`, `level3`, `class3`, each
+    0..255; an `id` column is ignored) and exactly one row: the neutral monsters met on this stage's map. `class` can be a new class. The base
+    stage's row is not changed. Without the key the base stage's row is used.
   - `music`: two numbers, the upload id (song number + 4, as in `scene_music`; 255 keeps the running song) and the head. The stage uses
     music type 6, so the stage plays this row instead of the base stage's song (battle music is the game's). A base stage of music type 0
     (stages 16, 25, 26, 27) also loses its HDMA table choice (`00:B9E3` tests type 0), so pick another base for a custom song.

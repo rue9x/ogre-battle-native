@@ -23,6 +23,7 @@ and by the traces of the game's own routines:
   8. the base stage played normally with the mod installed: no overlay, its own dialogue, towns and song
   9. with ogre.state (optional 5th argument): a boss meeting (the unit meets enemy unit $14) runs the mod's own script and shows
      its own dialogue; without the overlay the original script runs
+ 8b. (OGRE-89) the encounter routine creates units of the mod's own encounter row on the new stage and of stage 1's own on the base stage
  10. with a recompiled build (optional 4th argument) the per-frame hashes equal those of --interp for the route to the
      stage start, the opening and a town visit
 """
@@ -164,6 +165,27 @@ check(w[0x1603] == 5 and word(w, 0x1BAD) == 9962 and word(w, 0x1B85) >= 0x8000, 
 check(uploads(err) and uploads(err)[0] == 8, "base stage: its own song (upload %s)" % uploads(err)[:2])
 check(b"Orrin" not in bytes(w[0xD028:0xD028 + 9000]), "base stage: none of the mod's dialogue")
 check(w[0x7BA + 100] != 24 and w[0x15FE] | w[0x15FF] << 8 != 0x6000, "base stage: its own roster")
+
+# 8b. random encounters (OGRE-89): the game's encounter routine 05:91E8 picks one of the three records at the row pointer read
+# from 05:D38F (+ 2 * stage) and creates the unit through 05:916D with A = the record's class. The example's row has classes 38,
+# 63, 49; stage 1's own row has 37, 62, 48. Eight calls at frames after the stage started, the classes read from the trace.
+def encounter_classes(log):
+    return [int(a, 16) & 0xFF for a in re.findall(r"call 05:916D .* A=([0-9A-F]{4}) ", log)]
+
+
+calls = []
+for i in range(8):
+    calls += ["--call", "%d:05:91E8:0:6E:0" % (10300 + 30 * i)]
+w, _, err, _ = run("enc_mod", 10700, extra_script=MASH,
+                   flags=["--poke16", "7250:1723=1", "--auto-dismiss", "--trace-call", "05:916D"] + calls)
+cl = encounter_classes(err)
+check(w[ACTIVE] == 1 and len(cl) == 8 and set(cl) <= {38, 63, 49} and len(set(cl)) >= 2,
+      "new stage: the encounter units come from the mod's row (classes %s)" % cl)
+w, _, err, _ = run("enc_base", 10700, route=ROUTE_BASE, extra_script=MASH,
+                   flags=["--poke16", "7250:1723=1", "--auto-dismiss", "--trace-call", "05:916D"] + calls)
+cl = encounter_classes(err)
+check(w[ACTIVE] == 0 and len(cl) == 8 and set(cl) <= {37, 62, 48} and len(set(cl)) >= 2,
+      "base stage afterwards: its own encounters (classes %s)" % cl)
 
 # 5. cleared, 6. Data Save and Continue
 usr = os.path.join(tmp, "user_save")
