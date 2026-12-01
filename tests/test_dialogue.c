@@ -1,12 +1,16 @@
 // Stage dialogue blocks: TSV decode, overlay, rebuild, in-place / relocated placement, limits,
 // and the [dialogue] mod section (synthetic image, no game data).
+#include <stdio.h>
 #include <stdlib.h>
+#include <unistd.h>
 #include <string.h>
 #include "check.h"
 #include "mod/mod.h"
 #include "res/dialogue.h"
 #include "res/fsutil.h"
 #include "res/lz.h"
+#include "res/lzblock.h"
+#include "res/stageext.h"
 
 #define IMG 0x180000u
 #define PTR(b) (0x7D54u + 3 * (b))
@@ -150,6 +154,44 @@ int main(int argc, char **argv) {
         t = decode(img, size, 117);
         CHECK(t && strstr(t, "\n1\tsmall\n") && strstr(t, "\n2\tlast line\n"));
         free(t);
+    }
+
+    // OGRE-88: the dialogue of a [new_stage] over 8449 bytes is stored uncompressed in the added area; the block pointer
+    // shadow points there; past the limit the error names the file and the bytes too many
+    {
+        static char big_dlg[40000];
+        char dir[] = "/tmp/ogre_dlg88_XXXXXX", p[400];
+        CHECK(mkdtemp(dir) != NULL);
+        for (int pass = 0; pass < 2; pass++) {
+            size_t g = (size_t)sprintf(big_dlg, "id\ttext\n1\t");
+            unsigned q = 7;
+            int n = pass ? 33000 : 9300;
+            for (int i = 0; i < n; i++) { q = q * 1103515245u + 12345u; big_dlg[g++] = (char)('a' + (q >> 16) % 26); }
+            g += (size_t)sprintf(big_dlg + g, "\n2\tlast line\n");
+            snprintf(p, sizeof p, "%s/d.tsv", dir);
+            FILE *f = fopen(p, "wb");
+            CHECK(f != NULL);
+            fputs(big_dlg, f);
+            fclose(f);
+            lzblock_extra_reset();
+            stageext_reset();
+            CHECK(stageext_load(dir, "mods/t/stage.ini", "[stage]\nbase = 0\ndialogue = d.tsv\n", err, sizeof err) == 0);
+            uint8_t *im2 = malloc(size);
+            memcpy(im2, img, size);
+            size_t sz2 = size;
+            int rc = stageext_finalize(&g_stageext, &im2, &sz2, err, sizeof err);
+            if (!pass) {
+                uint8_t v[3];
+                CHECK(rc == 0 && g_stageext.has_dlg_ptr);
+                memcpy(v, g_stageext.dlg_ptr, 3);
+                unsigned at = ((unsigned)v[2] << 15) | (v[1] & 0x7Fu) << 8 | v[0];
+                unsigned bs = im2[at] | im2[at + 1] << 8;
+                CHECK(v[2] >= 0x30 && (v[1] & 0x80) && bs > DLG_ORIG_MAX && im2[at + 2] == 0 && im2[at + 3] == 0);
+            } else {
+                CHECK(rc == -1 && strstr(err, "d.tsv") && strstr(err, "limit is 32764") && strstr(err, "bytes too many"));
+            }
+            free(im2);
+        }
     }
 
     // errors leave the image untouched

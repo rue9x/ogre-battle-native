@@ -692,7 +692,7 @@ table (2 bytes per string) and one END per string. The error message names the f
 holds 8449 bytes (the largest original block), so a block over that size is not packed: it is stored uncompressed
 in the added area and the engine hands the text engine the address of each string in the image. Nothing changes for a
 block of 8449 bytes or less. Example: `examples/mods/long-block` (block 148, about 10 KB unpacked; in game `long_block`).
-The dialogue block of a `[new_stage]` is unpacked by the game itself and keeps the 8449 byte limit. Edit one string's
+The dialogue of a `[new_stage]` (its `dialogue` file) follows the same rule and the same 32764 byte limit; over 8449 bytes it is stored in the added area and the block pointer of the stage points there (in game `new_stage`). Edit one string's
 text only: keep `{VAR xx}`, `{MARK}` and other control codes the original line uses, and keep
 lines about 30 characters wide.
 

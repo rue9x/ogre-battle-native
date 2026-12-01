@@ -486,7 +486,7 @@ int mod_apply_all_report(const char *mods_dir, const TableSchema *const *schemas
     if (rc == 0 && itemext_finalize(&g_itemext, err, errlen) != 0) rc = -1;
     if (rc == 0 && classext_finalize(&g_classext, err, errlen) != 0) rc = -1;
     if (rc == 0 && sprites_check_classes(&g_classext, err, errlen) != 0) rc = -1;
-    if (rc == 0 && stageext_finalize(&g_stageext, *img, *size, err, errlen) != 0) rc = -1;
+    if (rc == 0 && stageext_finalize(&g_stageext, img, size, err, errlen) != 0) rc = -1;
     return rc;
 }
 
@@ -528,7 +528,7 @@ int mod_apply_all(const char *mods_dir, const TableSchema *const *schemas, int n
     if (rc == 0 && itemext_finalize(&g_itemext, err, errlen) != 0) rc = -1;
     if (rc == 0 && classext_finalize(&g_classext, err, errlen) != 0) rc = -1;
     if (rc == 0 && sprites_check_classes(&g_classext, err, errlen) != 0) rc = -1;
-    if (rc == 0 && stageext_finalize(&g_stageext, *img, *size, err, errlen) != 0) rc = -1;
+    if (rc == 0 && stageext_finalize(&g_stageext, img, size, err, errlen) != 0) rc = -1;
     if (rc == 0 && log && g_events_overflow.len)
         fprintf(log, "events: %u of %u bytes of the overflow area (07:%04X) hold event scripts that do not fit the ROM regions\n",
                 g_events_overflow.len, (unsigned)EVOVER_SIZE, (unsigned)EVOVER_LO);

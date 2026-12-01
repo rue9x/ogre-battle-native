@@ -90,7 +90,7 @@ int stageext_load(const char *dir, const char *label, const char *text, char *er
 
 // After all mods: build the windows. img / size is the program image after all mods (the dialogue block and the script
 // lists of the base stage are read from it); NULL builds what needs no image. Errors name the stage file.
-int stageext_finalize(StageExt *x, const uint8_t *img, size_t size, char *err, size_t errlen);
+int stageext_finalize(StageExt *x, uint8_t **img, size_t *size, char *err, size_t errlen);
 
 // Engine side. Byte of a window: bank (05..0A, 00 or 11, with or without bit 7) and the address; 1 and *out, or 0.
 int stageext_window(const StageExt *x, uint32_t bank, uint32_t addr, uint8_t *out);

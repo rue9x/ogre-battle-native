@@ -60,7 +60,7 @@ Done screens are listed in the README "Mouse" table; the screen-by-screen audit 
 
 - A mod cannot add a second new stage: the per-stage tables cannot grow and the overlay serves only stage id 30 (docs/CAMPAIGN.md 7).
 - A mod can give a new item its own amount for the original effect kinds (heal HP, raise a stat: `effect` + `amount`, in game `item_effect`); effect kinds that no original item has, and the other original kinds (cure, revive, ...), are not possible (docs/MODDING.md "New items").
-- A dialogue block a mod grows can be up to 32764 bytes unpacked (OGRE-84, `long_block`); the dialogue a mod gives the new stage (`[new_stage]`) is still unpacked by the game and stays within 8449 bytes.
+- A dialogue block a mod grows can be up to 32764 bytes unpacked (OGRE-84, `long_block`); the dialogue a mod gives the new stage (`[new_stage]`) can grow the same way (OGRE-88, in game `new_stage`).
 
 ## Milestone 5: platforms and release
 

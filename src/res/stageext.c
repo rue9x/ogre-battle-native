@@ -433,7 +433,7 @@ static void put16(uint8_t *p, unsigned v) {
     p[1] = (uint8_t)(v >> 8);
 }
 
-int stageext_finalize(StageExt *x, const uint8_t *img, size_t size, char *err, size_t errlen) {
+int stageext_finalize(StageExt *x, uint8_t **img, size_t *size, char *err, size_t errlen) {
     if (!x->defined) return 0;
     memset(x->win, 0, sizeof x->win);
     memset(x->win_used, 0, sizeof x->win_used);
@@ -460,7 +460,7 @@ int stageext_finalize(StageExt *x, const uint8_t *img, size_t size, char *err, s
         if (img) {
             char e[300];
             for (int k = 0; k < 2; k++)
-                if (events_base_list(img, size, x->base, k, base_list[k], &nbase[k], e, sizeof e) != 0) {
+                if (events_base_list(*img, *size, x->base, k, base_list[k], &nbase[k], e, sizeof e) != 0) {
                     seterr(err, errlen, "%s: %s", x->src, e);
                     return -1;
                 }
@@ -525,29 +525,36 @@ int stageext_finalize(StageExt *x, const uint8_t *img, size_t size, char *err, s
         uint8_t *nb;
         size_t nlen, clen;
         char e[300];
-        if (dialogue_build(img, size, DIALOGUE_FIRST + x->base, x->dialogue, x->dialogue_src, &nb, &nlen, e, sizeof e) != 0) {
+        if (dialogue_build(*img, *size, DIALOGUE_FIRST + x->base, x->dialogue, x->dialogue_src, &nb, &nlen, e, sizeof e) != 0) {
             seterr(err, errlen, "%s", e);
             return -1;
         }
-        if (nlen > DLG_ORIG_MAX) {   // a stage's dialogue is unpacked by the game itself
-            seterr(err, errlen, "%s: the dialogue is %zu bytes decompressed, the limit is %d (%zu bytes too many)",
-                   x->dialogue_src, nlen, DLG_ORIG_MAX, nlen - DLG_ORIG_MAX);
+        if (nlen > DLG_ORIG_MAX) {
+            // Over the game's unpack buffer: stored uncompressed in the added area of the image, where the hook on 05:9E85
+            // serves its strings (core/itemov.c); the block pointer is the image address (LoROM, bank 30..3F).
+            int k = lzblock_extra_add_raw(img, size, nb, nlen, x->dialogue_src, e, sizeof e);
             free(nb);
-            return -1;
-        }
-        uint8_t *cb = lz_compress(nb, nlen, &clen);
-        free(nb);
-        int b;
-        if (!cb) { seterr(err, errlen, "out of memory"); return -1; }
-        if (win_alloc(x, clen, &b, &off) != 0) {
-            seterr(err, errlen, "%s: the dialogue is %zu bytes compressed, too big for the stage overlay", x->dialogue_src, clen);
+            size_t at;
+            if (k < 0 || lzblock_extra_offset(k, &at) != 0) { seterr(err, errlen, "%s", e); return -1; }
+            put16(x->dlg_ptr, 0x8000 | (at & 0x7FFF));
+            x->dlg_ptr[2] = (uint8_t)(at >> 15);
+            x->has_dlg_ptr = 1;
+        } else {
+            uint8_t *cb = lz_compress(nb, nlen, &clen);
+            free(nb);
+            int b;
+            if (!cb) { seterr(err, errlen, "out of memory"); return -1; }
+            if (win_alloc(x, clen, &b, &off) != 0) {
+                seterr(err, errlen, "%s: the dialogue is %zu bytes compressed, too big for the stage overlay", x->dialogue_src, clen);
+                free(cb);
+                return -1;
+            }
+            memcpy(x->win[b] + off, cb, clen);
             free(cb);
-            return -1;
+            put16(x->dlg_ptr, STAGEEXT_WIN_BASE + off);
+            x->dlg_ptr[2] = (uint8_t)(STAGEEXT_WIN_FIRST_BANK + b);
+            x->has_dlg_ptr = 1;
         }
-        memcpy(x->win[b] + off, cb, clen);
-        free(cb);
-        put16(x->dlg_ptr, STAGEEXT_WIN_BASE + off);
-        x->dlg_ptr[2] = (uint8_t)(STAGEEXT_WIN_FIRST_BANK + b);
         x->has_dlg_ptr = 1;
     }
 

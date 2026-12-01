@@ -236,6 +236,27 @@ if state:
         else:
             check(scripts(p.stderr)[:1] == ["88E4"], "boss meeting without the overlay: the original script (%s)" % scripts(p.stderr)[:1])
             check(b"Orrin" not in bytes(wb[0xD028:0xD028 + 9000]), "boss meeting without the overlay: the original dialogue")
+    # 9b. a dialogue over 8449 unpacked bytes (OGRE-88): stored uncompressed in the added area and served by the hook on 05:9E85.
+    # String 1 is 9300 bytes, so string 2 starts past the game's unpack buffer; the lines are read with the game's own routine.
+    lb = os.path.join(tmp, "longdlg")
+    shutil.copytree(bm, lb, symlinks=True)
+    filler = "".join(chr(97 + (i * 7 + i // 5) % 26) for i in range(9300))
+    open(os.path.join(lb, "mods", "t", "d.tsv"), "w").write("id\ttext\n1\t%s\n2\tOrrin:You waded all this way{NL}for a pile of wet stone?\n"
+                                                             "3\tMira:Then we cross the water.\n" % filler)
+    o = os.path.join(tmp, "long_dlg")
+    os.makedirs(o)
+    cmd = [exe, "--data", lb, "--user", os.path.join(o, "user"), "--no-sram", "--interp", "--headless", "560", "--load-state", state,
+           "--poke16", "1:8F1F=1", "--poke16", "1:1666=255", "--call", "300:05:9E85:0:1", "--poke16", "339:1666=255",
+           "--call", "340:05:9E85:0:2", "--poke16", "379:1666=255", "--call", "380:05:9E85:0:3"]
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
+    rets = re.findall(r"call-ret A=(\w+) X=(\w+) .* mem:((?: \w\w){32})", p.stderr)
+    check(len(rets) == 3, "long dialogue: three string lookups ran (%d)" % len(rets))
+    if len(rets) == 3:
+        b = [int(r[0], 16) & 0xFF for r in rets]
+        x = [int(r[1], 16) for r in rets]
+        m = [bytes.fromhex(r[2]) for r in rets]
+        check(b[1] == b[0] >= 0x30 and x[1] - x[0] > 9300, "long dialogue: string 2 is served from the image, %d bytes after string 1 (bank %02X)" % (x[1] - x[0], b[1]))
+        check(m[1].startswith(b"Orrin:You waded all this way") and m[2].startswith(b"Mira:Then we cross"), "long dialogue: strings past 8449 bytes read correctly")
 else:
     print("skipped: ogre.state not given (the boss meeting check)")
 

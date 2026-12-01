@@ -44,7 +44,7 @@ int main(void) {
     CHECK(x->defined && x->base == 1 && x->namelen == 13 && !memcmp(x->name, "The Pond Keep", 13) && x->titlelen == 7);
     CHECK(x->unlock == (1u << 0 | 1u << 3) && x->has_pos && x->x == 216 && x->y == 150 && !strcmp(x->label, "@25 C6:6 8E"));
     CHECK(x->has_map && x->map.w == 2 && x->map.h == 2 && x->map.nblocks == 1 && x->has_units);
-    CHECK(stageext_finalize(&g_stageext, NULL, 0, err, sizeof err) == 0);
+    CHECK(stageext_finalize(&g_stageext, NULL, NULL, err, sizeof err) == 0);
 
     // roster window: bank 05 at 6000, 11 bytes per record, then unused records
     uint8_t v;
@@ -101,7 +101,7 @@ int main(void) {
     CHECK(stageext_unlocked(x, flags));
 
     // a stage with no map, units, names or rule replaces nothing and is always selectable
-    CHECK(load(dir, "[stage]\nbase = 29\n", err) == 0 && stageext_finalize(&g_stageext, NULL, 0, err, sizeof err) == 0);
+    CHECK(load(dir, "[stage]\nbase = 29\n", err) == 0 && stageext_finalize(&g_stageext, NULL, NULL, err, sizeof err) == 0);
     CHECK(!stageext_shadow(&g_stageext, 0, 0xD2B7 + 4 * 29, &v) && !stageext_shadow(&g_stageext, 5, 0xD353 + 58, &v) &&
           !stageext_shadow(&g_stageext, 0x11, 0xEB7A + 58, &v) && stageext_unlocked(&g_stageext, flags));
     flags[3] = 0;
@@ -119,7 +119,7 @@ int main(void) {
     CHECK(x->has_events && x->ev.has_start && x->ev.start == 0x6001 && x->ev.script2 == 0x6003 && x->ev.town_set[1] && x->ev.town[1] == 0x6003);
     CHECK(x->ev.has_opening && x->ev.opening == 0x6001 && x->ev.code[0] == 0 && x->ev.code[1] == 0x64 && x->ev.code[2] == 0);
     CHECK(x->has_towns && x->ntowns == 3 && x->shops_set == 2 && x->has_music && x->music_upload == 9 && x->dialogue);
-    CHECK(stageext_finalize(&g_stageext, NULL, 0, err, sizeof err) == 0);   // no image: the dialogue block is not built
+    CHECK(stageext_finalize(&g_stageext, NULL, NULL, err, sizeof err) == 0);   // no image: the dialogue block is not built
     // the town records: bank 05 after the roster (110 bytes), ended by the word FFFE
     CHECK(x->town_list == 0x6000 + 110);
     CHECK(stageext_shadow(x, 5, 0xD227 + 2, &v) == 1 && v == (x->town_list & 0xff) && stageext_shadow(x, 5, 0xD227 + 3, &v) == 1 && v == (x->town_list >> 8));
@@ -158,7 +158,7 @@ int main(void) {
     CHECK(load(dir, "[stage]\nbase = 1\nevents = e3.txt\n", err) != 0 && strstr(err, "e3.txt:6") && strstr(err, "twice"));
     put(dir, "e4.txt", "script a\n    say 5\n    end\ntables\ntown 3 a\n");
     CHECK(load(dir, "[stage]\nbase = 1\nevents = e4.txt\ntowns = towns.tsv\n", err) == 0);
-    CHECK(stageext_finalize(&g_stageext, NULL, 0, err, sizeof err) != 0 && strstr(err, "town 3") && strstr(err, "3 towns"));
+    CHECK(stageext_finalize(&g_stageext, NULL, NULL, err, sizeof err) != 0 && strstr(err, "town 3") && strstr(err, "3 towns"));
     put(dir, "t1.tsv", "name\tpopulation\tmorale\tcompatibility\tshop\ttown_type\tbase\nOnly\t1\t1\t1\t255\t0\t0\n");
     CHECK(load(dir, "[stage]\nbase = 1\ntowns = t1.tsv\n", err) != 0 && strstr(err, "at least 2 towns"));
     put(dir, "t2.tsv", "name\tpopulation\tmorale\tcompatibility\tshop\ttown_type\tbase\nA\t1\t1\t1\t30\t0\t0\n");
@@ -172,7 +172,7 @@ int main(void) {
         for (int i = 0; i < 20; i++) strcat(twenty, "Town\t100\t50\t50\t255\t0\t0\n");
         put(dir, "t4.tsv", twenty);
         CHECK(load(dir, "[stage]\nbase = 1\ntowns = t4.tsv\n", err) == 0 && g_stageext.ntowns == 20);
-        CHECK(stageext_finalize(&g_stageext, NULL, 0, err, sizeof err) == 0);
+        CHECK(stageext_finalize(&g_stageext, NULL, NULL, err, sizeof err) == 0);
     }
     put(dir, "t5.tsv", "name\tname_ref\tpopulation\tmorale\tcompatibility\tshop\ttown_type\tbase\nA\t32768\t1\t1\t1\t255\t0\t0\nB\t1\t1\t1\t1\t255\t0\t0\n");
     CHECK(load(dir, "[stage]\nbase = 1\ntowns = t5.tsv\n", err) != 0 && strstr(err, "t5.tsv:2") && strstr(err, "not both"));
@@ -203,7 +203,7 @@ int main(void) {
     put(dir, "big.tsv", big);
     free(big);
     CHECK(load(dir, "[stage]\nbase = 1\nmap = big.tsv\n", err) == 0 && g_stageext.map.nblocks == 4);
-    CHECK(stageext_finalize(&g_stageext, NULL, 0, err, sizeof err) == 0);
+    CHECK(stageext_finalize(&g_stageext, NULL, NULL, err, sizeof err) == 0);
     stageext_reset();
 
     char cmd[500];

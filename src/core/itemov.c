@@ -104,7 +104,11 @@ static int return_string(uint32_t addr, uint32_t bank) {
 // the timing of a game without a grown block.
 static uint8_t peek(uint32_t a) {
     uint8_t *p = g_rptr[(a & 0xffffff) >> 12];
-    return p ? p[a & 0xfff] : 0xff;
+    if (p) return p[a & 0xfff];
+    uint8_t v, mdr = g_mdr;                 // a page the stage overlay shadows (the block pointer table, stageov.c)
+    if (!stageov_try(a & 0xffffff, &v)) v = 0xff;
+    g_mdr = mdr;
+    return v;
 }
 
 static int hook_dialogue_string(void) {

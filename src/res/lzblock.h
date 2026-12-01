@@ -43,6 +43,9 @@ void lzblock_extra_reset(void);
 // Compress data and store it as a new block at the next free spot of the expansion area (the image grows to
 // LZB_EXPANSION_END). Returns the index (0..LZB_EXTRA_MAX-1), or -1 with a message; the image is unchanged on error.
 int lzblock_extra_add(uint8_t **img, size_t *size, const uint8_t *data, size_t len, const char *what, char *err, size_t errlen);
+// The same, but stored uncompressed (header csize 0, then the bytes), like lzblock_store_raw.
+int lzblock_extra_add_raw(uint8_t **img, size_t *size, const uint8_t *data, size_t len, const char *what, char *err,
+                          size_t errlen);
 // Image offset of the block header of added block i (it moves when a later lzblock_store relocates it). 0, or -1.
 int lzblock_extra_offset(int i, size_t *off);
 
