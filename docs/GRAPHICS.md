@@ -368,8 +368,12 @@ reads them is not verified; some may not be BG maps at all (they are plain words
 271 + (id >> 2), picture `id & 3` is one 128x64 half): a script that shows picture 00 shows `backdrop_00`, pictures 08..0B
 show `backdrop_02` (verified with a flat replacement, test `backdrop_mods`). `cloud_backdrop`, `castle_backdrop` and `town_backdrop` are
 exported and replaceable like all sheets; no available state reaches the screens that draw them, so nothing was seen in game for them. The
-battle screen's desk art is none of the 172 sheets (a scan replacing every sheet changed only the terrain sheet, the font,
-`battle_ui_tiles` and `menu_panel_tiles` there); it is drawn from tile data that is not exported yet.
+battle screen's desk and book art is the sheet `menu_panel_tiles` (file offset `0xC0BFF` = `18:8BFF`, 15360 bytes, 128x240 PNG, not in the
+master table): traced in the first battle of `ogre.state`, the VRAM at the BG character base 0 matches that block tile for tile
+(463 of the 470 tiles of `tilemap_021` that the loader uploads from ROM; the other 49 are text and portrait tiles drawn at run time). A
+flat replacement of `menu_panel_tiles` removes the desk and the books and leaves the floor, units and text (test `backdrop_mods`, case 2c);
+no separate desk sheet exists and none is exported. An earlier scan wrongly counted this sheet as "not the desk" because it also holds the
+panel frames. Replace it with `[graphics]` like any sheet; its palette is the ROM one at `0x20C78` (see the sheet entry in `graphics.ini`).
 
 **Palettes.** `pal_mode7` (4 sets of 256 colours at `0A:E000`) and `pal_effect` (spell palettes at `04:DFAD`) were already
 exported as tables (3.6). They are verified in game by `backdrop_mods`: a changed `pal_effect` colours spell effects in the first

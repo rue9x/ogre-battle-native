@@ -10,6 +10,7 @@ Needs the user's ROM (to run the installer into a scratch dir: the export is par
     leaves the screen (and the whole run) the same as with no mod
  2b. a tile sheet "backdrop_00" (master 271; pictures 0..3 of the event scripts, 05:BC3E) replaced by a flat image shows in the scene
     (a script mod shows picture 0); the sheet replaced by its own exported PNG leaves the scene as it was
+ 2c. menu_panel_tiles (the desk and book art of the battle screen, OGRE-77) replaced by a flat image / by its own PNG
  3. pal_effect: a spell effect shows the new colours (battle of ogre.state, shots while spells are cast)
  4. pal_mode7: the world map of worldmap.state, after A on the first location, shows the new colours
  5. errors name the file and the line: a bad cell, a missing cell, too many cells, an unknown tilemap name (mod.ini line)
@@ -70,7 +71,7 @@ BATTLE = [1200, 1500, 1600, 2000, 2200]
 # 1. exports
 tm = [f for f in os.listdir(os.path.join(base, "tilemaps")) if f.endswith(".tsv")]
 check(len(tm) == 82 and os.path.exists(os.path.join(base, "tilemaps", "tilemaps.ini")), "install exports %d tilemaps and tilemaps.ini" % len(tm))
-for f in ("tables/pal_mode7.tsv", "tables/pal_effect.tsv", "graphics/backdrop_00.png", "graphics/cloud_backdrop.png", "graphics/town_backdrop.png"):
+for f in ("tables/pal_mode7.tsv", "tables/pal_effect.tsv", "graphics/backdrop_00.png", "graphics/menu_panel_tiles.png", "graphics/cloud_backdrop.png", "graphics/town_backdrop.png"):
     check(os.path.exists(os.path.join(base, f)), "install exports " + f)
 
 # 2. tilemaps in the battle
@@ -118,6 +119,18 @@ def scene(name, png_file):
 s0, s1, s2 = scene("bd0", None), scene("bd1", "flat"), scene("bd2", "same")
 check(s0 != s1, "backdrop_00 replaced by a flat image: picture 0 looks different")
 check(s0 == s2, "backdrop_00 replaced by its own exported PNG: picture 0 looks the same")
+
+# 2c. the desk and book art of the battle screen is the sheet menu_panel_tiles (128x240, block 0xC0BFF): a flat fill shows on every battle
+# screen; the sheet replaced by its own exported PNG leaves the screens as they were
+GI = "[graphics]\nname = menu_panel_tiles\nfile = x.png\n"
+desk = make("desk", {}, GI)
+png(os.path.join(desk, "mods", "m", "x.png"), 128, 240, 3)
+dflat, out = shots(desk, "ogre.state", 2300, BATTLE)
+check(all(a != b for a, b in zip(ref, dflat)), "menu_panel_tiles replaced by a flat image: every battle screen differs (desk and books)")
+dsame = make("desk2", {}, GI)
+shutil.copy(os.path.join(base, "graphics", "menu_panel_tiles.png"), os.path.join(dsame, "mods", "m", "x.png"))
+dunch, _ = shots(dsame, "ogre.state", 2300, BATTLE)
+check(dunch == ref, "menu_panel_tiles replaced by its own exported PNG gives the original battle screens")
 
 # 3. effect palette
 eff, out = shots(make("eff", {"e.tsv": tsv("pal_effect", "#00FF00")}, "[table]\nschema = pal_effect\nfile = e.tsv\n"), "ogre.state", 2300, BATTLE)
