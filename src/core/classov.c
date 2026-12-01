@@ -221,9 +221,11 @@ static int hk_name_A803(void) { return name_site(0xA80A, 0xA814, 0); }
 
 // The class label of a unit (status screen and unit list): the name of its raw class when that is a new class. The
 // original reads the effective class $085A,X; the slot is X at the LDA.
-static int label_site(uint16_t lda_pc, uint16_t ptr_pc) {
+static uint8_t icon_slot[2];     // the slot the label routine ran for, read by the leader icon read that follows it
+static int label_site(uint16_t lda_pc, uint16_t ptr_pc, int which) {
     if (run_to(lda_pc)) return 1;
     uint32_t slot = cpu.x & 0xff;
+    icon_slot[which] = (uint8_t)slot;
     if (run_to(ptr_pc)) return 1;
     int i = classext_index(cx(), g_wram[0x7BA + slot]);
     if (i < 0) { finish_block(); return 1; }
@@ -233,8 +235,25 @@ static int label_site(uint16_t lda_pc, uint16_t ptr_pc) {
     cpu.pc = ptr_pc + 4;
     return 1;
 }
-static int hk_label_B93E(void) { return label_site(0xB954, 0xB95E); }
-static int hk_label_D198(void) { return label_site(0xD1AF, 0xD1B7); }
+static int hk_label_B93E(void) { return label_site(0xB954, 0xB95E, 0); }
+static int hk_label_D198(void) { return label_site(0xD1AF, 0xD1B7, 1); }
+
+// OGRE-83: the leader icon of the status screen (02:B98E) and the unit list (02:D200) reads `LDA $FF93,X` with X = the
+// effective class - 1 after a JSR that follows the label code above (its slot is icon_slot). A new class with its own
+// leader flag replaces the value.
+static int icon_site(uint16_t read_pc, int which) {
+    if (run_to(read_pc)) return 1;
+    int i = classext_index(cx(), g_wram[0x7BA + icon_slot[which]]);
+    if (i >= 0 && cx()->has_own[CLASSEXT_OWN_LEADER][i]) {
+        if (interp_one()) return 1;
+        SETA8(cx()->own[CLASSEXT_OWN_LEADER][i]);
+        NZ8(cpu.a);
+    }
+    finish_block();
+    return 1;
+}
+static int hk_icon_B972(void) { return icon_site(0xB98E, 0); }
+static int hk_icon_D1E3(void) { return icon_site(0xD200, 1); }
 
 static inline uint8_t dp8(uint32_t n) { return g_wram[(cpu.d + n) & 0x1ffff]; }
 
@@ -255,24 +274,67 @@ static int hk_req_9988(void) { return req_site(0x99B4); }
 static int hk_req_DDB6(void) { return req_site(0xDDE2); }
 static int hk_req_9619(void) { return req_site(0x9645); }
 
-// Ends of the candidate lists ($0390,Y = 0 comes next): the new classes that name the unit's class in change_from.
-// The original block then runs with the longer list.
-static int list_end(void) {
-    uint32_t slot = g_wram[0x38A];
-    uint32_t eff = g_wram[0x85A + slot];
-    if (eff < 1 || eff > 101) return 0;
+// Adds the new classes that list the unit's class in change_from to the candidate list at $0390,Y (not yet listed, the
+// game's list has 22 places, requirements met). The unit's raw class counts; its effective class (the base class of a
+// new class) counts too unless the unit has its own targets.
+static void add_sources(uint32_t slot, int own_targets) {
+    uint32_t raw = g_wram[0x7BA + slot], eff = g_wram[0x85A + slot];
     for (int i = 0; i < cx()->n; i++) {
-        if (!(cx()->change_from[i][eff >> 3] & (1 << (eff & 7)))) continue;
+        const uint8_t *f = cx()->change_from[i];
+        int hit = (f[raw >> 3] >> (raw & 7)) & 1;
+        if (!own_targets && eff >= 1 && eff <= 101) hit |= (f[eff >> 3] >> (eff & 7)) & 1;
+        if (!hit) continue;
         uint8_t id = (uint8_t)(CLASSEXT_FIRST + i);
         int have = 0;
         for (uint32_t k = 0; k < (cpu.y & 0xffff); k++) have |= g_wram[(0x390 + k) & 0x1fff] == id;
-        if (have || (cpu.y & 0xffff) >= 22) continue;
+        if (have || (cpu.y & 0xffff) >= CLASSEXT_MAX_TARGETS) continue;
         if (!classext_req_ok(cx(), i, dp8(0x14), dp8(0x16), dp8(0x18))) continue;
         g_wram[(0x390 + cpu.y) & 0x1fff] = id;
         cpu.y++;
     }
+}
+
+// Ends of the candidate lists ($0390,Y = 0 comes next). The original block then runs with the longer list.
+static int list_end(void) {
+    uint32_t slot = g_wram[0x38A];
+    uint32_t eff = g_wram[0x85A + slot];
+    if (eff < 1 || eff > 101) return 0;
+    add_sources(slot, 0);
     return 0;
 }
+
+// OGRE-83: the list of a unit of a new class that has its own change_to. Entered at the code that starts the list
+// (02:9946, 02:DD73 after the JSR that came before, 09:95DF); the original builds it from the base class's list at
+// 09:AD4C. Run to the stores of level / alignment / charisma at $14, $16, $18, then fill $0390,Y with the own targets
+// that meet their requirements (a regular target reads the game's rows 09:AED4..), the new classes that list this one in
+// change_from, the 0 terminator, and go to the end of the routine (end_pc).
+static int regular_req_ok(uint32_t id) {
+    uint32_t r = id - 1;
+    return dp8(0x14) >= rd8(0x09AED4 + r) && dp8(0x18) >= rd8(0x09AFBB + r) && dp8(0x16) >= rd8(0x09AF21 + r) && dp8(0x16) <= rd8(0x09AF6E + r);
+}
+static int change_site(uint16_t dp_end_pc, uint16_t end_pc) {
+    uint32_t slot = g_wram[0x38A];
+    int i = classext_index(cx(), g_wram[0x7BA + slot]);
+    if (i < 0 || !cx()->has_change_to[i]) return 0;
+    if (run_to(dp_end_pc)) return 1;
+    for (int k = 0; k < cx()->n_change_to[i]; k++) {
+        uint32_t t = cx()->change_to[i][k];
+        int ti = classext_index(cx(), t);
+        int ok = ti >= 0 ? classext_req_ok(cx(), ti, dp8(0x14), dp8(0x16), dp8(0x18)) : regular_req_ok(t);
+        if (!ok || (cpu.y & 0xffff) >= CLASSEXT_MAX_TARGETS) continue;
+        g_wram[(0x390 + cpu.y) & 0x1fff] = (uint8_t)t;
+        cpu.y++;
+    }
+    add_sources(slot, 1);
+    g_wram[(0x390 + cpu.y) & 0x1fff] = 0;
+    cpu.a &= 0xff00;
+    NZ8(0);
+    cpu.pc = end_pc;
+    return 1;
+}
+static int hk_change_9946(void) { return change_site(0x9961, 0x9987); }
+static int hk_change_DD73(void) { return change_site(0xDD8E, 0xDDE3); }
+static int hk_change_95DF(void) { return change_site(0x95F4, 0x9615); }
 
 // 02:9A0C / 02:DE46: `LDA $038B / DEC / TAX / LDA $FF93,X / BNE`: a byte per class id - 1 that blocks the change for
 // some units. A new class has the one of its base class.
@@ -601,6 +663,11 @@ static void register_phase2(void) {
     H(2, 0x9988, 1, 0, hk_req_9988);
     H(2, 0xDDB6, 1, 0, hk_req_DDB6);
     H(9, 0x9619, 1, 0, hk_req_9619);
+    H(2, 0x9946, 1, 0, hk_change_9946);
+    H(2, 0xDD73, 1, 0, hk_change_DD73);
+    H(9, 0x95DF, 1, 0, hk_change_95DF);
+    H(2, 0xB972, 1, 0, hk_icon_B972);
+    H(2, 0xD1E3, 1, 0, hk_icon_D1E3);
     H(2, 0x9982, 1, 0, list_end);
     H(2, 0xDDAF, 1, 0, list_end);
     H(9, 0x9610, 1, 0, list_end);

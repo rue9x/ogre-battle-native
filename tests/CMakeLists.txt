@@ -118,6 +118,10 @@ if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
     add_test(NAME class_flags
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_class_flags_check.py
                      $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE_DIR})
+    # Own Change Class targets and leader icon of new classes (OGRE-83)
+    add_test(NAME class_change
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_class_change_check.py
+                     $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE_DIR})
     # Own battle sheet and map sprite of a new class on screen (OGRE-69)
     add_test(NAME class_art
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_class_art_check.py

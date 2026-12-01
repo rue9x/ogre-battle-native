@@ -69,18 +69,20 @@ static const char *const own_names[CLASSEXT_NOWN] = { "movement", "weight", "cos
 static const long own_max[CLASSEXT_NOWN] = { 9, 255, 65535, 255, 255, 255, 15, 15, SPRITES_FIRST_SHEET + SPRITES_NSHEETS - 1, SPRITES_MAP_LAST, 1, 255 };
 static const char *const req_names[4] = { "req_level", "req_ali_min", "req_ali_max", "req_cha_min" };
 
-enum { C_ID, C_NAME, C_HP, C_STAT0, C_BASE = C_STAT0 + NSTAT, C_KIND, C_PAL, C_FLAGS, C_FROM, C_GROW0, C_RES0 = C_GROW0 + 4,
+enum { C_ID, C_NAME, C_HP, C_STAT0, C_BASE = C_STAT0 + NSTAT, C_KIND, C_PAL, C_FLAGS, C_FROM, C_TO, C_GROW0, C_RES0 = C_GROW0 + 4,
        C_REQ0 = C_RES0 + 6, C_OWN0 = C_REQ0 + 4, C_COUNT = C_OWN0 + CLASSEXT_NOWN };
 
 // Columns that only exist for new classes: cut out of the text that table_encode sees.
 static int is_cut(const int *col, int k) {
-    return k == col[C_BASE] || k == col[C_KIND] || k == col[C_PAL] || k == col[C_FLAGS] || k == col[C_FROM] ||
+    return k == col[C_BASE] || k == col[C_KIND] || k == col[C_PAL] || k == col[C_FLAGS] || k == col[C_FROM] || k == col[C_TO] ||
            k == col[C_OWN0 + CLASSEXT_OWN_SPRITE] || k == col[C_OWN0 + CLASSEXT_OWN_MAPSPRITE];
 }
 
-// A cell of class ids (1..101) separated by spaces, as a bit set.
-static int parse_id_list(const char *s, uint8_t bits[13], char *msg, size_t msglen) {
-    memset(bits, 0, 13);
+// A cell of class ids (1..101 regular, 126..254 new) separated by spaces, as a bit set and, when list is not NULL, in order
+// (at most CLASSEXT_MAX_TARGETS, the size of the game's Change Class list). That a new id is defined is checked after all mods.
+static int parse_id_list(const char *s, uint8_t bits[32], uint8_t *list, uint8_t *nlist, char *msg, size_t msglen) {
+    memset(bits, 0, 32);
+    if (nlist) *nlist = 0;
     const char *p = s;
     while (*p) {
         while (*p == ' ') p++;
@@ -88,9 +90,13 @@ static int parse_id_list(const char *s, uint8_t bits[13], char *msg, size_t msgl
         long v = 0;
         int nd = 0;
         for (; *p >= '0' && *p <= '9'; p++, nd++) { v = v * 10 + (*p - '0'); if (v > 1000) break; }
-        if (!nd || (*p && *p != ' ') || v < 1 || v > 101) {
-            snprintf(msg, msglen, "'%s' is not a list of class ids 1..101 separated by spaces", s);
+        if (!nd || (*p && *p != ' ') || v < 1 || (v > 101 && v < CLASSEXT_FIRST) || v > CLASSEXT_LAST) {
+            snprintf(msg, msglen, "'%s' is not a list of class ids (1..101 or %d..%d) separated by spaces", s, CLASSEXT_FIRST, CLASSEXT_LAST);
             return -1;
+        }
+        if (list) {
+            if (*nlist >= CLASSEXT_MAX_TARGETS) { snprintf(msg, msglen, "'%s' has more than %d classes", s, CLASSEXT_MAX_TARGETS); return -1; }
+            list[(*nlist)++] = (uint8_t)v;
         }
         bits[v >> 3] |= (uint8_t)(1 << (v & 7));
     }
@@ -140,6 +146,7 @@ int classext_split(const char *text, const char *label, char **out, char *err, s
                 else if (!strcmp(cells[k], "palette")) col[C_PAL] = k;
                 else if (!strcmp(cells[k], "flags")) col[C_FLAGS] = k;
                 else if (!strcmp(cells[k], "change_from")) col[C_FROM] = k;
+                else if (!strcmp(cells[k], "change_to")) col[C_TO] = k;
                 for (int g = 0; g < 4; g++) { if (!strcmp(cells[k], grow_names[g])) col[C_GROW0 + g] = k; if (!strcmp(cells[k], req_names[g])) col[C_REQ0 + g] = k; }
                 for (int g = 0; g < 6; g++) if (!strcmp(cells[k], res_names[g])) col[C_RES0 + g] = k;
                 for (int g = 0; g < CLASSEXT_NOWN; g++) if (!strcmp(cells[k], own_names[g])) col[C_OWN0 + g] = k;
@@ -199,6 +206,8 @@ int classext_split(const char *text, const char *label, char **out, char *err, s
                 for (int g = 0; g < CLASSEXT_NOWN; g++) { x->has_own[g][ix] = 0; x->own[g][ix] = 0; }
                 x->req[2][ix] = 255;          // req_ali_max: any alignment
                 memset(x->change_from[ix], 0, sizeof x->change_from[ix]);
+                x->has_change_to[ix] = 0;
+                x->n_change_to[ix] = 0;
             }
             // every other column belongs to base_class
             for (int k = 0; k < nc; k++) {
@@ -296,10 +305,19 @@ int classext_split(const char *text, const char *label, char **out, char *err, s
             }
             if (col[C_FROM] >= 0 && *cells[col[C_FROM]]) {
                 char msg[200];
-                if (parse_id_list(cells[col[C_FROM]], x->change_from[ix], msg, sizeof msg) != 0) {
+                if (parse_id_list(cells[col[C_FROM]], x->change_from[ix], NULL, NULL, msg, sizeof msg) != 0) {
                     seterr(err, errlen, "%s:%d: column 'change_from': %s", label, lineno, msg);
                     goto done;
                 }
+            }
+            if (col[C_TO] >= 0 && *cells[col[C_TO]]) {
+                char msg[200];
+                uint8_t bits[32];
+                if (parse_id_list(cells[col[C_TO]], bits, x->change_to[ix], &x->n_change_to[ix], msg, sizeof msg) != 0) {
+                    seterr(err, errlen, "%s:%d: column 'change_to': %s", label, lineno, msg);
+                    goto done;
+                }
+                x->has_change_to[ix] = 1;
             }
             if (col[C_FLAGS] >= 0 && *cells[col[C_FLAGS]]) {
                 long v;
@@ -350,6 +368,16 @@ int classext_finalize(ClassExt *x, char *err, size_t errlen) {
             seterr(err, errlen, "class %d is not defined (new classes must be consecutive from %d; a later row is defined at %s)",
                    CLASSEXT_FIRST + i, CLASSEXT_FIRST, x->src[n - 1]);
             return -1;
+        }
+        for (int id = CLASSEXT_FIRST; id <= CLASSEXT_LAST; id++) {        // a new id in change_from / change_to must be defined
+            if (id < CLASSEXT_FIRST + n) continue;
+            int bad = x->change_from[i][id >> 3] & (1 << (id & 7));
+            for (int k = 0; k < x->n_change_to[i]; k++) bad |= x->change_to[i][k] == id;
+            if (bad) {
+                seterr(err, errlen, "%s: class %d in change_from / change_to is not defined (the new classes are %d..%d)", x->src[i], id,
+                       CLASSEXT_FIRST, CLASSEXT_FIRST + n - 1);
+                return -1;
+            }
         }
         if (x->text_used + x->namelen[i] + 1 > CLASSEXT_TEXT_SIZE) {
             seterr(err, errlen, "%s: the names of the new classes do not fit (%d bytes in all)", x->src[i], CLASSEXT_TEXT_SIZE);

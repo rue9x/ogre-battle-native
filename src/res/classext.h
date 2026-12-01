@@ -10,6 +10,7 @@
 #define CLASSEXT_LAST 254
 #define CLASSEXT_MAX (CLASSEXT_LAST - CLASSEXT_FIRST + 1)
 #define CLASSEXT_NAME_MAX 12              // longest unit name in the game: 9
+#define CLASSEXT_MAX_TARGETS 22           // places in the game's Change Class list
 #define CLASSEXT_KIND_DEFAULT 4           // name_kind: the name is the class's own fixed name
 // The names are served as text at 11:6000 .. 11:7FFF, an address range that is unmapped on the cartridge (the game
 // reads names through a bank 11 pointer: ptr = CLASSEXT_TEXT_BASE + offset).
@@ -43,7 +44,11 @@ typedef struct {
     uint16_t own[CLASSEXT_NOWN][CLASSEXT_MAX];
     uint8_t has_own[CLASSEXT_NOWN][CLASSEXT_MAX];
     uint8_t req[4][CLASSEXT_MAX];         // req_level, req_ali_min, req_ali_max, req_cha_min (Change Class into this class)
-    uint8_t change_from[CLASSEXT_MAX][13];// bit n: Change Class of a unit of regular class n (1..101) offers this class
+    uint8_t change_from[CLASSEXT_MAX][32];// bit n: Change Class of a unit of class n (regular 1..101 or new 126..254) offers this class
+    // OGRE-83: own Change Class targets of a unit of this new class (regular or new ids, in list order); none = those of base_class
+    uint8_t change_to[CLASSEXT_MAX][CLASSEXT_MAX_TARGETS];
+    uint8_t n_change_to[CLASSEXT_MAX];
+    uint8_t has_change_to[CLASSEXT_MAX];
     char src[CLASSEXT_MAX][96];           // file:line of the row, for messages
     // built by classext_finalize
     uint16_t ptr[CLASSEXT_MAX];           // name pointer (bank 11 address)
@@ -57,7 +62,7 @@ void classext_reset(void);
 
 // Split the classes TSV of a mod: rows with id above 125 are stored in g_classext (merged over earlier mods),
 // everything else is returned in *out (malloc'd) for table_encode with the same line numbers. The columns
-// base_class, name_kind, palette, flags and change_from are consumed here. A new row (id not defined yet) needs name, hp, str,
+// base_class, name_kind, palette, flags, change_from and change_to are consumed here. A new row (id not defined yet) needs name, hp, str,
 // agi, int, cha, ali, luk and base_class; the other class columns do not exist for new classes (they come from
 // base_class) and a value in one is an error. Errors name label:line.
 int classext_split(const char *text, const char *label, char **out, char *err, size_t errlen);

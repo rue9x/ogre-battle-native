@@ -182,20 +182,24 @@ sheet) is the one of its **base class**, a regular class 1..101. Rules:
 - Optional columns: `name_kind` (default 4: the class has its own fixed `name`; 0, 1 or 2 pick a random name from the
   game's pools like classes 1..81, then `name` is not shown), `palette` (a battle palette word: `ramp_a * 1024 +
   ramp_b * 32 + set`, decimal or `0x` hex; without it the unit uses the base class's colours) and `flags` (reserved, only 0).
-- Change Class (OGRE-56): `change_from` is a list of regular class ids (1..101, separated by spaces, like the lists of
+- Change Class (OGRE-56): `change_from` is a list of class ids (regular 1..101 or new 126..254, separated by spaces, like the lists of
   `class_change`): the Change Class screen of a character of one of those classes offers the new class. It also works the
   other way: a new id can stand in a `class_change` `targets` list (the 174 bytes of lists are shared, see below; not tried in game). The
   class is offered when the character meets the requirement columns of the new row: `req_level`, `req_ali_min`,
   `req_ali_max`, `req_cha_min` (defaults 0, 0, 255, 0: always). After the change the character's raw class is the new id
   (it has the new name, base class tables and own data) and a character leaving a new class for a regular one is a plain
-  member of that class again. A character of a new class is offered the `class_change` list of its base class.
+  member of that class again. A character of a new class is offered the `class_change` list of its base class, unless the row has
+  `change_to` (OGRE-83): a list of class ids (regular or new, at most 22, space separated) that is the whole list the character is offered,
+  in that order, for those whose requirement columns it meets (a regular target uses the game's own requirements). An empty cell keeps
+  the base class's list. A `change_from` that names the new class itself still adds to it; one that names its base class does not. A
+  new id that is not defined, an id in 102..125 or a list over 22 is an error naming file:line.
 - Own data (OGRE-56): `hp_per_level`, `str_per_level`, `agi_per_level`, `int_per_level` (level-up gain; an empty cell keeps
   the base class's) and `res_physical`, `res_fire`, `res_cold`, `res_lightning`, `res_black`, `res_white` (an empty cell
   keeps the base class's; the other five of a class with any own value are copied from the base class). Movement, weight,
-  cost, attacks, leader flag and compatibility have their own items below; the class change list is always the base class's.
+  cost, attacks, leader flag and compatibility have their own items below; the class change list is `change_to` above.
 - The class name is shown in the class list of Change Class, its confirm text and the class label of the status screen
   (and of the unit list); the name of the unit (name kind 4) is the same text.
-- The columns `base_class`, `name_kind`, `palette`, `flags` and `change_from` only exist for new classes. Every other
+- The columns `base_class`, `name_kind`, `palette`, `flags`, `change_from` and `change_to` only exist for new classes. Every other
   class column that is not named above has no value for a new class: a value in it is an error.
   A partial row of an existing new class (empty cells are skipped) from a later mod changes single cells.
 - Ids must be consecutive from 126 over all mods (a gap is an error); an id above 254 is an error. `name` is 1..12 bytes

@@ -168,10 +168,31 @@ int main(void) {
     classext_reset();
     {
         char *t3 = malloc(300);
-        strcpy(t3, "id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tchange_from\n126\tX\t1\t1\t1\t1\t1\t1\t1\t5\t1 200\n");
+        strcpy(t3, "id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tchange_from\n126\tX\t1\t1\t1\t1\t1\t1\t1\t5\t1 110\n");
         classext_reset();
         CHECK(classext_split(t3, "e.tsv", &rest, err, sizeof err) == -1 && strstr(err, "change_from") && strstr(err, "e.tsv:2:"));
         free(t3);
+    }
+    classext_reset();
+    // OGRE-83: change_to (ordered, regular or new ids) and new ids in change_from
+    {
+        const char *h = "id\tname\thp\tstr\tagi\tint\tcha\tali\tluk\tbase_class\tchange_from\tchange_to\n";
+        char t[400];
+        snprintf(t, sizeof t, "%s126\tA\t1\t1\t1\t1\t1\t1\t1\t5\t127\t4 127 2\n127\tB\t1\t1\t1\t1\t1\t1\t1\t5\t\t\n", h);
+        CHECK(classext_split(t, "t.tsv", &rest, err, sizeof err) == 0);
+        free(rest);
+        CHECK(classext_finalize(&g_classext, err, sizeof err) == 0);
+        const ClassExt *x = &g_classext;
+        CHECK(x->has_change_to[0] && x->n_change_to[0] == 3 && x->change_to[0][0] == 4 && x->change_to[0][1] == 127 && x->change_to[0][2] == 2);
+        CHECK(!x->has_change_to[1] && (x->change_from[0][127 >> 3] & (1 << (127 & 7))));
+        classext_reset();
+        snprintf(t, sizeof t, "%s126\tA\t1\t1\t1\t1\t1\t1\t1\t5\t\t4 128\n", h);   // 128 is not defined
+        CHECK(classext_split(t, "u.tsv", &rest, err, sizeof err) == 0);
+        free(rest);
+        CHECK(classext_finalize(&g_classext, err, sizeof err) == -1 && strstr(err, "u.tsv:2") && strstr(err, "128"));
+        classext_reset();
+        snprintf(t, sizeof t, "%s126\tA\t1\t1\t1\t1\t1\t1\t1\t5\t\t4 110\n", h);   // 102..125 are not classes a mod can name
+        CHECK(classext_split(t, "v.tsv", &rest, err, sizeof err) == -1 && strstr(err, "change_to") && strstr(err, "v.tsv:2:"));
     }
     classext_reset();
     {
