@@ -144,3 +144,11 @@ if(OGRE_TEST_INSTALL)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_new_stage_check.py
                    ${CMAKE_SOURCE_DIR} $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} "${OGRE_TEST_RECOMP}" "${OGRE_TEST_STATE}")
 endif()
+
+# Where the songs play (OGRE-76, docs/AUDIO.md 3c): title, attract demo, town visit, scripted battle ($1667), Rest in Peace, MUSIC MODE
+# lines, ending, a scene_music mod row. Needs an install and ogre.state.
+if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
+  add_test(NAME music_scenes
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_music_scenes_check.py
+                   ${CMAKE_SOURCE_DIR} $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE})
+endif()

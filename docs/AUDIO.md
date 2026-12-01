@@ -158,31 +158,30 @@ may be a guess, **guess** = scene inferred. Song = upload id - 4.
 
 | Song | Upload | Name (music mode row) | Where it plays | Grade |
 |---|---|---|---|---|
-| 0 | 4 | Overture (1) | title screen (`07:E79C`, head 5); music mode head 2 (`scene_music` 1 = `04 02`, used by `05:AD28`, a scene entered from `05:AD10`, not identified) | title: verified (game); `05:AD28`: verified (code), scene guess |
-| 1 | 5 | Entrance Parade (2, 3) | title attract demo after about 4700 idle frames (`06:BE08` head 1 or `07:E0CA` head 2, not told apart); `scene_music` 2, 3 (`05 01`, `05 02`) | upload: verified (game); head and `scene_music` 2/3 callers: guess |
+| 0 | 4 | Overture (1) | title screen (`07:E79C`, head 5); music mode head 2 (`scene_music` 1 = `04 02`, used by `05:AD28`, a scene entered from `05:AD10`, not identified) | title: verified (game); `05:AD28` is the title screen itself: at frame 976 of a cold boot `05:AA7F` (A = 1) asks upload 4 (verified (game), CTest `music_scenes`) |
+| 1 | 5 | Entrance Parade (2, 3) | title attract demo after about 4700 idle frames (`06:BE08` head 1 or `07:E0CA` head 2, not told apart); `scene_music` 2, 3 (`05 01`, `05 02`) | attract demo verified (game): upload 5, head 2 (A = `0205`) from `07:E0CA` at frame 4707 of a cold boot, `06:BE08` is not called; `scene_music` 2, 3 are played by MUSIC MODE lines 2 and 3 only (verified (game): both ask upload 5); a scan of `JSR` / `JSL` to `05:AA52`, `AA7F`, `AAA1` finds no other caller with A = 2 or 3 |
 | 2 | 6 | Old Man's Prayer (4) | prologue with Warren (`04:E6F5`) | verified (game) |
 | 3 | 7 | Atlas (5) | army organisation and world-map scroll (`04:AAC9`) | verified (game) |
-| 4 | 8 | Thunder (6), Shimmering Heat (14, head 5) | stage type 1 stages (table above), type 5 stages after the first visit | verified (game); head 5 variant: `05:B311` (via `00:BB80`) stops the music and sets head 5 of the running song (`scene_music` 19 = `FF 05`) after `INC $1657`, `$1576` is raised up to 999; scene guess |
+| 4 | 8 | Thunder (6), Shimmering Heat (14, head 5) | stage type 1 stages (table above), type 5 stages after the first visit | verified (game); head 5 variant: `05:B311` (via `00:BB80`) stops the music and sets head 5 of the running song (`scene_music` 19 = `FF 05`) after `INC $1657`, `$1576` is raised up to 999; verified (game): in stage 0 left idle for about 14,000 frames `05:AA7F` is called with A = `$13` at frame 22,980 of a cold boot, no upload follows |
 | 5 | 9 | Santa's Coming (7) | stage type 2 stages | verified (game) |
 | 6 | 10 | Autumn Sky/Womanheart (8) | stage type 0 stages (16, 25-27) | verified (game) |
 | 7 | 11 | Sand Storm (9) | stage type 3 stages (11, 18) | verified (game) |
 | 8 | 12 | Viking Spirits (10) | stage type 4 stages (8, 19, 21) | verified (game) |
 | 9 | 13 | Wall of Defense (11) | stage type 5 stages on the first visit (6, 17, 24, 28) | verified (game) |
-| 10 | 14 | Love Me Tonight (12) | `$1667` set, i.e. after event opcode 52 (`scene_music` 12) | verified (code); not reached in game (`$1667` poked at stage start is cleared) |
-| 11 | 15 | Guerrilla War (15) | battle, default | verified (game, `7E:F93E` = 0) |
+| 10 | 14 | Love Me Tonight (12) | `$1667` set, i.e. after event opcode 52 (`scene_music` 12) | verified (game): a mod script `begin_battle` then `play_scene_song` as the stage 0 boss-meeting script gives `05:AAA1` A = `$0C`, upload 14 (CTest `music_scenes`); `$1667` = 1 after it. The scripted battle of stage 24 (`SB102`) runs the same two opcodes |
+| 11 | 15 | Guerrilla War (15) | battle, default | verified (game, `7E:F93E` = 0); MUSIC MODE line 15 asks upload 15 |
 | 12 | 16 | Do or Die (16) | battle when `7E:F93E` = `$19` (first battle of `ogre.state`) | verified (game) |
-| 13 | 17 | Wave of Darkness (17), Dangerous (18, head 2), Brass of Victory (19, head 3) | battle when also `$081E` = `$55` (head 1) | upload: verified (game); heads 2, 3: guess (only in music mode) |
-| 14 | 18 | Thrill of Liberation (20) | `05:8971`: stop, then `scene_music` 20 (`12 01`) when the stage is not 24 (`05:8976`); called by `05:8951` and `05:B8D2`, the latter right before the special scripts of `07:B950` | verified (code); scene guess (liberation / special scripts) |
-| 15 | 19 | Morning Star (21) | same routine, stage 24 (`scene_music` 21 = `13 01`) | verified (code); scene guess |
-| 16 | 20 | Festival Drums (22) | `05:C7F6`: `scene_music` 22 (`14 01`) in the special scene `05:C780` (stage forced to 6, then the scripts of `07:B950`) | verified (code); scene guess |
-| 17 | 21 | Rest in Peace (23) | `05:9ECC` (stop, `scene_music` 24 = `15 01`, then text from `$0C7E`, `$1571-$1573` cleared; entered when bit 0 of `$08FA` is set) | verified (code); scene guess |
-| 18 | 22 | A Brief Respite (24) | `04:AB0B` (mode with `$CA` = 2 from `05:A550`, or 6 from `00:811A`, the main loop) | verified (code); scene guess |
+| 13 | 17 | Wave of Darkness (17), Dangerous (18, head 2), Brass of Victory (19, head 3) | battle when also `$081E` = `$55` (head 1) | upload: verified (game); MUSIC MODE lines 17, 18, 19 all ask upload 17 (heads 1, 2, 3 come from the `music_menu` rows) |
+| 14 | 18 | Thrill of Liberation (20) | `05:8971`: stop, then `scene_music` 20 (`12 01`) when the stage is not 24 (`05:8976`); called by `05:8951` and `05:B8D2`, the latter right before the special scripts of `07:B950` | verified (game): at the stage 0 clear (mouse route of `tools/stage_route.py`, from `05:B8D2`) `05:8971` is entered once, `05:AA7F` gets A = `$14`, upload 18 follows (CTest `music_scenes`). An enemy-held town other than the headquarters (`05:88F0`) is not needed for it |
+| 15 | 19 | Morning Star (21) | same routine, stage 24 (`scene_music` 21 = `13 01`) | verified (game): the same stage 0 clear with `$15FC` poked to 24 just before it gives `05:AA7F` A = `$15` and upload 19 (CTest `music_scenes`); the in-play stage 24 clear takes the same path |
+| 16 | 20 | Festival Drums (22) | `05:C7F6`: `scene_music` 22 (`14 01`) in the special scene `05:C780` (stage forced to 6, then the scripts of `07:B950`) | verified (code); **unreachable**: a scan of the whole ROM finds no `JSR` / `JSL` / `JMP` / `JML` to `05:C780` or its inner entries (`05:C792`, `05:C7F6` is inside it), no 16-bit or 24-bit pointer to them (also minus one) in any table, so nothing starts the scene; the song is heard only from MUSIC MODE line 22 (verified (game)) |
+| 17 | 21 | Rest in Peace (23) | `05:9ECC` (stop, `scene_music` 24 = `15 01`, then text from `$0C7E`, `$1571-$1573` cleared; entered when bit 0 of `$08FA` is set) | verified (game): poking `$08FA` = 1 on the stage 0 map runs `05:9ECC` and asks upload 21 (CTest `music_scenes`); what sets the bit in play is not known |
+| 18 | 22 | A Brief Respite (24) | `04:AB0B` (mode with `$CA` = 2 from `05:A550`, or 6 from `00:811A`, the main loop) | verified (game): the clear of stage 0 (after Congratulations and the bonus money) enters `04:AAFB` (`$CA` = 2) and asks upload 22 from `04:AB0B` (CTest `music_scenes`); `00:811A` (`$CA` = 6) was not reached |
 | 19 | 23 | Go-Go March (13) | stage type 6 stages (2, 3, 13, 20) | verified (game) |
 
 `scene_music` 23 (`18 81`) plays upload 24 (the `$1E00` sequence data replacement, section 1) with head `$81`; it is
 called by `05:C849` right after the `05:C832` check (`05:C6FE`, event opcode 56): the credits after every ending
-(docs/CAMPAIGN.md section 4.3). The call with A = `$17` is verified (game, `--trace-call 05:AA7F`, stage 24 forced to its ending);
-that the song is audible is a guess. `scene_music` 13 (`FF 08`) and 25 (`17 01`, the type 6 entry) complete the table; entry 13 has no
+(docs/CAMPAIGN.md section 4.3). The call with A = `$17` is verified (game, `--trace-call 05:AA7F`, the last stage forced to its ending): it asks upload 24 at frame 18,398 of `tools/late_states.py ending` (CTest `music_scenes`). `scene_music` 13 (`FF 08`) and 25 (`17 01`, the type 6 entry) complete the table; entry 13 has no
 caller found.
 
 Export (installer): `data/base/audio/songs/song_NN.txt` (text listing of the song, see MODDING.md) and `songs.ini`.
@@ -273,6 +272,8 @@ the lookup (`$7F` mask, 11 distinct values `86`-`BD` occur). Exported as `sfx_in
 
 ## 6. Open questions
 
-1. The scenes marked guess in section 3c (town and ending music, attract demo head, the `$1667` battle).
+1. Closed (OGRE-76): every scene of section 3c is verified (game) or marked unreachable (Festival Drums, `05:C780`: no caller or pointer in the ROM).
+
+MUSIC MODE (24 lines, `music_menu`) is verified (game) for every line: upload = song + 4 as in the table (CTest `music_scenes`). A `scene_music` mod row changes the song of Rest in Peace (row 25 = upload 9 gives upload 9, not 21). No town visit starts a song, so there is no town song to change.
 2. The pitch scale of the instrument records.
 3. What each sound effect id is used for (section 5.1 lists the ids seen), the `FE` command, the meaning of the request flag.
