@@ -13,7 +13,7 @@
 
 // 0 .. 1 + index of the added block that holds the names (see lzblock_extra_add_raw); 0 = the original block is used.
 extern int g_attackname_extra;
-extern uint32_t g_attackname_len;     // bytes of the names in that block (the 54 strings, each with its NUL)
+extern uint32_t g_attackname_len;     // bytes of the names in that block (the 54 strings, each with its NUL; the new codes' names follow)
 
 void attackname_reset(void);
 
@@ -25,3 +25,26 @@ int attackname_apply(const TableSchema *s, const char *text, const char *label, 
 
 // Engine side: the 24-bit LoROM address of the first name in the added area, or 0 when the original block is used.
 uint32_t attackname_address(void);
+
+// New attack codes (OGRE-95). A code that no original attack uses gets its own battle name and the effect animation (and
+// effect handler) of an existing code. mod.ini [attacks] file = attacks.tsv, columns: code, name, effect_from. The names are
+// appended to the name block (strings 55..) which is then always in the added area; the hooks in core/atkov.c answer the
+// name lookup (03:9273), the effect lookup (03:93B3) and the effect handler lookup (03:AAAB) for these codes.
+#define ATTACKEXT_MAX 32
+
+typedef struct {
+    int n;
+    uint8_t code[ATTACKEXT_MAX];
+    uint8_t from[ATTACKEXT_MAX];                  // the existing code whose effect the new code plays
+    char name[ATTACKEXT_MAX][ATTACKNAME_MAX_LEN + 1];
+    char src[ATTACKEXT_MAX][96];                  // file:line of the row
+} AttackExt;
+
+extern AttackExt g_attackext;                     // the rows of the applied mods (empty without them)
+
+// Parse an attacks TSV of one mod against the image so far (the lists of original codes). Errors name label:line.
+int attackext_parse(const uint8_t *img, size_t size, const char *text, const char *label, char *err, size_t errlen);
+// After all mods: store the new names behind the 54 original ones in the added area.
+int attackext_finalize(uint8_t **img, size_t *size, char *err, size_t errlen);
+// Engine side: row of a new code, or -1.
+int attackext_find(uint8_t code);

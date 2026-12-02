@@ -155,4 +155,6 @@ count can only shrink (the lists do not move). An entry may be any code, also a 
 * The names of `$F901` states 1 and 3 and the source of the unit record field `$0F`; `$F8B5` / `$F926`.
 * `effect_kind` `w0`, `w1`, `b3` exact meaning; the content of the warp data of `anim_flags` bits 0..1.
 * The turn scheduler (who attacks next); only the counters it uses are known.
-* New attack codes: a code the lists do not name has no name (`attack_names` FF branch) and no effect.
+* New attack codes: a code the lists do not name has no name (`attack_names` FF branch) and no effect, unless a mod gives it
+  both with `[attacks]` (docs/MODDING.md "New attack codes"): its own name and the effect row and effect handler of an existing
+  code. A new effect handler, animation or graphics is not possible.

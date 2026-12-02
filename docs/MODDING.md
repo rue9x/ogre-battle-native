@@ -395,6 +395,29 @@ numbers are decimal; the meaning of each field and how it was verified is in BAT
 | `random_spell` | 28 | `list`, `pick`, `code` | the codes of the nine random lists (attack codes `0xC4..0xCA`, `0xD1..0xD4`); a unit of such a class casts one at random (`list`, `pick` are labels) |
 | `spell_level` | 20 | `group`, `level`, `code` | the six level lists (attack codes `0xCB..0xD0`): the code a unit casts for its remaining attack count (`front_count` / `back_count`) |
 
+### New attack codes (`[attacks]`)
+
+A code that no original attack uses has no name in the battle name box and no effect animation. `[attacks]` gives it both:
+
+```ini
+[attacks]
+file = attacks.tsv
+```
+
+| Column | Meaning |
+|---|---|
+| `code` | the new attack code 1..254 (decimal), the `attack_front` / `attack_back` value of a class. It must not be in the `attack_names` list or the `attack_effect` list |
+| `name` | the battle name, 1..10 bytes (the width of the box) |
+| `effect_from` | an original code of the `attack_effect` list whose effect the new code plays: its effect row (`kind`, `anim_arg`, `anim_flags`) and, if the code has one, its `effect_handler` |
+
+The first line names the columns; `#` lines and blank lines are skipped. Errors name file and line: a code an original
+attack uses, a code defined twice, an `effect_from` that is not in the effect list, a name that is empty or longer than 10
+bytes. At most 32 new codes. Damage, element, magic or physical and the targets follow the bits of the code (BATTLE.md
+section 1), so pick a code whose bits match `effect_from` (103 for 102). The names are stored behind the 54 originals in
+the added area (as for long attack names) and three engine hooks (`03:9273` name scan, `03:93B3` effect scan, `03:AAAB`
+handler scan) read them; they are only installed when a mod has `[attacks]`. Example: `examples/mods/new-attack`
+(code 103, ICE FANG, plays ICECLOUD). A new effect handler, animation, graphics or palette is not possible.
+
 ### attack_names (54 rows)
 
 The attack name box on the battle screen: when the attack in use has a `code` listed here, the `name` of the same row
@@ -1137,6 +1160,7 @@ loop = 512      ; optional: loop start in samples, a multiple of 16
 - `ending-rules`: the top ending band needs score 200 (`[endings]`) and two credits lines change (`[credits]`).
 - `ending-twist`: new title and closing line in ending block 150, and `special 8` (the "hero is killed" ending) runs the "hero leaves" script (docs/CAMPAIGN.md section 4).
 - `recolor-fighters`: pink Fighter with another sprite sheet (`class_palette`, `class_sprite`, `pal_unit_ramps`).
+- `new-attack`: a new attack code 103 with its own name that plays the effect of ICECLOUD (`[attacks]`).
 - `long-attack-names`: names longer than the original block holds, kept in the added area (`attack_names`).
 - `rename-icecloud`: the Lord's ICECLOUD shows as GLACIER in the battle name box (`attack_names`).
 - `weak-physical`: physical attacks use the fire resistance column (`attack_element`).

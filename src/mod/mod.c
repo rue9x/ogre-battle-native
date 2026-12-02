@@ -214,7 +214,7 @@ static int apply_new_stage(const char *dir, const char *label, const char *text,
     return 0;
 }
 
-// Apply the [table], [dialogue], [graphics], [tilemap], [sprite_sheet], [map_sprite], [bust], [new_stage], [bust_palettes], [stage_map], [terrain], [sample], [song], [sfx] and [events], [endings] and [credits] sections of one mod.
+// Apply the [table], [dialogue], [graphics], [tilemap], [sprite_sheet], [map_sprite], [bust], [new_stage], [bust_palettes], [stage_map], [terrain], [sample], [song], [sfx] and [events], [endings], [attacks] and [credits] sections of one mod.
 static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *const *schemas, int nschemas,
                      uint8_t **img, size_t *size, char *err, size_t errlen) {
     char path_buf[1200], ini_path[300];
@@ -226,7 +226,7 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
     for (int i = 0; i < ini.nsections && rc == 0; i++) {
         const IniSection *s = &ini.sections[i];
         if (!strcmp(s->name, "mod") || !*s->name) continue;
-        enum { TABLE, DIALOGUE, GRAPHICS, SAMPLE, SONG, EVENTS, BUSTPAL, STAGEMAP, TERRAIN, SFX, ENDINGS, CREDITS, SPRITESHEET, MAPSPRITE, NEWSTAGE, BUST, TILEMAP } kind;
+        enum { TABLE, DIALOGUE, GRAPHICS, SAMPLE, SONG, EVENTS, BUSTPAL, STAGEMAP, TERRAIN, SFX, ENDINGS, CREDITS, SPRITESHEET, MAPSPRITE, NEWSTAGE, BUST, TILEMAP, ATTACKS } kind;
         const char *key;   // the second required key
         if (!strcmp(s->name, "table")) kind = TABLE, key = "schema";
         else if (!strcmp(s->name, "dialogue")) kind = DIALOGUE, key = "block";
@@ -239,6 +239,7 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
         else if (!strcmp(s->name, "stage_map")) kind = STAGEMAP, key = "stage";
         else if (!strcmp(s->name, "terrain")) kind = TERRAIN, key = "file";
         else if (!strcmp(s->name, "sfx")) kind = SFX, key = "file";
+        else if (!strcmp(s->name, "attacks")) kind = ATTACKS, key = "file";
         else if (!strcmp(s->name, "endings")) kind = ENDINGS, key = "file";
         else if (!strcmp(s->name, "credits")) kind = CREDITS, key = "file";
         else if (!strcmp(s->name, "sprite_sheet")) kind = SPRITESHEET, key = "id";
@@ -252,7 +253,7 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
         }
         const char *file = ini_get(s, "file"), *val = ini_get(s, key);
         if (!file || !val) {
-            if (kind == EVENTS || kind == BUSTPAL || kind == TERRAIN || kind == SFX || kind == ENDINGS || kind == CREDITS || kind == NEWSTAGE) snprintf(err, errlen, "%s:%d: [%s] needs 'file'", ini_path, s->line, s->name);
+            if (kind == EVENTS || kind == BUSTPAL || kind == TERRAIN || kind == SFX || kind == ENDINGS || kind == ATTACKS || kind == CREDITS || kind == NEWSTAGE) snprintf(err, errlen, "%s:%d: [%s] needs 'file'", ini_path, s->line, s->name);
             else snprintf(err, errlen, "%s:%d: [%s] needs 'file' and '%s'", ini_path, s->line, s->name, key);
             rc = -1;
             break;
@@ -350,6 +351,9 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
         } else if (kind == TERRAIN) {
             rc = strlen((char *)text) != len ? (snprintf(err, errlen, "%s: contains a NUL byte", label), -1)
                                              : terrain_apply(img, size, (char *)text, label, err, errlen);
+        } else if (kind == ATTACKS) {
+            rc = strlen((char *)text) != len ? (snprintf(err, errlen, "%s: contains a NUL byte", label), -1)
+                                             : attackext_parse(*img, *size, (char *)text, label, err, errlen);
         } else if (kind == ENDINGS) {
             rc = strlen((char *)text) != len ? (snprintf(err, errlen, "%s: contains a NUL byte", label), -1)
                                              : endrules_parse((char *)text, label, &g_endrules, err, errlen);
@@ -429,6 +433,7 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
             case BUSTPAL: break;   // logged cell by cell by table_encode
             case STAGEMAP: snprintf(num, sizeof num, "stage %d", stage); touch("stage_map", num, label, 0); break;
             case TERRAIN: touch("terrain", "", label, 0); break;
+            case ATTACKS: touch("attacks", "", label, 0); break;
             case ENDINGS: touch("endings", "", label, 0); break;
             case CREDITS: touch("credits", "", label, 0); break;
             case SPRITESHEET: snprintf(num, sizeof num, "sheet %d", sprite); touch("sprite_sheet", num, label, 0); break;
@@ -488,6 +493,7 @@ int mod_apply_all_report(const char *mods_dir, const TableSchema *const *schemas
     }
     g_rep = NULL;
     g_table_touch = NULL;
+    if (rc == 0 && attackext_finalize(img, size, err, errlen) != 0) rc = -1;
     if (rc == 0 && itemext_finalize(&g_itemext, err, errlen) != 0) rc = -1;
     if (rc == 0 && classext_finalize(&g_classext, err, errlen) != 0) rc = -1;
     if (rc == 0 && sprites_check_classes(&g_classext, err, errlen) != 0) rc = -1;
@@ -531,6 +537,7 @@ int mod_apply_all(const char *mods_dir, const TableSchema *const *schemas, int n
         if (log) fprintf(log, "mod: %s (%s): applied\n", mods[i].name, mods[i].dir);
     }
     mod_list_free(mods, n);
+    if (rc == 0 && attackext_finalize(img, size, err, errlen) != 0) rc = -1;
     if (rc == 0 && itemext_finalize(&g_itemext, err, errlen) != 0) rc = -1;
     if (rc == 0 && classext_finalize(&g_classext, err, errlen) != 0) rc = -1;
     if (rc == 0 && sprites_check_classes(&g_classext, err, errlen) != 0) rc = -1;
