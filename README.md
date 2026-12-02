@@ -261,6 +261,8 @@ Headless test tools:
 - `--dump-ppu F:file`: write the PPU state at frame F (VRAM, CGRAM, OAM, then registers, in save-state order).
 - `--trace-call BB:AAAA`: print the registers each time the game enters that routine (up to 8; e.g. `00:9893`, the LZ decoder).
 - `--call F:BB:AAAA[:A[:X[:Y]]]`: at the start of frame F run the routine BB:AAAA once as a `JSR` (m1 x0, DB = BB; hex registers), print `call-ret` with A, X, Y, carry, zero, the 16 bytes at the direct page and (`mem:`) 32 bytes at the address A:X at its `RTS`, then go on (tests of game routines; combine with `--poke16 F:ADDR=VALUE`).
+- `--trace-lz`: print one line per run of the LZ decoder (`00:9893`) to stderr: `lz frame N src OFFSET NAME` (`N` counts from the start of the run, like `--shot`), `OFFSET` the image
+  offset of the block header and `NAME` the `tilemap_NNN` block it is, or `-`. Not active unless given.
 - `--trace-cgram`: log every CGRAM write and CGRAM DMA to stderr, one line each: frame, the PC of the code that
   ran (use `--interp` so the PC is the original code), the DMA source, and the colour index range. Off by default.
 - `--dump-apu F:file`: write the APU state at frame F (64 KB audio RAM, SPC700 state, then the DSP registers).

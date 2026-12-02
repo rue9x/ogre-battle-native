@@ -18,6 +18,9 @@ typedef struct {
 const TilemapBlock *tilemap_blocks(int *count);
 const TilemapBlock *tilemap_find(const char *name);
 
+// The block whose header is at image offset off (where the game's LZ decoder reads it), or NULL. Used by --trace-lz.
+const TilemapBlock *tilemap_at_offset(const uint8_t *img, size_t size, size_t off);
+
 // Installer: write <pack_dir>/tilemaps/<name>.tsv for every block and tilemaps/tilemaps.ini.
 int tilemap_write_pack(const char *pack_dir, const uint8_t *img, size_t size, char *err, size_t errlen);
 

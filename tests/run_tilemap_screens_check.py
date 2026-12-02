@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Which screen reads which tilemap block, in game (OGRE-97). Usage: run_tilemap_screens_check.py <ogre-exe> <install-dir> <state-dir>
+
+Needs a real install and the user's save state ogre.state in <state-dir> (not in the repo), so CTest registers it only when
+OGRE_TEST_INSTALL and OGRE_TEST_STATE are set. `--trace-lz` logs every run of the LZ decoder with the name of the tilemap block it
+reads (`lz frame N src OFFSET tilemap_NNN`); each case runs a screen and checks the blocks that the table in docs/GRAPHICS.md 3.12
+says it reads, and that a block of another screen is not read:
+ 1. the first battle of ogre.state (stage map -> battle): tilemap_021 (battle screen layout) and tilemap_019 (battle floor)
+    at the start of the battle
+ 2. the same battle with the attack code $F93A held at a value from frame 1300: the effect animation of that attack reads its block
+    (ICECLOUD 102 -> tilemap_073, HEALING 160 -> tilemap_029, NITEMARE 44 -> tilemap_051, BOLT 40 -> tilemap_027, FIREBALL 32 ->
+    tilemap_068, METEOR 109 -> tilemap_031) and not the block of another attack
+ 3. a cold boot, the new game: the fortune teller scene (tilemap_025), the tarot card questions (tilemap_020) and the world-map
+    scroll (tilemap_024) in this order. Pad script as in tools/late_states.py.
+"""
+import os, re, subprocess, sys, tempfile
+
+exe, inst, sdir = sys.argv[1:4]
+fail = 0
+tmp = tempfile.mkdtemp()
+n = 0
+
+
+def check(ok, msg):
+    global fail
+    print(("ok   " if ok else "FAIL ") + msg)
+    fail += not ok
+
+
+def blocks(frames, state=None, script=None, hold=None):
+    """{block name: first frame it is read} for a headless run; with hold, only reads from frame 1300 on count (the unit's own first
+    attack, ICECLOUD, is read at about frame 956)."""
+    global n
+    n += 1
+    a = [exe, "--data", inst, "--user", os.path.join(tmp, "u%d" % n), "--no-sram", "--no-mods", "--headless", str(frames), "--trace-lz",
+         "--auto-dismiss"]
+    if state:
+        a += ["--load-state", os.path.join(sdir, state)]
+    if script:
+        a += ["--script", script]
+    if hold is not None:
+        a += ["--hold16", "1300-%d:F93A=%d" % (frames, hold)]
+    r = subprocess.run(a, capture_output=True, text=True, timeout=900)
+    seen = {}
+    for m in re.finditer(r"^lz frame (\d+) src \w+ (tilemap_\d+)$", r.stderr, re.M):
+        if hold is None or int(m.group(1)) >= 1300:
+            seen.setdefault(m.group(2), int(m.group(1)))
+    return seen
+
+
+# 1. battle screen layout and floor
+base = blocks(900, "ogre.state")   # the battle starts at frame 727; the first effect (ICECLOUD) is read at 956
+check("tilemap_021" in base and "tilemap_019" in base, "first battle reads tilemap_021 (layout) and tilemap_019 (floor): %s" % sorted(base))
+check(base.get("tilemap_021", 10**9) < 1000 and not any(b in base for b in ("tilemap_073", "tilemap_029")), "the layout is read at the battle start, before any effect")
+
+# 2. effect animations
+EFFECTS = [(102, "ICECLOUD", "tilemap_073"), (160, "HEALING", "tilemap_029"), (44, "NITEMARE", "tilemap_051"), (40, "BOLT", "tilemap_027"),
+           (32, "FIREBALL", "tilemap_068"), (109, "METEOR", "tilemap_031")]
+got = {}
+for code, name, blk in EFFECTS:
+    got[code] = set(blocks(2000, "ogre.state", hold=code))
+    check(blk in got[code], "attack %d %s reads %s (effect blocks read: %s)" % (code, name, blk, sorted(got[code])))
+for code, name, blk in EFFECTS:
+    others = {b for c, _, b in EFFECTS if c != code}
+    check(not (got[code] & others), "attack %d %s does not read the block of another attack" % (code, name))
+
+# 3. cold boot: fortune teller, tarot questions, world-map scroll
+script = os.path.join(tmp, "boot.script")
+with open(script, "w") as f:
+    f.write("1200 1210 START\n")
+    for fr in range(1240, 7400, 30):
+        f.write("%d %d A\n" % (fr, fr + 3))
+boot = blocks(7400, script=script)
+check(all(b in boot for b in ("tilemap_025", "tilemap_020", "tilemap_024")), "cold boot reads tilemap_025, tilemap_020, tilemap_024: %s" % boot)
+check(boot.get("tilemap_025", 0) < boot.get("tilemap_020", 0) < boot.get("tilemap_024", 0), "in the order fortune teller, tarot questions, world map")
+check("tilemap_021" not in boot and "tilemap_019" not in boot, "the boot to the world map does not read the battle blocks")
+
+# 4. the trace is off in a normal run and does not change the run
+def hashes(*extra):
+    r = subprocess.run([exe, "--data", inst, "--user", os.path.join(tmp, "uh"), "--no-sram", "--no-mods", "--headless", "900", "--load-state",
+                        os.path.join(sdir, "ogre.state"), "--auto-dismiss", "--hash"] + list(extra), capture_output=True, text=True, timeout=900)
+    return r.stdout + r.stderr
+
+
+plain, traced = hashes(), hashes("--trace-lz")
+check("lz frame" not in plain and "lz frame" in traced, "no trace lines without --trace-lz")
+check([l for l in plain.splitlines() if "pc=" in l] == [l for l in traced.splitlines() if "pc=" in l], "the per-frame hashes are the same with and without --trace-lz")
+sys.exit(1 if fail else 0)

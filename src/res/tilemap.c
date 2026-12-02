@@ -9,7 +9,7 @@
 
 // Blocks come from tools/gfxdump.py --list: the "tilemap" kinds (master 72..126 and the 20 stage layouts at 0x2105E..),
 // the tarot frame tilemap and unclassified blocks of the same shape. Which screen draws which block is documented in
-// docs/GRAPHICS.md 3.10 only where it was verified.
+// docs/GRAPHICS.md 3.12 (traced with --trace-lz).
 static const TilemapBlock builtin[] = {
     { "tilemap_000", -1, 0x2105E, 694 },
     { "tilemap_001", -1, 0x2118C, 694 },
@@ -117,6 +117,14 @@ const TilemapBlock *tilemap_find(const char *name) {
 }
 
 static LzRef ref_of(const TilemapBlock *t) { return t->master >= 0 ? LZREF_MASTER(t->master) : LZREF_OFFSET(t->offset); }
+
+const TilemapBlock *tilemap_at_offset(const uint8_t *img, size_t size, size_t off) {
+    for (int i = 0; i < NBLOCKS; i++) {
+        size_t o;
+        if (lzblock_offset(img, size, ref_of(&builtin[i]), &o, NULL, 0) == 0 && o == off) return &builtin[i];
+    }
+    return NULL;
+}
 
 static uint8_t *load(const TilemapBlock *t, const uint8_t *img, size_t size, char *err, size_t errlen) {
     char e[300];

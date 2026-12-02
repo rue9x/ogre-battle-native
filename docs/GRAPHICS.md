@@ -361,8 +361,7 @@ Verified on screen (first battle of `ogre.state`, stage 19, replacing a block by
 the test `backdrop_mods`): `tilemap_019` is the battle floor layout (the isometric terrain, 11 rows of 32 cells) of stage 19, so
 `tilemap_000..018` are the floors of the other stages by position; `tilemap_021` (`18:AEF9`, 32 x 32 cells) is the battle screen
 layout: the desk and book backdrop, panel frames and text boxes. A scan of all 82 blocks in that battle found no other block on
-screen. The other blocks (other screens, HDMA-like data, the 55 master blocks) are exported and replaceable but which screen
-reads them is not verified; some may not be BG maps at all (they are plain words either way).
+screen. Which screen reads each block is in 3.12 (traced); some blocks may not be BG maps at all (they are plain words either way).
 
 **Backdrop sheets.** `backdrop_00..02` (master 271..273) hold the pictures 0..11 of the event scripts (`05:BC3E`: block =
 271 + (id >> 2), picture `id & 3` is one 128x64 half): a script that shows picture 00 shows `backdrop_00`, pictures 08..0B
@@ -379,6 +378,114 @@ panel frames. Replace it with `[graphics]` like any sheet; its palette is the RO
 exported as tables (3.6). They are verified in game by `backdrop_mods`: a changed `pal_effect` colours spell effects in the first
 battle; a changed `pal_mode7` colours the stage map when it loads from the world-map scroll (a save state taken after the load
 keeps the old colours, because the game copies the palette to WRAM when the map loads).
+
+## 3.12 Which screen reads each tilemap block (OGRE-97) - traced in game
+
+`ogre --trace-lz` (README) logs each run of the LZ decoder `00:9893` with the image offset of the block it reads and, for the 82 blocks
+of 3.11, its name: `lz frame N src OFFSET tilemap_NNN`. It is off in a normal run and does not change the run (`--hash` is the same). The
+table below is what the trace saw; test `tilemap_screens` (`tests/run_tilemap_screens_check.py`) checks the first battle, six effect
+blocks and the cold boot against it and fails when a block is not read on its screen.
+
+States traced: the first battle of `ogre.state` (stage map to battle, 2000 frames, with every attack code 1..255 held in `$F93A`
+from frame 1300, one run per code, the way `run_new_attacks_check.py` does), the new game from a cold boot to the world-map scroll
+(`tools/late_states.py` route, 7400 frames), and `tools/late_states.py` `music` and `ending` / `final` (Music Mode, the stage 29 battle,
+ending and credits), plus the in-game CTest scripts `army_mouse`, `event_screens_mouse`, `stage_clear_mouse` and `ending_selection`.
+Not reached, so every block they might read is "not read in traced states": shops, unit status, the Recruit and class change screens, the
+town and map menus, battles of other stages, other spells' effects than those listed (code runs cover every attack code the game names).
+Music Mode, the ending, the credits and the final screen read no tilemap block.
+
+The master blocks `tilemap_027..081` are battle effect animation layouts: each attack code with an effect plays one block, and several
+codes can play the same block. The attack name is the one in `tables/attack_names.tsv`; "no name" codes are attack codes that table does
+not list. A block marked "not read in traced states" may be read by a screen that no trace state reaches (or may not be used at all);
+nothing is guessed for it. `tilemap_000..018` (the floors "of the other stages by position" in 3.11) were not read: the battle of stage 29
+read `tilemap_019` as well, so the floor is not chosen by the stage number alone, and that earlier statement is not verified.
+
+| Block | Read by (screen) |
+| --- | --- |
+| `tilemap_000` | not read in traced states |
+| `tilemap_001` | not read in traced states |
+| `tilemap_002` | not read in traced states |
+| `tilemap_003` | not read in traced states |
+| `tilemap_004` | not read in traced states |
+| `tilemap_005` | not read in traced states |
+| `tilemap_006` | not read in traced states |
+| `tilemap_007` | not read in traced states |
+| `tilemap_008` | not read in traced states |
+| `tilemap_009` | not read in traced states |
+| `tilemap_010` | not read in traced states |
+| `tilemap_011` | not read in traced states |
+| `tilemap_012` | not read in traced states |
+| `tilemap_013` | not read in traced states |
+| `tilemap_014` | not read in traced states |
+| `tilemap_015` | not read in traced states |
+| `tilemap_016` | not read in traced states |
+| `tilemap_017` | not read in traced states |
+| `tilemap_018` | not read in traced states |
+| `tilemap_019` | Battle: the floor (isometric terrain) of the first battle (stage 19), read at the start of the battle. Also the floor of the stage 29 battle |
+| `tilemap_020` | New game: tarot card questions (the card frame), read once per card |
+| `tilemap_021` | Battle: whole screen layout (desk backdrop, panels, text boxes), read at the start of the battle |
+| `tilemap_022` | Battle: effect of an enemy attack in the stage 29 battle (a black hole on the floor; the attack code was not identified) |
+| `tilemap_023` | not read in traced states |
+| `tilemap_024` | World-map scroll (the map of Zeteginea with the menu box), read when it opens |
+| `tilemap_025` | New game: the fortune teller (Warren) scene before the tarot questions |
+| `tilemap_026` | not read in traced states |
+| `tilemap_027` | Battle: effect animation of BOLT (code 40), QUAKE (code 163) |
+| `tilemap_028` | Battle: effect animation of ACID (code 112) |
+| `tilemap_029` | Battle: effect animation of BLIZZARD (code 38), HEALING (code 160), HEALING+ (code 162), CHARM (code 167) |
+| `tilemap_030` | Battle: effect animation of THUNDER (code 104) |
+| `tilemap_031` | Battle: effect animation of METEOR (code 109) |
+| `tilemap_032` | not read in traced states |
+| `tilemap_033` | Battle: effect animation of KATON (code 33), LUNGE (code 175), BLAST (code 176) |
+| `tilemap_034` | Battle: effect animation of KATON (code 97), SUITON (code 101), GALE (code 144) |
+| `tilemap_035` | not read in traced states |
+| `tilemap_036` | Battle: effect animation of PHANTOM (code 108) |
+| `tilemap_037` | Battle: effect animation of attack code 177 (no name) |
+| `tilemap_038` | Battle: effect animation of CHARM (code 168), attack code 178 (no name) |
+| `tilemap_039` | Battle: effect animation of ICESTORM (code 100) |
+| `tilemap_040` | Battle: effect animation of SUITON (code 37) |
+| `tilemap_041` | not read in traced states |
+| `tilemap_042` | Battle: effect animation of INFERNO (code 65) |
+| `tilemap_043` | Battle: effect animation of BANISH (code 52) |
+| `tilemap_044` | Battle: effect animation of IKAZUCHI (code 105) |
+| `tilemap_045` | Battle: effect animation of IKAZUCHI (code 41) |
+| `tilemap_046` | Battle: effect animation of ICEFIELD (code 36) |
+| `tilemap_047` | Battle: effect animation of JIHAD (code 117) |
+| `tilemap_048` | not read in traced states |
+| `tilemap_049` | Battle: effect animation of BLADE (code 172) |
+| `tilemap_050` | Battle: effect animation of PUMPKIN (code 169) |
+| `tilemap_051` | Battle: effect animation of NITEMARE (code 44) |
+| `tilemap_052` | Battle: effect animation of attack code 99 (no name) |
+| `tilemap_053` | Battle: effect animation of attack code 76 (no name) |
+| `tilemap_054` | Battle: effect animation of POISON (code 45), PETRIFY (code 170) |
+| `tilemap_055` | Battle: effect animation of TORNADO (code 48) |
+| `tilemap_056` | Battle: effect animation of STARLITE (code 118), attack code 180 (no name) |
+| `tilemap_057` | Battle: effect animation of attack code 181 (no name) |
+| `tilemap_058` | not read in traced states |
+| `tilemap_059` | Battle: effect animation of DEATH (code 164) |
+| `tilemap_060` | Battle: effect animation of MAELSTOM (code 145) |
+| `tilemap_061` | Battle: effect animation of attack code 182 (no name) |
+| `tilemap_062` | Battle: effect animation of GALE (code 113) |
+| `tilemap_063` | not read in traced states |
+| `tilemap_064` | Battle: effect animation of FIRE (code 66), IAINUKI (code 173) |
+| `tilemap_065` | Battle: effect animation of COLD (code 69) |
+| `tilemap_066` | Battle: effect animation of KISS (code 161) |
+| `tilemap_067` | Battle: effect animation of ACID (code 81) |
+| `tilemap_068` | Battle: effect animation of FIREBALL (code 32) |
+| `tilemap_069` | Battle: effect animation of ROT (code 77) |
+| `tilemap_070` | Battle: effect animation of EVILDEAD (code 110) |
+| `tilemap_071` | Battle: effect animation of THUNDER (code 73) |
+| `tilemap_072` | not read in traced states |
+| `tilemap_073` | Battle: effect animation of ICECLOUD (code 102), STUN (code 166) |
+| `tilemap_074` | Battle: effect animation of FIREWALL (code 96) in the stage 29 battle; the first battle reads `tilemap_075` for the same code, which of the two is read was not traced |
+| `tilemap_075` | Battle: effect animation of FIREWALL (code 96) |
+| `tilemap_076` | Battle: effect animation of NOVA (code 98), attack code 183 (no name) |
+| `tilemap_077` | Battle: effect animation of attack code 184 (no name) |
+| `tilemap_078` | Battle: effect animation of attack code 192 (no name) |
+| `tilemap_079` | Battle: effect animation of attack code 185 (no name), attack code 186 (no name), attack code 187 (no name), attack code 188 (no name), attack code 189 (no name), attack code 190 (no name), attack code 191 (no name) |
+| `tilemap_080` | Battle: effect animation of MISSLE (code 116) |
+| `tilemap_081` | not read in traced states |
+
+Not read in traced states: 29 of the 82 blocks.
 
 ## 4. Mode 7 map (`0x1022D5`)
 
@@ -437,7 +544,7 @@ SNES order (16 tiles per row), so PNG -> tiles -> `lz_compress` (`src/res/lz.c`)
 4. The Mode 7 palette of the stage maps: not stored as a ROM run or inside an LZ block (built at runtime).
 5. (resolved, OGRE-45) `class_sprite` has only 101 valid rows; the "sheets" 52, 65, 66, 69 ... that rows 102+ pointed at
    were the bytes of the attack name list at `01:E3BD`, not sheet numbers.
-6. Which screen reads each of the 82 tilemap blocks of 3.11 (only `tilemap_019` and `tilemap_021` are verified), and the other `unclassified` blocks (HDMA, data).
+6. Which screen reads the 29 blocks of 3.11 that the traces of 3.12 never saw, and the other `unclassified` blocks (HDMA, data).
 6. Battle sprite sheets larger than 4096 bytes: which parts go to which OBJ VRAM area; OAM sprite compositions.
 7. Audio blocks `0x70000..0x7C88F`: loaded at boot to `7F:0000` (`0C:80A1` table); assumed music sequence data.
 8. Other stored (csize 0) blocks outside the master table.

@@ -8,6 +8,7 @@
 #include "paths.h"
 #include "platform.h"
 #include "res/image.h"
+#include "res/tilemap.h"
 #include "mod/mod.h"
 #include "res/table.h"
 #include "savestate.h"
@@ -20,6 +21,17 @@ static int trace_call(void) {
             cpu.pb, cpu.pc, g_frame_count, cpu.a, cpu.x, cpu.y, cpu.db, cpu.d, g_wram[(cpu.d + 0x49) & 0xffff],
             g_wram[(cpu.d + 0x48) & 0xffff], g_wram[(sp + 1) & 0xffff], g_wram[(sp + 2) & 0xffff], g_wram[(sp + 3) & 0xffff],
             g_wram[0xD2], g_wram[0xD3], g_wram[0xD4], g_wram[0xD5], g_wram[0xD6]);
+    return 0;   // let the original code run
+}
+
+// --trace-lz: one line per run of the LZ decoder 00:9893: frame, source image offset and, when the source is a
+// tilemap block (res/tilemap.h), its name. Off unless asked: the hook is not registered in a normal run.
+static uint32_t lz_base;   // g_frame_count when the run starts (after a state load), so frames match --shot / --poke16
+static int trace_lz(void) {
+    uint32_t bank = g_wram[(cpu.d + 0x49) & 0xffff];
+    size_t off = ((size_t)(bank & 0x7f) << 15) | (cpu.x & 0x7fff);
+    const TilemapBlock *t = tilemap_at_offset(g_rom, g_rom_size, off);
+    fprintf(stderr, "lz frame %u src %06zX %s\n", g_frame_count - lz_base, off, t ? t->name : "-");
     return 0;   // let the original code run
 }
 
@@ -48,6 +60,7 @@ static void usage(void) {
             "  --headless N        run N frames without a window\n"
             "  --script FILE       scripted joypad input: 'from to BUTTON,BUTTON' per line\n"
             "  --shot F:FILE.png   save a screenshot at frame F (repeatable)\n"
+            "  --trace-lz          log each run of the LZ decoder (frame, source offset, tilemap block name) to stderr\n"
             "  --trace-cgram       log CGRAM writes and DMAs to stderr (use with --interp)\n"
             "  --force-class S=C   (testing) unit slot S is created with class id C\n"
             "  --hash              print per-frame state hash (headless)\n"
@@ -74,7 +87,7 @@ int main(int argc, char **argv) {
     const char *data_dir = NULL, *user_dir = NULL;
     Options *o = &opt;
     uint32_t trace[8];
-    int ntrace = 0, check_mods = 0;
+    int ntrace = 0, check_mods = 0, do_trace_lz = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--interp")) g_use_recomp = 0;
         else if (!strcmp(argv[i], "--data") && i + 1 < argc) data_dir = argv[++i];
@@ -142,6 +155,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--force-class") && i + 1 < argc) {
             if (sscanf(argv[++i], "%d=%d", &g_force_slot, &g_force_class) != 2) g_force_slot = -1;
         }
+        else if (!strcmp(argv[i], "--trace-lz")) do_trace_lz = 1;
         else if (!strcmp(argv[i], "--trace-cgram")) g_trace_cgram = 1;
         else if (!strcmp(argv[i], "--log-interp")) { extern int g_interp_log; g_interp_log = 1; }
         else if (!strcmp(argv[i], "--cov") && i + 1 < argc) g_cov_file = fopen(argv[++i], "a");
@@ -202,9 +216,12 @@ int main(int argc, char **argv) {
     for (int t = 0; t < ntrace; t++)
         for (int mx = 0; mx < 4; mx++)
             hook_register(HOOK_KEY(trace[t] >> 16, trace[t] & 0xffff, mx & 1, mx >> 1), trace_call, "trace");
+    if (do_trace_lz)
+        for (int mx = 0; mx < 4; mx++) hook_register(HOOK_KEY(0, 0x9893, mx & 1, mx >> 1), trace_lz, "trace_lz");
     power_on();
     if (o->load_state && !state_load(o->load_state)) { fprintf(stderr, "failed to load state %s\n", o->load_state); return 1; }
 
+    lz_base = g_frame_count;
     int rc = o->headless ? headless_run(o) : frontend_run(o);
     if (g_cov_file) fclose(g_cov_file);
     return rc;

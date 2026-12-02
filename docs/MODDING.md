@@ -811,9 +811,8 @@ name = tilemap_019
 
 - The file must have exactly the number of cells in `tilemaps.ini` (blank lines and lines starting with `#` are skipped). A bad cell, a missing
   cell or too many cells are errors that name the file, the line and the column.
-- `tilemap_019` is the battle floor of stage 19 (the first battle), `tilemap_000..018` are the floors of the other stages by position (not
-  checked in game), `tilemap_021` is the 32 x 32 layout of the whole battle screen (desk backdrop, panels, text boxes).
-  The others are listed in [GRAPHICS.md](GRAPHICS.md) 3.11; which screen reads them is not verified for most.
+- `tilemap_019` is the battle floor of stage 19 (the first battle), `tilemap_000..018` are never read in the traced states (the stage 29 battle also reads `tilemap_019`), `tilemap_021` is the 32 x 32 layout of the whole battle screen (desk backdrop, panels, text boxes).
+  [GRAPHICS.md](GRAPHICS.md) 3.12 says, per block, which screen reads it (traced with `ogre --trace-lz`): `tilemap_027..081` are battle effect animations, `tilemap_020`, `tilemap_024` and `tilemap_025` are new-game and world-map screens, and the blocks no traced state reads are marked as such.
 - Blocks with `source = master N` move to the 2 MB area when they pack bigger; `source = offset` blocks must pack into the original space.
 - The tile numbers and palette bits refer to the tile sheets and palettes the screen loads: new patterns of the game's own tiles
   need no other change; new art is a [graphics] sheet (for the scene pictures `backdrop_00..02`) and a palette table.
