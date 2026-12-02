@@ -572,7 +572,8 @@ requests: 1-7F = sound effect id, E0-FE = id 80-9E, 0 = none (rows are the reque
 
 The sound driver's instruments (row = instrument number + 1, the number used by `instrument NN`
 in a song): `sample` (directory slot of the sample), `adsr1`, `adsr2`, `gain` (the SNES DSP
-envelope registers, decimal) and `pitch` (tuning; higher plays higher). Example, a sharper attack
+envelope registers, decimal) and `pitch` (the tuning of the sample, in 1/256 units; see "Tuning a replacement
+sample"). Example, a sharper attack
 for instrument 8:
 
 ```
@@ -1172,6 +1173,30 @@ loop = 512      ; optional: loop start in samples, a multiple of 16
   is fine. A second mod that replaces the same sample can only use the length the first left.
 - Without `loop`, a looping sample keeps its loop start and a one-shot stays a one-shot.
 - At start the WAV is converted to the SNES sample format (BRR) and written in place.
+
+### Tuning a replacement sample
+
+The game plays every instrument sample at a rate set by the note and the instrument's `pitch` (tables `instruments` and
+`sfx_instruments`, see [AUDIO.md](AUDIO.md) 2a): the DSP plays `raw >> (5 - octave)` / 4096 times the stored rate, with
+`raw = semitone word * pitch / 256`. Double `pitch` and every note sounds an octave higher; the notes of a song keep their
+spacing. So the pitch byte is a property of the sample's own tone. To keep a replacement in tune with the song, scale the
+record's pitch by the ratio of the tones (the frequency one loop cycle has in the 32000 Hz WAV):
+
+```
+new pitch = old pitch * old tone Hz / new tone Hz
+```
+
+Example: the exported sample of an instrument loops over one cycle of 128 samples, 32000 / 128 = 250 Hz, and the instrument has
+`pitch` 976. Your new WAV holds one cycle of 100 samples, 32000 / 100 = 320 Hz. New pitch = 976 * 250 / 320 = 762.5, so 763.
+Put it in a table mod, row = instrument number + 1:
+
+```
+id	pitch
+9	763
+```
+
+`tools/pitch.py tune 976 250 320` prints 763, and `tools/pitch.py note c6 763` the DSP value of a note. Keep the result
+below 65536 (a u16), and note that the DSP value of the highest notes must stay under 16383 (`$3FFF`) or the sound is clipped.
 
 ## Examples
 

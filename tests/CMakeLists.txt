@@ -198,3 +198,11 @@ if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_music_scenes_check.py
                    ${CMAKE_SOURCE_DIR} $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE})
 endif()
+
+# Pitch scale of the instrument records (OGRE-102, docs/AUDIO.md 2a): the formula against the DSP pitch of the title music,
+# an instruments mod and an sfx_instruments mod. Needs an install.
+if(OGRE_TEST_INSTALL)
+  add_test(NAME pitch_scale
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_pitch_check.py
+                   ${CMAKE_SOURCE_DIR} $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL})
+endif()

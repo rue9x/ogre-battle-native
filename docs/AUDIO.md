@@ -54,10 +54,32 @@ entry that uses the sample are updated.
 
 ## 2a. Instruments - verified
 
-ARAM `$1A00` (file `0x615AB`), 45 records of 6 bytes: sample (directory entry), ADSR1, ADSR2, GAIN, pitch (u16; higher
-plays higher, scale not verified). Record *i* uses sample *i*. In a battle and at the title every voice playing a
+ARAM `$1A00` (file `0x615AB`), 45 records of 6 bytes: sample (directory entry), ADSR1, ADSR2, GAIN, pitch (u16, scale in
+"Pitch" below). Record *i* uses sample *i*. In a battle and at the title every voice playing a
 directory entry below 45 has exactly that record's SRCN, ADSR and GAIN in the DSP. The song command `instrument NN`
 selects record NN (`E0`). Mods edit it as the `instruments` table.
+
+**Pitch.** verified (code, game). The pitch u16 of a record (bytes 4-5, little endian) is a multiplier in 1/256 units. The
+driver stores it per track in `$0344`/`$0345` when it selects the instrument (`0D84`, stores at `0DFA` and `0E00`) and turns a note into the voice's DSP pitch in `0F1A` (called from the note start `0D49`, and from the percussion
+start `0D7D`):
+
+```
+note   = (note byte - $80) + song transpose ($0312) + channel transpose ($0314), 0..$47 (a larger value is set to $47)
+semi   = note mod 12, oct = note div 12            (c1 = 0, b6 = 71, the names of the song text)
+base   = word table at ARAM $1755 + 2 * semi       (12 words, about 2143 * 2^(semi/12); word 12 = twice word 0)
+raw    = (base * pitch) >> 8, 16 bit              (0F2D-0F52: four 8x8 multiplies)
+DSP    = raw >> (5 - oct)                         (0F54-0F60; the voice's P register is $0102 + 8 * track, 14 bit)
+```
+
+The DSP plays a sample at `DSP / 4096` times its stored rate (32000 Hz for the exported WAV). So one octave up doubles
+the value, `pitch` scales it linearly (`pitch = 256` plays note c6 (note 60) at 2143/4096 = 0.523 times the rate), and
+a value above `$3FFF` is clipped by the DSP. Vibrato, pitch slides and the pitch envelope change the value after this. A record's
+pitch is the tuning of its sample, so a replacement sample whose tone has another frequency needs another pitch:
+`new pitch = old pitch * old tone Hz / new tone Hz` (worked example in MODDING.md). `tools/pitch.py` computes it, and the
+CTest `pitch_scale` (`tests/run_pitch_check.py`) checks the formula against the DSP pitch registers of the title music
+(`--dump-apu`; all 20 voice reads of three frames match, with 10 distinct note/record pairs), then against an `instruments`
+mod (record 8 pitch 976 -> 1952 and 1076: the same notes give the formula's new values) and an `sfx_instruments` mod
+(record 10 pitch 896 -> 2000: the menu confirm effect voice 3750 -> 8371, note 48).
 
 The `$1C00` table (66 records of 6 bytes) has the same layout and is the instrument table of the sound effects (section
 5.3); record 84 at `$1DF8` is written by uploads 30-36.
@@ -275,5 +297,5 @@ the lookup (`$7F` mask, 11 distinct values `86`-`BD` occur). Exported as `sfx_in
 1. Closed (OGRE-76): every scene of section 3c is verified (game) or marked unreachable (Festival Drums, `05:C780`: no caller or pointer in the ROM).
 
 MUSIC MODE (24 lines, `music_menu`) is verified (game) for every line: upload = song + 4 as in the table (CTest `music_scenes`). A `scene_music` mod row changes the song of Rest in Peace (row 25 = upload 9 gives upload 9, not 21). No town visit starts a song, so there is no town song to change.
-2. The pitch scale of the instrument records.
+2. Closed (OGRE-102): the pitch scale of the instrument records is the formula in section 2a. Not covered: the absolute tuning of a note name against concert pitch (only ratios are verified), and the vibrato / pitch envelope arithmetic after the base value.
 3. What each sound effect id is used for (section 5.1 lists the ids seen), the `FE` command, the meaning of the request flag.

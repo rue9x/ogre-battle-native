@@ -303,8 +303,8 @@ static const TableSchema pal_effect_schema = { "pal_effect", 40, pal_effect_cols
 
 // Sound driver instrument table: uploaded to ARAM $1A00 by the boot chain (block 0x010E@1A00, data at file
 // 0x615AB), 45 records of 6 bytes. Verified against live DSP voice registers: a voice playing instrument i has
-// SRCN = sample, ADSR1/ADSR2/GAIN from the record. pitch = the driver's tuning value for the sample (higher =
-// higher; scale not verified). Rows are instrument numbers + 1 (song command `instrument NN` uses NN).
+// SRCN = sample, ADSR1/ADSR2/GAIN from the record. pitch = the sample's pitch multiplier in 1/256 units: the
+// driver (ARAM 0F1A) sets the DSP pitch to (semitone word * pitch >> 8) >> (5 - octave), docs/AUDIO.md 2a. Rows are instrument numbers + 1 (song command `instrument NN` uses NN).
 static const TableColumn instruments_cols[] = {
     { .name = "sample", .kind = COL_U8, .offset = 0x615AB, .count = 45, .stride = 6 },
     { .name = "adsr1", .kind = COL_U8, .offset = 0x615AC, .count = 45, .stride = 6 },
