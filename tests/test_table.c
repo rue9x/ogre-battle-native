@@ -385,6 +385,23 @@ int main(void) {
         // the last class (101) also leaves the next byte (attack_front of class 1) alone
         CHECK(cs && table_encode(cs, "id\tback_count\n101\t7\n", "c.tsv", im2, big, 1, err, sizeof err) == 0 &&
               im2[0x1F571] == (uint8_t)((im[0x1F571] & 0xF0) | 7) && im2[0x1F572] == im[0x1F572]);
+        // terrain_speed names (OGRE-98): names and numbers give the same image; an unknown name names file and line
+        const TableSchema *ts = schema_find("terrain_speed");
+        CHECK(ts);
+        memcpy(im2, im, big);
+        uint8_t *im3 = malloc(big);
+        CHECK(im3);
+        memcpy(im3, im, big);
+        CHECK(ts && table_encode(ts, "id\tt0\tt9\n3\t800\t700\n", "n.tsv", im2, big, 1, err, sizeof err) == 0);
+        CHECK(ts && table_encode(ts, "id\tlight_water\tmountain\nhuman\t800\t700\n", "n.tsv", im3, big, 1, err, sizeof err) == 0);
+        CHECK(!memcmp(im2, im3, big) && memcmp(im2, im, big));
+        CHECK(ts && table_encode(ts, "id\tlake\n3\t1\n", "bad.tsv", im3, big, 1, err, sizeof err) == -1 &&
+              strstr(err, "bad.tsv:1:") && strstr(err, "lake"));
+        CHECK(ts && table_encode(ts, "id\tplains\nhorse\t1\n", "bad.tsv", im3, big, 1, err, sizeof err) == -1 &&
+              strstr(err, "bad.tsv:2:") && strstr(err, "horse"));
+        CHECK(ts && table_encode(ts, "id\tplains\tt3\n3\t1\t2\n", "bad.tsv", im3, big, 1, err, sizeof err) == -1 &&
+              strstr(err, "duplicate column"));
+        free(im3);
         free(im);
         free(im2);
     }

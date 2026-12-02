@@ -546,7 +546,8 @@ int table_encode(const TableSchema *s, const char *text, const char *fname, uint
                     hcol[k] = -1;
                 } else {
                     int ci = -1;
-                    for (int i = 0; i < s->ncols; i++) if (!strcmp(s->cols[i].name, q)) ci = i;
+                    for (int i = 0; i < s->ncols; i++)
+                        if (!strcmp(s->cols[i].name, q) || (s->col_alias && s->col_alias[i] && !strcmp(s->col_alias[i], q))) ci = i;
                     if (ci < 0) { seterr(err, errlen, "%s:%d: unknown column '%s'", fname, lineno, q); goto done; }
                     if (present[ci]) { seterr(err, errlen, "%s:%d: duplicate column '%s'", fname, lineno, q); goto done; }
                     present[ci] = 1;
@@ -578,8 +579,11 @@ int table_encode(const TableSchema *s, const char *text, const char *fname, uint
             cells[k] = q;
             if (tab) q = tab + 1;
         }
-        long id;
-        if (parse_int(cells[0], &id) != 0 || id < 1 || id > s->rows) {
+        long id = 0;
+        if (s->row_alias)
+            for (int i = 0; i < s->rows; i++)
+                if (s->row_alias[i] && !strcmp(s->row_alias[i], cells[0])) id = i + 1;
+        if (!id && (parse_int(cells[0], &id) != 0 || id < 1 || id > s->rows)) {
             seterr(err, errlen, "%s:%d: id '%s' is not in 1..%d", fname, lineno, cells[0], s->rows);
             goto done;
         }

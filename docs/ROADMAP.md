@@ -20,7 +20,7 @@ Status key: **done**, **partial**, **todo**.
 |---|---|
 | Class table (stats, growth, resistances, movement, cost, attacks) as TSV | done |
 | World-map location positions (`locations`) and stage unlock links (`stage_links`) as `[table]` mods | done; `docs/CAMPAIGN.md`; endings: selection rules (`[endings]`) and credits text (`[credits]`) as mod data (OGRE-60). Location labels (sprite text, `location_labels`) done |
-| Map movement speed per movement type and terrain (`terrain_speed`, 10 x 20 u16 at 07:D661) as a `[table]` mod | done; terrain value names not mapped yet |
+| Map movement speed per movement type and terrain (`terrain_speed`, 10 x 20 u16 at 07:D661) as a `[table]` mod | done; terrain values and movement types named, mods may use the names (`docs/TABLES.md`, OGRE-98) |
 | Song selection tables (`music_menu`, `scene_music`, `stage_music_type`, `music_type_entry`) as `[table]` mods | done; `docs/AUDIO.md` 3a-3c (OGRE-76) |
 | Item table (names, value, bonuses) as TSV | done |
 | Shops, promotion requirements, neutral encounters | done |

@@ -134,6 +134,10 @@ if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
     add_test(NAME class_change
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_class_change_check.py
                      $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE_DIR})
+    # terrain_speed: names and movement types agree with the speed the game reads (OGRE-98)
+    add_test(NAME terrain_speed
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_terrain_speed_check.py
+                     $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE_DIR})
     # Recruit table: the classes the Recruit screen offers per recruiter row (OGRE-96)
     add_test(NAME recruit
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_recruit_check.py

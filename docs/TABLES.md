@@ -752,3 +752,56 @@ For a unit whose raw class (`$07BA`) is a new class with `change_to`, a hook at 
 Leader icon: `02:B98E` and `02:D200` read `LDA $FF93,X` (X = effective class - 1) in the block that follows `JSR $D9D1` (return `02:B972`, `02:D1E3`) of the label routines `02:B93E` / `02:D198`. The label hook remembers the slot; hooks at the return addresses run to the read and replace A with the own leader flag of the slot's raw class when it has one.
 
 Tested in game: `tests/run_class_change_check.py` (CTest `class_change`: `--call 09:95DF`, the list at `$0390`; `$12CB` after `02:B93E` and `02:D198`).
+
+## terrain_speed names (OGRE-98)
+
+`terrain_speed` (10 movement types x 20 terrain values, u16 at `07:D661`) accepts names in a mod: a row id may be a movement type
+name, a column header a terrain name (`res/schemas.c`, `col_alias` / `row_alias`); the numbers `t0`..`t19` and 1..10 still work, and
+the installer exports the numeric form. In game, `tests/run_terrain_speed_check.py` reads the speed through `00:D4CB` (the lookup of
+`00:D4BD` after the position shift; the harness enters with 8-bit A, which would cut the shift) for the movement types 0, 2, 3, 5,
+7, 8 and 9 on cells of the terrain values 0, 1, 3 and 15 of `ogre.state` (value from `00:D32F`) and the result equals the table
+entry; a mod using names and a mod using numbers read the same new speed and give identical per-frame hashes.
+
+Movement types (row = type + 1; the type is the `movement` column of `classes`). The name comes from the classes that use the
+type; the speed rows agree (evidence = the row of `terrain_speed`).
+
+| Type | Row | Name | Classes | Evidence |
+|---|---|---|---|---|
+| 0 | 1 | `large_flyer` | GRYPHON COCKATRIS WYRM WYVERN | nearly flat row, 1440-1504, no 0 or 256 |
+| 1 | 2 | `small_flyer` | GHOST PHANTOM HAWK MAN EAGLEMAN RAVENMAN ANGEL CHERUBIM SERAPHIM IMP DEMON DEVIL FAERIE PIXIE SYLYPH | row like type 0, wall 896 |
+| 2 | 3 | `human` | FIGHTER KNIGHT PALADIN ... LORD, GENERAL, golems, giants | walkers: water 896, plains 1440, sky 0, wall 256 |
+| 3 | 4 | `scout` | NINJA AMAZON VALKYRIE TIGERMAN VAMPYRE PUMPKIN | walker row, faster in forest and mountains than type 2; name is a guess from the classes |
+| 4 | 5 | `fire` | WEREWOLF ROCKGOLEM FIREGIANT HELLHOUND CERBERUS RED dragon SALAMAND | fastest on volcano (1440, others 896) |
+| 5 | 6 | `ice` | MUSE ICEGIANT SILVER GOLD PLATINUM dragons | fastest on snowfield, snowy forest and snowy road (1472-1504), slow desert (896) |
+| 6 | 7 | `undead` | ZOMBIE | fastest on marsh (1472) while walkers read 896 |
+| 7 | 8 | `swimmer` | MERMAID NIXIE | fastest on light water (1504), 896 on most land |
+| 8 | 9 | `sea_monster` | OCTOPUS KRAKEN | fastest on dark water (1504), 896 on most land |
+| 9 | 10 | `vampyre` | VAMPYRE | 896 almost everywhere (only road 1152, town 1216); the one class with this type |
+
+Terrain values 0..19 (the table columns; 20 and up are clamped to 19 by `00:D4BD`). Names and evidence are the OGRE-47 table in
+`docs/GRAPHICS.md` 3.9, one name per value, same grades; no value is unused. Name in the mod = the name with `_` for space.
+
+| Value | Name | Grade (see GRAPHICS.md 3.9) | Evidence |
+|---|---|---|---|
+| 0 | `light_water` | verified (game) | swimmer type 7 fastest (1504), walkers 896 |
+| 1 | `dark_water` | verified (game) | the sea of stage 0 (cell 1,1 of `ogre.state` reads it); sea_monster type 8 fastest (1504) |
+| 2 | `shoals` | verified (visual) | sand in water; only undead is faster than on water |
+| 3 | `plains` | verified (visual) | grass; walkers 1408-1440; in-game check cell 235,172 |
+| 4 | `snowfield` | verified (game) | ice type 5 fastest (1472) |
+| 5 | `forest` | verified (game) | tree tiles; walkers 1408-1472 |
+| 6 | `snowy_forest` | verified (game) | ice type fast (1440) |
+| 7 | `ruins` | verified (game) | WRAITH, ZOMBIE, ROCKGOLEM encounters |
+| 8 | `marsh` | verified (game) | undead fastest (1472), walkers 896 |
+| 9 | `mountain` | verified (game) | humans slow (1152), fire fast (1440) |
+| 10 | `mountain_base` | verified (visual) | "base" is a guess |
+| 11 | `snowy_mountain` | verified (game) | ice type fast (1440) |
+| 12 | `volcano` | verified (game) | fire type 1440, others 896 |
+| 13 | `cliff` | verified (visual) | walkers 896 |
+| 14 | `desert` | verified (visual) | ice type 896 |
+| 15 | `road` | verified (game) | best ground speed for walkers; in-game check cell 199,244 |
+| 16 | `snowy_road` | verified (game) | ice type 1504 |
+| 17 | `sky` | verified (game) | walkers read 0 (impassable), flyers fly |
+| 18 | `wall` | verified (game) | walkers read 256 (blocked), small flyers 896 |
+| 19 | `town` | verified (visual) | houses |
+
+Values 20..26 exist on the map (headquarters, walled sites) but are not columns: the speed lookup clamps them to 19.

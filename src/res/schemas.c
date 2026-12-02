@@ -389,7 +389,17 @@ static const TableColumn terrain_speed_cols[] = {
     { .name = "t18", .kind = COL_U16, .offset = 0x3D685, .count = 10, .stride = 40 },
     { .name = "t19", .kind = COL_U16, .offset = 0x3D687, .count = 10, .stride = 40 },
 };
-static const TableSchema terrain_speed_schema = { "terrain_speed", 10, terrain_speed_cols, 20 };
+// Names for the terrain values (docs/GRAPHICS.md 3.9, OGRE-47) and movement types (class groups of the `movement` column,
+// docs/TABLES.md, OGRE-98); a mod may use them instead of t0..t19 and the row number. The numbers stay valid.
+static const char *const terrain_speed_col_alias[20] = {
+    "light_water", "dark_water", "shoals", "plains", "snowfield", "forest", "snowy_forest", "ruins", "marsh", "mountain",
+    "mountain_base", "snowy_mountain", "volcano", "cliff", "desert", "road", "snowy_road", "sky", "wall", "town",
+};
+static const char *const terrain_speed_row_alias[10] = {
+    "large_flyer", "small_flyer", "human", "scout", "fire", "ice", "undead", "swimmer", "sea_monster", "vampyre",
+};
+static const TableSchema terrain_speed_schema = { "terrain_speed", 10, terrain_speed_cols, 20, terrain_speed_col_alias,
+                                                  terrain_speed_row_alias };
 
 // World-map scroll (04:838F..83BD fills the object arrays from this table, 04:B5AA decides what is selectable).
 // Locations: 31 byte pairs at 04:83BE + 2 * object, objects 3..33 (file 0x203C4); the first 29 are the stages in order

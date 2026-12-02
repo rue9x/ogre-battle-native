@@ -58,6 +58,10 @@ typedef struct {
     int rows;
     const TableColumn *cols;
     int ncols;
+    // Optional names a mod may use instead of numbers (OGRE-98): col_alias[i] is another header for cols[i] (NULL = none),
+    // row_alias[id - 1] another id cell for row id. Both arrays are NULL or full length; export stays numeric.
+    const char *const *col_alias;
+    const char *const *row_alias;
 } TableSchema;
 
 typedef struct { uint32_t offset, len; } TableRange;

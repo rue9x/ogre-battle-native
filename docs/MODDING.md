@@ -455,6 +455,19 @@ id	t0
 3	800
 ```
 
+Names (OGRE-98): a mod may write the row as a movement type name and a column as a terrain name; numbers still work and both
+give the same image. Row names: `large_flyer` 1, `small_flyer` 2, `human` 3, `scout` 4, `fire` 5, `ice` 6, `undead` 7, `swimmer` 8,
+`sea_monster` 9, `vampyre` 10. Column names for t0..t19: `light_water`, `dark_water`, `shoals`, `plains`, `snowfield`, `forest`,
+`snowy_forest`, `ruins`, `marsh`, `mountain`, `mountain_base`, `snowy_mountain`, `volcano`, `cliff`, `desert`, `road`,
+`snowy_road`, `sky`, `wall`, `town`. The evidence for each name is in `docs/TABLES.md` (terrain_speed names). The same edit by name:
+
+```
+id	light_water
+human	800
+```
+
+An unknown name is an error naming the file and line. The installer still writes the numeric form.
+
 ### locations (31 rows, world-map positions)
 
 Where each stage sits on the world-map scroll: `x` and `y` in picture pixels (the marker is drawn
