@@ -134,6 +134,10 @@ if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
     add_test(NAME class_change
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_class_change_check.py
                      $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE_DIR})
+    # Recruit table: the classes the Recruit screen offers per recruiter row (OGRE-96)
+    add_test(NAME recruit
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_recruit_check.py
+                     $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE_DIR})
     # Own battle sheet and map sprite of a new class on screen (OGRE-69)
     add_test(NAME class_art
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_class_art_check.py

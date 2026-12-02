@@ -24,7 +24,7 @@ bank, normally the same bank), **long** (24-bit operand; the table can move to a
 patching 3 bytes in place) or **computed** (a pointer built in direct page or read from a
 pointer table; only D finds those).
 
-Not exercised by any dynamic scenario: items (names, value, stats), shops, recruit, `class_sprite`
+Not exercised by any dynamic scenario: items (names, value, stats), shops, `class_sprite`
 second table. Those entries are S/R only. Fuzzing reached stat creation, class change, battle
 and the unit screens.
 
@@ -132,7 +132,8 @@ All readers are long except two abs sites in bank 09 (`09:AE11/AE13` inside the 
   3,000+ reads). 5 abs `req_cha_min` matches (`00:BCC9`, `02:85A3`, `03:DB01`, `05:B812/B852`) are unverified (DBR unknown, no dynamic hit); probably other data.
 - class_change ptrs: long `02:996A`, `02:DD97`, `09:95FD` (D); lists are read through the 16-bit pointer, so
   they must stay in the same bank as the reader's DBR (D: `09:9608`, `02:997A`).
-- recruit ptrs: long `02:89B0` (S/R, not D); `01:C041` abs. recruit lists reached through the pointer (`09:ABC3`).
+- recruit ptrs: long `02:89B0` (S/R, not D). The `01:C041` abs match is data (ROM bytes there are not code), not a reader. Recruit lists reached through the pointer (`09:ABC3`).
+  Meaning (verified in game, OGRE-96): row = class of the recruiting unit (ids 1..101 row = id, Lords 123..125 rows 102..104, Witch row 104); the list is the class ids the Recruit screen (`02:880D`, list builder `02:894E`) offers for the new unit, whose level is the recruiter's - 2 (min 1). Test `recruit`.
 - Bank 09 has no confirmed free space beside the two unread runs.
 
 ### Group 4: bank 01, palette and sprite

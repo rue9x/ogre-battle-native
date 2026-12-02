@@ -343,7 +343,9 @@ Cities can be changed but not added or removed (each stage's list has a fixed le
 
 | Column | Type | Meaning |
 |---|---|---|
-| `classes` | list | classes the game shows as a class-name choice list ("Recruit Info" on the SFC Development Wiki). Rows 102..104 are used for the Lord classes, and row 104 also for a Witch. The exact meaning is not verified yet |
+| `classes` | list | classes the Recruit screen offers for a new unit when the recruiting unit is of the class of this row (verified in game, see below) |
+
+**Meaning (verified).** The Recruit screen (list builder `02:894E`, reached from `02:880D`) takes the unit that recruits, picks the row of its class and shows the class names of that row's `classes` list; the class the player picks is written to the new unit (`02:88BC..88C5`, `$07BA` and `$085A`) at level recruiter level - 2 (at least 1, `02:8970..897C`). The row is the class id (row N = class N, an empty list offers nothing) for ids 1..101; the raw ids 123..125 (Lords) use rows 102..104 (`id - $15`), and a Witch (class 23 with flag bit 2 of `$08FA`) uses row 104. Other raw ids take the row of their effective class `$085A`. The row is read through the pointer table by long `02:89B0` and the ids copied to `$03A0..`; their names come from the class name table (`11:BA2F`, `02:89DB`). The test `recruit` shows a changed row changes the offered ids and name pointers, and that the other rows keep their list. The `characters` records of the `recruit N` event opcode are a different thing and do not use this table.
 
 A `list` cell holds ids (1..255) as decimal numbers separated by single spaces, for example
 `2 4 6 8`. An empty cell is an empty list. All lists of a table share one block of the image, so
