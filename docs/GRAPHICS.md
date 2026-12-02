@@ -359,7 +359,7 @@ tarot cards (master 50-71, which `gfxdump` also calls tilemap blocks) are tile s
 
 Verified on screen (first battle of `ogre.state`, stage 19, replacing a block by a constant fill and comparing screenshots, then
 the test `backdrop_mods`): `tilemap_019` is the battle floor layout (the isometric terrain, 11 rows of 32 cells) of stage 19, so
-`tilemap_000..018` are the floors of the other stages by position; `tilemap_021` (`18:AEF9`, 32 x 32 cells) is the battle screen
+`tilemap_000..018` are the floors chosen by the battle floor id `$F925` (3.12); `tilemap_021` (`18:AEF9`, 32 x 32 cells) is the battle screen
 layout: the desk and book backdrop, panel frames and text boxes. A scan of all 82 blocks in that battle found no other block on
 screen. Which screen reads each block is in 3.12 (traced); some blocks may not be BG maps at all (they are plain words either way).
 
@@ -390,67 +390,65 @@ States traced: the first battle of `ogre.state` (stage map to battle, 2000 frame
 from frame 1300, one run per code, the way `run_new_attacks_check.py` does), the new game from a cold boot to the world-map scroll
 (`tools/late_states.py` route, 7400 frames), and `tools/late_states.py` `music` and `ending` / `final` (Music Mode, the stage 29 battle,
 ending and credits), plus the in-game CTest scripts `army_mouse`, `event_screens_mouse`, `stage_clear_mouse` and `ending_selection`.
-Not reached, so every block they might read is "not read in traced states": shops, unit status, the Recruit and class change screens, the
-town and map menus, battles of other stages, other spells' effects than those listed (code runs cover every attack code the game names).
+OGRE-99 added: the stage 29 army route of `tools/army_route.py` (shop buy, equip, sell, X menu, unit status and info page, remove, formation, Change Class: no tilemap block is read by any of them), the Recruit class list (`02:880D` run with `--call` in `ogre.state`: no block), the stage 0 route of `tools/stage_route.py` (town script, boss meeting, boss battle, clear; reads `tilemap_021`, `019`, three effect blocks, `022` and `024`), and `$F925` poked before the first battle (floors, layout 026). Not reached: battles of other stages (only their floor id is poked, not set by a real battle), the town and map menus other than those, other spells than the attack codes.
 Music Mode, the ending, the credits and the final screen read no tilemap block.
 
 The master blocks `tilemap_027..081` are battle effect animation layouts: each attack code with an effect plays one block, and several
 codes can play the same block. The attack name is the one in `tables/attack_names.tsv`; "no name" codes are attack codes that table does
 not list. A block marked "not read in traced states" may be read by a screen that no trace state reaches (or may not be used at all);
-nothing is guessed for it. `tilemap_000..018` (the floors "of the other stages by position" in 3.11) were not read: the battle of stage 29
-read `tilemap_019` as well, so the floor is not chosen by the stage number alone, and that earlier statement is not verified.
+nothing is guessed for it. `tilemap_000..018` (3.11 said "floors of the other stages by position") are floors chosen by the battle floor id `$F925`, not by the stage number (the stage 0, 19 and 29 battles all read `tilemap_019`; poking `$15FC` changes nothing).
 
 | Block | Read by (screen) |
 | --- | --- |
-| `tilemap_000` | not read in traced states |
-| `tilemap_001` | not read in traced states |
-| `tilemap_002` | not read in traced states |
-| `tilemap_003` | not read in traced states |
-| `tilemap_004` | not read in traced states |
-| `tilemap_005` | not read in traced states |
-| `tilemap_006` | not read in traced states |
-| `tilemap_007` | not read in traced states |
-| `tilemap_008` | not read in traced states |
-| `tilemap_009` | not read in traced states |
-| `tilemap_010` | not read in traced states |
-| `tilemap_011` | not read in traced states |
-| `tilemap_012` | not read in traced states |
-| `tilemap_013` | not read in traced states |
-| `tilemap_014` | not read in traced states |
-| `tilemap_015` | not read in traced states |
-| `tilemap_016` | not read in traced states |
-| `tilemap_017` | not read in traced states |
-| `tilemap_018` | not read in traced states |
+| `tilemap_000` | Battle: the floor (isometric terrain) when the battle floor id `$F925` is 0 (floor read at `04:88FD`: `LDX $9036,Y` with Y = 2 * `$F925`, a pointer table of 20 words at `04:9036`). Seen in game by poking `$F925` = 0 before the first battle starts (test `tilemap_screens`). Which battle sets which id was not traced: the first battle and the stage 0 and stage 29 boss battles use 19 (writers of `$F925`: `04:811A`, `04:85AB`, `04:88BD`, `05:92D4`) |
+| `tilemap_001` | Battle: the floor (isometric terrain) when the battle floor id `$F925` is 1 (floor read at `04:88FD`: `LDX $9036,Y` with Y = 2 * `$F925`, a pointer table of 20 words at `04:9036`). Seen in game by poking `$F925` = 1 before the first battle starts (test `tilemap_screens`). Which battle sets which id was not traced: the first battle and the stage 0 and stage 29 boss battles use 19 (writers of `$F925`: `04:811A`, `04:85AB`, `04:88BD`, `05:92D4`) |
+| `tilemap_002` | Battle: the floor (isometric terrain) when the battle floor id `$F925` is 2 (floor read at `04:88FD`: `LDX $9036,Y` with Y = 2 * `$F925`, a pointer table of 20 words at `04:9036`). Seen in game by poking `$F925` = 2 before the first battle starts (test `tilemap_screens`). Which battle sets which id was not traced: the first battle and the stage 0 and stage 29 boss battles use 19 (writers of `$F925`: `04:811A`, `04:85AB`, `04:88BD`, `05:92D4`) |
+| `tilemap_003` | Battle: the floor (isometric terrain) when the battle floor id `$F925` is 3 (floor read at `04:88FD`: `LDX $9036,Y` with Y = 2 * `$F925`, a pointer table of 20 words at `04:9036`). Seen in game by poking `$F925` = 3 before the first battle starts (test `tilemap_screens`). Which battle sets which id was not traced: the first battle and the stage 0 and stage 29 boss battles use 19 (writers of `$F925`: `04:811A`, `04:85AB`, `04:88BD`, `05:92D4`) |
+| `tilemap_004` | Battle: the floor (isometric terrain) when the battle floor id `$F925` is 4 (floor read at `04:88FD`: `LDX $9036,Y` with Y = 2 * `$F925`, a pointer table of 20 words at `04:9036`). Seen in game by poking `$F925` = 4 before the first battle starts (test `tilemap_screens`). Which battle sets which id was not traced: the first battle and the stage 0 and stage 29 boss battles use 19 (writers of `$F925`: `04:811A`, `04:85AB`, `04:88BD`, `05:92D4`) |
+| `tilemap_005` | Battle: the floor (isometric terrain) when the battle floor id `$F925` is 5 (floor read at `04:88FD`: `LDX $9036,Y` with Y = 2 * `$F925`, a pointer table of 20 words at `04:9036`). Seen in game by poking `$F925` = 5 before the first battle starts (test `tilemap_screens`). Which battle sets which id was not traced: the first battle and the stage 0 and stage 29 boss battles use 19 (writers of `$F925`: `04:811A`, `04:85AB`, `04:88BD`, `05:92D4`) |
+| `tilemap_006` | Battle: the floor (isometric terrain) when the battle floor id `$F925` is 6 (floor read at `04:88FD`: `LDX $9036,Y` with Y = 2 * `$F925`, a pointer table of 20 words at `04:9036`). Seen in game by poking `$F925` = 6 before the first battle starts (test `tilemap_screens`). Which battle sets which id was not traced: the first battle and the stage 0 and stage 29 boss battles use 19 (writers of `$F925`: `04:811A`, `04:85AB`, `04:88BD`, `05:92D4`) |
+| `tilemap_007` | Battle: the floor (isometric terrain) when the battle floor id `$F925` is 7 (floor read at `04:88FD`: `LDX $9036,Y` with Y = 2 * `$F925`, a pointer table of 20 words at `04:9036`). Seen in game by poking `$F925` = 7 before the first battle starts (test `tilemap_screens`). Which battle sets which id was not traced: the first battle and the stage 0 and stage 29 boss battles use 19 (writers of `$F925`: `04:811A`, `04:85AB`, `04:88BD`, `05:92D4`) |
+| `tilemap_008` | Battle: the floor (isometric terrain) when the battle floor id `$F925` is 8 (floor read at `04:88FD`: `LDX $9036,Y` with Y = 2 * `$F925`, a pointer table of 20 words at `04:9036`). Seen in game by poking `$F925` = 8 before the first battle starts (test `tilemap_screens`). Which battle sets which id was not traced: the first battle and the stage 0 and stage 29 boss battles use 19 (writers of `$F925`: `04:811A`, `04:85AB`, `04:88BD`, `05:92D4`) |
+| `tilemap_009` | Battle: the floor (isometric terrain) when the battle floor id `$F925` is 9 (floor read at `04:88FD`: `LDX $9036,Y` with Y = 2 * `$F925`, a pointer table of 20 words at `04:9036`). Seen in game by poking `$F925` = 9 before the first battle starts (test `tilemap_screens`). Which battle sets which id was not traced: the first battle and the stage 0 and stage 29 boss battles use 19 (writers of `$F925`: `04:811A`, `04:85AB`, `04:88BD`, `05:92D4`) |
+| `tilemap_010` | Battle: the floor (isometric terrain) when the battle floor id `$F925` is 10 (floor read at `04:88FD`: `LDX $9036,Y` with Y = 2 * `$F925`, a pointer table of 20 words at `04:9036`). Seen in game by poking `$F925` = 10 before the first battle starts (test `tilemap_screens`). Which battle sets which id was not traced: the first battle and the stage 0 and stage 29 boss battles use 19 (writers of `$F925`: `04:811A`, `04:85AB`, `04:88BD`, `05:92D4`) |
+| `tilemap_011` | Battle: the floor (isometric terrain) when the battle floor id `$F925` is 11 (floor read at `04:88FD`: `LDX $9036,Y` with Y = 2 * `$F925`, a pointer table of 20 words at `04:9036`). Seen in game by poking `$F925` = 11 before the first battle starts (test `tilemap_screens`). Which battle sets which id was not traced: the first battle and the stage 0 and stage 29 boss battles use 19 (writers of `$F925`: `04:811A`, `04:85AB`, `04:88BD`, `05:92D4`) |
+| `tilemap_012` | Battle: the floor (isometric terrain) when the battle floor id `$F925` is 12 (floor read at `04:88FD`: `LDX $9036,Y` with Y = 2 * `$F925`, a pointer table of 20 words at `04:9036`). Seen in game by poking `$F925` = 12 before the first battle starts (test `tilemap_screens`). Which battle sets which id was not traced: the first battle and the stage 0 and stage 29 boss battles use 19 (writers of `$F925`: `04:811A`, `04:85AB`, `04:88BD`, `05:92D4`) |
+| `tilemap_013` | Battle: the floor (isometric terrain) when the battle floor id `$F925` is 13 (floor read at `04:88FD`: `LDX $9036,Y` with Y = 2 * `$F925`, a pointer table of 20 words at `04:9036`). Seen in game by poking `$F925` = 13 before the first battle starts (test `tilemap_screens`). Which battle sets which id was not traced: the first battle and the stage 0 and stage 29 boss battles use 19 (writers of `$F925`: `04:811A`, `04:85AB`, `04:88BD`, `05:92D4`) |
+| `tilemap_014` | Battle: the floor (isometric terrain) when the battle floor id `$F925` is 14 (floor read at `04:88FD`: `LDX $9036,Y` with Y = 2 * `$F925`, a pointer table of 20 words at `04:9036`). Seen in game by poking `$F925` = 14 before the first battle starts (test `tilemap_screens`). Which battle sets which id was not traced: the first battle and the stage 0 and stage 29 boss battles use 19 (writers of `$F925`: `04:811A`, `04:85AB`, `04:88BD`, `05:92D4`) |
+| `tilemap_015` | Battle: the floor (isometric terrain) when the battle floor id `$F925` is 15 (floor read at `04:88FD`: `LDX $9036,Y` with Y = 2 * `$F925`, a pointer table of 20 words at `04:9036`). Seen in game by poking `$F925` = 15 before the first battle starts (test `tilemap_screens`). Which battle sets which id was not traced: the first battle and the stage 0 and stage 29 boss battles use 19 (writers of `$F925`: `04:811A`, `04:85AB`, `04:88BD`, `05:92D4`) |
+| `tilemap_016` | Battle: the floor (isometric terrain) when the battle floor id `$F925` is 16 (floor read at `04:88FD`: `LDX $9036,Y` with Y = 2 * `$F925`, a pointer table of 20 words at `04:9036`). Seen in game by poking `$F925` = 16 before the first battle starts (test `tilemap_screens`). Which battle sets which id was not traced: the first battle and the stage 0 and stage 29 boss battles use 19 (writers of `$F925`: `04:811A`, `04:85AB`, `04:88BD`, `05:92D4`) |
+| `tilemap_017` | Battle: the floor (isometric terrain) when the battle floor id `$F925` is 17 (floor read at `04:88FD`: `LDX $9036,Y` with Y = 2 * `$F925`, a pointer table of 20 words at `04:9036`). Seen in game by poking `$F925` = 17 before the first battle starts (test `tilemap_screens`). Which battle sets which id was not traced: the first battle and the stage 0 and stage 29 boss battles use 19 (writers of `$F925`: `04:811A`, `04:85AB`, `04:88BD`, `05:92D4`) |
+| `tilemap_018` | Battle: the floor (isometric terrain) when the battle floor id `$F925` is 18 (floor read at `04:88FD`: `LDX $9036,Y` with Y = 2 * `$F925`, a pointer table of 20 words at `04:9036`). Seen in game by poking `$F925` = 18 before the first battle starts (test `tilemap_screens`). Which battle sets which id was not traced: the first battle and the stage 0 and stage 29 boss battles use 19 (writers of `$F925`: `04:811A`, `04:85AB`, `04:88BD`, `05:92D4`) |
 | `tilemap_019` | Battle: the floor (isometric terrain) of the first battle (stage 19), read at the start of the battle. Also the floor of the stage 29 battle |
 | `tilemap_020` | New game: tarot card questions (the card frame), read once per card |
 | `tilemap_021` | Battle: whole screen layout (desk backdrop, panels, text boxes), read at the start of the battle |
-| `tilemap_022` | Battle: effect of an enemy attack in the stage 29 battle (a black hole on the floor; the attack code was not identified) |
-| `tilemap_023` | not read in traced states |
+| `tilemap_022` | Battle: effect of an enemy attack in the stage 29 battle and in the stage 0 boss battle (a black hole on the floor; the attack code was not identified), loaded by the routine at `03:C737` after the effect animation of the attack before it |
+| `tilemap_023` | not read in traced states. Its only loader is `01:F2E2` (`LDX #$B547`), used when the byte `01:F0F9[$20]` is 0 (otherwise the screen takes a block from a pointer table at `01:FB50`); the screen that calls it was not found. States tried: shops, equip, sell, X menu, unit status and info page, formation, Change Class (stage 29 army route), Recruit list (`02:880D`), stage 0 start to clear |
 | `tilemap_024` | World-map scroll (the map of Zeteginea with the menu box), read when it opens |
 | `tilemap_025` | New game: the fortune teller (Warren) scene before the tarot questions |
-| `tilemap_026` | not read in traced states |
+| `tilemap_026` | Battle: whole screen layout in place of `tilemap_021` when `$F925` is 20 or more (loaded at `04:8762`, with other palette writes; `$F925` = 20, 21 and 25 poked before the first battle all read it and not `tilemap_021`). Which battle has such a floor id was not traced (`04:8596..85AB` sets 20 or 21 from a unit class in `$081E`: `$5A`, `$52`, `$55`, when `$F925` is 25) |
 | `tilemap_027` | Battle: effect animation of BOLT (code 40), QUAKE (code 163) |
 | `tilemap_028` | Battle: effect animation of ACID (code 112) |
 | `tilemap_029` | Battle: effect animation of BLIZZARD (code 38), HEALING (code 160), HEALING+ (code 162), CHARM (code 167) |
 | `tilemap_030` | Battle: effect animation of THUNDER (code 104) |
 | `tilemap_031` | Battle: effect animation of METEOR (code 109) |
-| `tilemap_032` | not read in traced states |
+| `tilemap_032` | not read in traced states: none of the 67 attack codes with an effect row (`attack_effect.tsv`) reads it in the first battle, and no other screen reached loads it; most likely not used by the original game |
 | `tilemap_033` | Battle: effect animation of KATON (code 33), LUNGE (code 175), BLAST (code 176) |
 | `tilemap_034` | Battle: effect animation of KATON (code 97), SUITON (code 101), GALE (code 144) |
-| `tilemap_035` | not read in traced states |
+| `tilemap_035` | not read in traced states: none of the 67 attack codes with an effect row (`attack_effect.tsv`) reads it in the first battle, and no other screen reached loads it; most likely not used by the original game |
 | `tilemap_036` | Battle: effect animation of PHANTOM (code 108) |
 | `tilemap_037` | Battle: effect animation of attack code 177 (no name) |
 | `tilemap_038` | Battle: effect animation of CHARM (code 168), attack code 178 (no name) |
 | `tilemap_039` | Battle: effect animation of ICESTORM (code 100) |
 | `tilemap_040` | Battle: effect animation of SUITON (code 37) |
-| `tilemap_041` | not read in traced states |
+| `tilemap_041` | not read in traced states: none of the 67 attack codes with an effect row (`attack_effect.tsv`) reads it in the first battle, and no other screen reached loads it; most likely not used by the original game |
 | `tilemap_042` | Battle: effect animation of INFERNO (code 65) |
 | `tilemap_043` | Battle: effect animation of BANISH (code 52) |
 | `tilemap_044` | Battle: effect animation of IKAZUCHI (code 105) |
 | `tilemap_045` | Battle: effect animation of IKAZUCHI (code 41) |
 | `tilemap_046` | Battle: effect animation of ICEFIELD (code 36) |
 | `tilemap_047` | Battle: effect animation of JIHAD (code 117) |
-| `tilemap_048` | not read in traced states |
+| `tilemap_048` | not read in traced states: none of the 67 attack codes with an effect row (`attack_effect.tsv`) reads it in the first battle, and no other screen reached loads it; most likely not used by the original game |
 | `tilemap_049` | Battle: effect animation of BLADE (code 172) |
 | `tilemap_050` | Battle: effect animation of PUMPKIN (code 169) |
 | `tilemap_051` | Battle: effect animation of NITEMARE (code 44) |
@@ -460,12 +458,12 @@ read `tilemap_019` as well, so the floor is not chosen by the stage number alone
 | `tilemap_055` | Battle: effect animation of TORNADO (code 48) |
 | `tilemap_056` | Battle: effect animation of STARLITE (code 118), attack code 180 (no name) |
 | `tilemap_057` | Battle: effect animation of attack code 181 (no name) |
-| `tilemap_058` | not read in traced states |
+| `tilemap_058` | not read in traced states: none of the 67 attack codes with an effect row (`attack_effect.tsv`) reads it in the first battle, and no other screen reached loads it; most likely not used by the original game |
 | `tilemap_059` | Battle: effect animation of DEATH (code 164) |
 | `tilemap_060` | Battle: effect animation of MAELSTOM (code 145) |
 | `tilemap_061` | Battle: effect animation of attack code 182 (no name) |
 | `tilemap_062` | Battle: effect animation of GALE (code 113) |
-| `tilemap_063` | not read in traced states |
+| `tilemap_063` | not read in traced states: none of the 67 attack codes with an effect row (`attack_effect.tsv`) reads it in the first battle, and no other screen reached loads it; most likely not used by the original game |
 | `tilemap_064` | Battle: effect animation of FIRE (code 66), IAINUKI (code 173) |
 | `tilemap_065` | Battle: effect animation of COLD (code 69) |
 | `tilemap_066` | Battle: effect animation of KISS (code 161) |
@@ -474,7 +472,7 @@ read `tilemap_019` as well, so the floor is not chosen by the stage number alone
 | `tilemap_069` | Battle: effect animation of ROT (code 77) |
 | `tilemap_070` | Battle: effect animation of EVILDEAD (code 110) |
 | `tilemap_071` | Battle: effect animation of THUNDER (code 73) |
-| `tilemap_072` | not read in traced states |
+| `tilemap_072` | not read in traced states: none of the 67 attack codes with an effect row (`attack_effect.tsv`) reads it in the first battle, and no other screen reached loads it; most likely not used by the original game |
 | `tilemap_073` | Battle: effect animation of ICECLOUD (code 102), STUN (code 166) |
 | `tilemap_074` | Battle: effect animation of FIREWALL (code 96) in the stage 29 battle; the first battle reads `tilemap_075` for the same code, which of the two is read was not traced |
 | `tilemap_075` | Battle: effect animation of FIREWALL (code 96) |
@@ -483,9 +481,9 @@ read `tilemap_019` as well, so the floor is not chosen by the stage number alone
 | `tilemap_078` | Battle: effect animation of attack code 192 (no name) |
 | `tilemap_079` | Battle: effect animation of attack code 185 (no name), attack code 186 (no name), attack code 187 (no name), attack code 188 (no name), attack code 189 (no name), attack code 190 (no name), attack code 191 (no name) |
 | `tilemap_080` | Battle: effect animation of MISSLE (code 116) |
-| `tilemap_081` | not read in traced states |
+| `tilemap_081` | not read in traced states: none of the 67 attack codes with an effect row (`attack_effect.tsv`) reads it in the first battle, and no other screen reached loads it; most likely not used by the original game |
 
-Not read in traced states: 29 of the 82 blocks.
+Not read in traced states: 9 of the 82 blocks (`tilemap_023`, `032`, `035`, `041`, `048`, `058`, `063`, `072`, `081`); 29 before OGRE-99.
 
 ## 4. Mode 7 map (`0x1022D5`)
 

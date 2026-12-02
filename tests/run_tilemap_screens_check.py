@@ -12,6 +12,7 @@ says it reads, and that a block of another screen is not read:
     tilemap_068, METEOR 109 -> tilemap_031) and not the block of another attack
  3. a cold boot, the new game: the fortune teller scene (tilemap_025), the tarot card questions (tilemap_020) and the world-map
     scroll (tilemap_024) in this order. Pad script as in tools/late_states.py.
+ 4. the floor of the battle follows $F925 (OGRE-99): 0, 5, 18 read tilemap_000, 005, 018; 20 reads the layout tilemap_026
 """
 import os, re, subprocess, sys, tempfile
 
@@ -27,7 +28,7 @@ def check(ok, msg):
     fail += not ok
 
 
-def blocks(frames, state=None, script=None, hold=None):
+def blocks(frames, state=None, script=None, hold=None, floor=None):
     """{block name: first frame it is read} for a headless run; with hold, only reads from frame 1300 on count (the unit's own first
     attack, ICECLOUD, is read at about frame 956)."""
     global n
@@ -40,6 +41,8 @@ def blocks(frames, state=None, script=None, hold=None):
         a += ["--script", script]
     if hold is not None:
         a += ["--hold16", "1300-%d:F93A=%d" % (frames, hold)]
+    if floor is not None:
+        a += ["--poke16", "726:F925=%d" % floor]
     r = subprocess.run(a, capture_output=True, text=True, timeout=900)
     seen = {}
     for m in re.finditer(r"^lz frame (\d+) src \w+ (tilemap_\d+)$", r.stderr, re.M):
@@ -75,7 +78,16 @@ check(all(b in boot for b in ("tilemap_025", "tilemap_020", "tilemap_024")), "co
 check(boot.get("tilemap_025", 0) < boot.get("tilemap_020", 0) < boot.get("tilemap_024", 0), "in the order fortune teller, tarot questions, world map")
 check("tilemap_021" not in boot and "tilemap_019" not in boot, "the boot to the world map does not read the battle blocks")
 
-# 4. the trace is off in a normal run and does not change the run
+# 4. the battle floor is chosen by $F925 (04:88FD, pointer table 04:9036): poked before the battle starts (frame 727), floor N reads
+#    tilemap_00N and not the floor of the original battle; a value of 20 and up reads the other screen layout tilemap_026 (04:8727)
+for fl in (0, 5, 18):
+    got = blocks(900, "ogre.state", floor=fl)
+    name = "tilemap_%03d" % fl
+    check(name in got and "tilemap_019" not in got and "tilemap_021" in got, "$F925 = %d: the battle floor is %s: %s" % (fl, name, sorted(got)))
+got = blocks(900, "ogre.state", floor=20)
+check("tilemap_026" in got and "tilemap_021" not in got, "$F925 = 20: the battle layout is tilemap_026, not tilemap_021: %s" % sorted(got))
+
+# 5. the trace is off in a normal run and does not change the run
 def hashes(*extra):
     r = subprocess.run([exe, "--data", inst, "--user", os.path.join(tmp, "uh"), "--no-sram", "--no-mods", "--headless", "900", "--load-state",
                         os.path.join(sdir, "ogre.state"), "--auto-dismiss", "--hash"] + list(extra), capture_output=True, text=True, timeout=900)
