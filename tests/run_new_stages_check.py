@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
-"""Two stages added by one mod, in game (OGRE-86, docs/CAMPAIGN.md section 7).
+"""Four stages added by one mod, in game (OGRE-86, docs/CAMPAIGN.md section 7).
 Usage: run_new_stages_check.py <repo-root> <ogre-exe> <install-dir>
 
 Needs an install made from your own ROM. The example mod examples/mods/new-stage (stage id 30, object 32) is generated into a
 temporary install and given a second stage, id 31 (stage2.ini) and a third, id 32 (stage3.ini: its own roster, first unit class 26;
-its place is world-map object 35): base stage 1 again, its own roster (first unit class 25 instead of
+its place is world-map object 35) and a fourth, id 33 (stage4.ini: first unit class 27, object 36): base stage 1 again, its own roster (first unit class 25 instead of
 24), unlocked by stage 0, its place is world-map object 34 (src/core/place34.c). Every run starts from a cold boot with the
 scripted new-game route of tools/late_states.py. Checks, by WRAM:
 
   1. stage 0 not cleared: both markers hidden (7F:701D and 7F:701F = 0)
   2. stage 0 cleared: both selectable; the cursor over the second place shows label frame $80
-  3. A on the second place starts stage 31: the game sees stage 1, the active flag is 2, the roster is the second stage's (class 25,
+  3. A on the second place starts stage 31: the game sees stage 1, the active flag is set with index 1, the roster is the second stage's (class 25,
      window 05:6000 of stage 31), not the first stage's (class 24)
   4. stage 30 still starts as before (active flag 1, class 24)
-  3b. A on the third place starts stage 32 (active flag 3, class 26); 8F26..8F27 are its flags, the palette mirror 8F28.. is untouched
+  3b. A on the third place starts stage 32 (index 2, class 26); 8F26 is its clear flag, the palette mirror 8F28.. is untouched
+  3c. A on the fourth place starts stage 33 (index 3, class 27); its clear flag is 8F25
+  3d. stage 33 cleared, Data Save, Continue: the clear flag 8F25 and the marker state 2 are back (OGRE-110)
   5. stage 31 cleared (boss slots held empty): the world map takes it out again, cleared flag 8F24 set, 8F20 not, marker state 2,
      the base stage's own flag is back
 """
@@ -74,25 +76,45 @@ y = 104
 label = @39 A6:6 80:6 A4:6 88
 units = units3.tsv
 """)
-open(os.path.join(mod, "mod.ini"), "a").write("\n[new_stage]\nid = 31\nfile = stage2.ini\n\n[new_stage]\nid = 32\nfile = stage3.ini\n")
+rows[1][rows[0].index("class")] = "27"
+open(os.path.join(mod, "units4.tsv"), "w").write("\n".join("\t".join(r) for r in rows) + "\n")
+open(os.path.join(mod, "stage4.ini"), "w").write("""[stage]
+base = 1
+name = The Deep Wood
+title = Moss
+unlock_after = 0
+x = 208
+y = 120
+label = @39 A6:6 80:6 A4:6 88
+units = units4.tsv
+""")
+open(os.path.join(mod, "mod.ini"), "a").write("\n[new_stage]\nid = 31\nfile = stage2.ini\n\n[new_stage]\nid = 32\nfile = stage3.ini\n\n[new_stage]\nid = 33\nfile = stage4.ini\n")
 
 STATES = 0x10000 + 0x7000
-OBJ1, OBJ2, OBJ3 = STATES + 29, STATES + 31, STATES + 32
-ACTIVE, CLEARED1, CLEARED2, CLEARED3 = 0x8F1F, 0x8F20, 0x8F24, 0x8F26
+OBJ1, OBJ2, OBJ3, OBJ4 = STATES + 29, STATES + 31, STATES + 32, STATES + 33
+IDX_LO, IDX_HI = 0x8F27, 0x8F23   # the played stage's index, bit 0 and bit 1 (the game saves bit 0 of each flag byte)
+ACTIVE, CLEARED1, CLEARED2, CLEARED3, CLEARED4 = 0x8F1F, 0x8F20, 0x8F24, 0x8F26, 0x8F25
 PALETTE_MIRROR = 0x8F28
 ROUTE1 = ["7300 7303 B", "8000 8003 B", "8100 8112 LEFT", "8120 8140 DOWN", "8250 8253 A"]
 ROUTE2 = ["7300 7303 B", "8000 8003 B", "8100 8116 LEFT", "8120 8128 UP", "8250 8253 A"]
 ROUTE3 = ["7300 7303 B", "8000 8003 B", "8100 8116 LEFT", "8250 8253 A"]   # no vertical move: the cursor rests at y 108 (the test is y - 4), the third place is at y 104
+ROUTE4 = ["7300 7303 B", "8000 8003 B", "8100 8116 LEFT", "8120 8128 DOWN", "8250 8253 A"]   # cursor y 108 + 16 = 124, the fourth place is at y 120
 MASH = ["%d %d A" % (f, f + 3) for f in range(9500, 12000, 60)]
 
 
-def run(name, frames, route, extra=(), flags=()):
+def idx(w):
+    return (w[IDX_LO] & 1) | (w[IDX_HI] & 1) << 1
+
+
+def run(name, frames, route, extra=(), flags=(), sram=False, user=None):
     out = os.path.join(tmp, name)
     os.makedirs(out)
     script = os.path.join(out, "script")
     L.write_script(script, mash_until=7200, extra=list(route) + list(extra))
-    cmd = [exe, "--data", inst, "--user", os.path.join(out, "user"), "--headless", str(frames), "--script", script,
-           "--dump-wram", os.path.join(out, "wram"), "--no-sram"]
+    cmd = [exe, "--data", inst, "--user", user or os.path.join(out, "user"), "--headless", str(frames), "--script", script,
+           "--dump-wram", os.path.join(out, "wram")]
+    if not sram:
+        cmd.append("--no-sram")
     for a in L.name_clicks("AAA"):
         cmd += a.split("=", 1)
     cmd += list(flags)
@@ -103,15 +125,15 @@ def run(name, frames, route, extra=(), flags=()):
 
 w, err = run("hidden", 8260, ROUTE2[:-1])
 check("mod: New Stage (new-stage): applied" in err, "the mod with two stages applies")
-check(w[OBJ1] == 0 and w[OBJ2] == 0 and w[OBJ3] == 0, "stage 0 not cleared: all markers hidden (%d, %d, %d)" % (w[OBJ1], w[OBJ2], w[OBJ3]))
+check(w[OBJ1] == 0 and w[OBJ2] == 0 and w[OBJ3] == 0 and w[OBJ4] == 0, "stage 0 not cleared: all markers hidden (%d, %d, %d, %d)" % (w[OBJ1], w[OBJ2], w[OBJ3], w[OBJ4]))
 
 w, err = run("visible", 8245, ROUTE2[:-1], flags=["--poke16", "7250:1723=1"])
-check(w[OBJ1] == 1 and w[OBJ2] == 1 and w[OBJ3] == 1, "stage 0 cleared: all markers selectable (%d, %d, %d)" % (w[OBJ1], w[OBJ2], w[OBJ3]))
+check(w[OBJ1] == 1 and w[OBJ2] == 1 and w[OBJ3] == 1 and w[OBJ4] == 1, "stage 0 cleared: all markers selectable (%d, %d, %d, %d)" % (w[OBJ1], w[OBJ2], w[OBJ3], w[OBJ4]))
 check(w[0x412] == 0x80, "the cursor over the second place shows label frame $80 ($0412 = %d)" % w[0x412])
 
 w, err = run("started2", 9200, ROUTE2, flags=["--poke16", "7250:1723=1", "--auto-dismiss"])
 check(w[0x15FC] == 1, "the game sees the base stage ($15FC = %d)" % w[0x15FC])
-check(w[ACTIVE] == 2, "the active flag is 2 for the second new stage (%d)" % w[ACTIVE])
+check(w[ACTIVE] == 1 and idx(w) == 1, "the active flag is set and the index is 1 for the second new stage (%d, %d)" % (w[ACTIVE], idx(w)))
 check(w[0x15FE] == 0x00 and w[0x15FF] == 0x60, "the roster pointer is the window (05:6000)")
 check(w[0x7BA + 100] == 25, "unit slot 100 has the class of the second stage's roster (%d)" % w[0x7BA + 100])
 
@@ -119,11 +141,18 @@ w, err = run("visible3", 8245, ROUTE3[:-1], flags=["--poke16", "7250:1723=1"])
 check(w[0x412] == 0x81, "the cursor over the third place shows label frame $81 ($0412 = %d)" % w[0x412])
 
 w, err = run("started3", 9200, ROUTE3, flags=["--poke16", "7250:1723=1", "--auto-dismiss"])
-check(w[0x15FC] == 1 and w[ACTIVE] == 3, "the third stage starts: base stage seen, active flag 3 ($15FC = %d, active %d)" % (w[0x15FC], w[ACTIVE]))
+check(w[0x15FC] == 1 and w[ACTIVE] == 1 and idx(w) == 2, "the third stage starts: base stage seen, index 2 ($15FC = %d, index %d)" % (w[0x15FC], idx(w)))
 check(w[0x7BA + 100] == 26, "unit slot 100 has the class of the third stage's roster (%d)" % w[0x7BA + 100])
 
+w, err = run("visible4", 8245, ROUTE4[:-1], flags=["--poke16", "7250:1723=1"])
+check(w[0x412] == 0x82, "the cursor over the fourth place shows label frame $82 ($0412 = %d)" % w[0x412])
+
+w, err = run("started4", 9200, ROUTE4, flags=["--poke16", "7250:1723=1", "--auto-dismiss"])
+check(w[0x15FC] == 1 and w[ACTIVE] == 1 and idx(w) == 3, "the fourth stage starts: base stage seen, index 3 ($15FC = %d, index %d)" % (w[0x15FC], idx(w)))
+check(w[0x7BA + 100] == 27, "unit slot 100 has the class of the fourth stage's roster (%d)" % w[0x7BA + 100])
+
 w, err = run("started1", 9200, ROUTE1, flags=["--poke16", "7250:1723=1", "--auto-dismiss"])
-check(w[ACTIVE] == 1 and w[0x7BA + 100] == 24, "the first stage still starts with its own roster (active %d, class %d)" % (w[ACTIVE], w[0x7BA + 100]))
+check(w[ACTIVE] == 1 and idx(w) == 0 and w[0x7BA + 100] == 24, "the first stage still starts with its own roster (active %d, class %d)" % (w[ACTIVE], w[0x7BA + 100]))
 
 w, err = run("cleared2", 23000, ROUTE2, extra=["19200 19203 A", "19500 19503 A", "21000 21003 B", "21600 21603 B"],
               flags=["--poke16", "7250:1723=1", "--auto-dismiss", "--hold16", "8700-16000:EFE=65535", "--trace-call", "05:A4D5"])
@@ -142,6 +171,32 @@ check(w[OBJ3] == 2 and w[OBJ2] == 1, "marker states: third cleared, second selec
 check(w[0x1723] == 1 and w[0x1724] == 0, "the base stage's own flag is back ($1724 = %d)" % w[0x1724])
 # the flags of stage 32 end at 8F27; the palette mirror starts at 8F28 and is the same as on the world map after stage 31
 check(w[PALETTE_MIRROR:PALETTE_MIRROR + 32] == w0[PALETTE_MIRROR:PALETTE_MIRROR + 32], "stage 32's flags leave the palette mirror 8F28.. as it was")
+
+
+# stage 33 cleared, Data Save, Continue: the clear flag is in the save
+usr = os.path.join(tmp, "user_save")
+os.makedirs(usr)
+w, err = run("cleared4", 23000, ROUTE4, extra=["19200 19203 A", "19500 19503 A", "21000 21003 B", "21600 21603 B"], sram=True, user=usr,
+             flags=["--poke16", "7250:1723=1", "--auto-dismiss", "--hold16", "8700-16000:EFE=65535", "--trace-call", "05:A4D5"])
+check("05:A4D5" in err, "the stage clear ran (stage 33)")
+check(w[ACTIVE] == 0 and w[CLEARED4] == 1 and w[CLEARED3] == 0 and w[CLEARED2] == 0 and w[CLEARED1] == 0, "the world map took stage 33 out: cleared (8F25), the others not")
+check(w[OBJ4] == 2 and w[OBJ3] == 1, "marker states: fourth cleared, third selectable (%d, %d)" % (w[OBJ4], w[OBJ3]))
+check(w[0x1723] == 1 and w[0x1724] == 0, "the base stage's own flag is back ($1724 = %d)" % w[0x1724])
+check(w[PALETTE_MIRROR:PALETTE_MIRROR + 32] == w0[PALETTE_MIRROR:PALETTE_MIRROR + 32], "stage 33's flags leave the palette mirror 8F28.. as it was")
+srm = open(os.path.join(usr, "ogre.srm"), "rb").read() if os.path.exists(os.path.join(usr, "ogre.srm")) else b""
+check(len(srm) == 8192 and srm[0xA5B] & 1, "the Data Save has the active flag (the save comes before the map takes the stage out; bytes %s)" % srm[0xA58:0xA5E].hex())
+load_user = os.path.join(tmp, "user_load")
+os.makedirs(load_user)
+shutil.copy(os.path.join(usr, "ogre.srm"), os.path.join(load_user, "ogre.srm"))
+out = os.path.join(tmp, "load")
+os.makedirs(out)
+script = os.path.join(out, "script")
+open(script, "w").write("1200 1230 START\n")
+subprocess.run([exe, "--data", inst, "--user", load_user, "--headless", "4500", "--script", script, "--click", "1750:147,130",
+                "--click", "2000:200,130", "--dump-wram", os.path.join(out, "wram")], capture_output=True, text=True, timeout=600)
+w = open(os.path.join(out, "wram"), "rb").read()
+check(w[CLEARED4] == 1 and w[ACTIVE] == 0 and w[CLEARED3] == 0, "Continue from the save: stage 33 is cleared (8F25), the others are not")
+check(w[0x1724] == 0 and w[OBJ4] == 2 and w[OBJ3] == 1, "Continue from the save: the world map shows stage 33 cleared, 32 selectable (%d, %d)" % (w[OBJ4], w[OBJ3]))
 
 shutil.rmtree(tmp, ignore_errors=True)
 print("FAILED" if fail else "all checks passed")

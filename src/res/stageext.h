@@ -12,7 +12,7 @@
 #include "res/events.h"
 #include "res/stagemap.h"
 
-#define STAGEEXT_MAX 3                    // new stages: ids 30, 31 and 32 (31 and 32 are world-map objects 34 and 35, src/core/place34.c)
+#define STAGEEXT_MAX 4                    // new stages: ids 30..33 (31, 32 and 33 are world-map objects 34, 35 and 36, src/core/place34.c)
 #define STAGEEXT_ID 30                    // the id of the new stage ("new id 30" in the mod check)
 #define STAGEEXT_ROW 30                   // its row in `locations` / `location_labels` (world-map object 32)
 #define STAGEEXT_TEXT_MAX 40              // bytes of the name or of the title
@@ -29,15 +29,17 @@
 #define STAGEEXT_TEXT_BASE 0x7C00u
 #define STAGEEXT_TEXT_SIZE 0x400u
 // Event flag bytes (7E:8D08 + n) the overlay keeps for itself: n = 0x217 .. 0x219. They are saved with the game.
-#define STAGEEXT_FLAG_ACTIVE 0x8F1Fu      // 1, 2 or 3 while the first, second or third new stage is played (index + 1)
+// The game saves bit 0 of each event flag byte, so a value above 1 would not survive a Data Save (the save comes after the stage
+// clear and before the world map takes the stage out). The active stage is therefore a flag plus its index in two more bytes.
+#define STAGEEXT_FLAG_ACTIVE 0x8F1Fu      // 1 while a new stage is played
+#define STAGEEXT_FLAG_IDX_LO 0x8F27u      // the played stage's index (0..3), bit 0 (event flag 0x21F)
+#define STAGEEXT_FLAG_IDX_HI 0x8F23u      // its bit 1 (0x21B)
 #define STAGEEXT_FLAG_CLEARED 0x8F20u     // 1 once the new stage was cleared
 #define STAGEEXT_FLAG_SAVED 0x8F21u       // the base stage's own clear flag, kept while the new stage is played
 #define STAGEEXT_FLAG_OPENING 0x8F22u     // 1 once the opening script ran in this visit (event flag 0x21A)
 #define STAGEEXT_FLAG_CLEARED2 0x8F24u    // the same for the second new stage (event flag 0x21C)
-#define STAGEEXT_FLAG_STATE2 0x8F25u      // marker state of the second new stage's place: 0 hidden, 1 selectable, 2 cleared (0x21D)
 #define STAGEEXT_FLAG_CLEARED3 0x8F26u    // the same for the third new stage (event flag 0x21E)
-#define STAGEEXT_FLAG_STATE3 0x8F27u      // marker state of the third new stage's place (0x21F); 7E:8F28 on is the palette mirror
-#define STAGEEXT_FLAG_CURSOR 0x8F23u      // 1 from the world map opening after the new stage until the cursor is placed (0x21B)
+#define STAGEEXT_FLAG_CLEARED4 0x8F25u    // the same for the fourth new stage (event flag 0x21D); 7E:8F28 on is the palette mirror
 #define STAGEEXT_TOWNS_MAX 20             // town records: the arrays of the stage loader (05:8000) hold 20
 #define STAGEEXT_TOWN_BYTES 9             // a record of `cities`
 #define STAGEEXT_NAME_MAX 16              // bytes of a town name
@@ -47,7 +49,7 @@
 
 typedef struct {
     int defined;
-    int id;                               // 30, 31 or 32
+    int id;                               // 30..33
     char where[320];                      // "mods/x/mod.ini:LINE" of the [new_stage] section, for messages
     uint8_t base;                         // 0..29: the stage whose tables the new stage reads
     uint8_t name[STAGEEXT_TEXT_MAX + 1];  // text bytes without the NUL

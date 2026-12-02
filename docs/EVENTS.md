@@ -24,7 +24,7 @@ condition tests is in the table below.
 
 ## Opcode meanings
 
-Event flags are bytes at `7E:8D08 + n`; a set flag is 1. The scripts use n = 0..0x216. Flags above that overlap other WRAM data (the bytes from `7E:8F28` on are a palette mirror), so keep to 0..0x216 (0x217..0x21D belong to the new-stage overlay, docs/CAMPAIGN.md 7).
+Event flags are bytes at `7E:8D08 + n`; a set flag is 1. The scripts use n = 0..0x216. Flags above that overlap other WRAM data (the bytes from `7E:8F28` on are a palette mirror), so keep to 0..0x216 (0x217..0x21F belong to the new-stage overlay, docs/CAMPAIGN.md 7).
 
 | Opcode | Listing name | Meaning | Status |
 |---|---|---|---|

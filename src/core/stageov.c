@@ -40,32 +40,35 @@ int g_stageov_on;
 
 #define STAGE_FRAME_BASE 0x0B           // label frame of location k is k + 11 (04:AC14: A - $0B)
 #define NEW_STAGE_VIRTUAL 29            // the stage number the world map gives to object 32
-#define STATE_ARRAY 0x10000u + 0x7000u  // 7F:7000 + stage: 0 hidden, 1 selectable, 2 cleared
+#define STATE_ARRAY (0x10000u + 0x7000u)  // 7F:7000 + stage: 0 hidden, 1 selectable, 2 cleared
 #define STAGE_FLAGS 0x1723u
 #define DIALOGUE_CACHE 0x1666u          // block number of the dialogue in 7E:D028 (05:9E85); FF = none
 #define RET_OPEN_1 0x7FF0u              // pseudo return addresses in the unmapped part of bank 05 (the opening)
 #define RET_OPEN_2 0x7FF2u
 #define RET_OPEN_3 0x7FF4u
 
+static int cursor_hint;                 // index + 1 of the stage the cursor goes to, from the map opening until the cursor is placed
 // The new stage being played: 0..STAGEEXT_MAX-1 (the active flag holds index + 1). The first stage stands in while none is active.
 static int cur_idx(void) {
-    uint8_t a = g_wram[STAGEEXT_FLAG_ACTIVE];
-    return a >= 1 && a <= STAGEEXT_MAX ? a - 1 : 0;
+    if (!g_wram[STAGEEXT_FLAG_ACTIVE]) return 0;
+    return (g_wram[STAGEEXT_FLAG_IDX_LO] & 1) | (g_wram[STAGEEXT_FLAG_IDX_HI] & 1) << 1;
 }
 static inline const StageExt *sx(void) { return &g_stageext[cur_idx()]; }
-static const uint32_t cleared_flag[STAGEEXT_MAX] = { STAGEEXT_FLAG_CLEARED, STAGEEXT_FLAG_CLEARED2, STAGEEXT_FLAG_CLEARED3 };
-// The marker state byte of the places (stage index 1 and 2 are the places of objects 34 and 35; index 0 uses the state array).
-static const uint32_t state_flag[STAGEEXT_MAX] = { 0, STAGEEXT_FLAG_STATE2, STAGEEXT_FLAG_STATE3 };
+static const uint32_t cleared_flag[STAGEEXT_MAX] = { STAGEEXT_FLAG_CLEARED, STAGEEXT_FLAG_CLEARED2, STAGEEXT_FLAG_CLEARED3, STAGEEXT_FLAG_CLEARED4 };
 // The stage number the world map gives to the object of each stage (object = stage + 3): 29 is the hidden location of
-// the original (object 32), 31 and 32 are the engine's objects 34 and 35.
-static const uint8_t virtual_stage[STAGEEXT_MAX] = { NEW_STAGE_VIRTUAL, 31, 32 };
+// the original (object 32), 31 and 32 are the engine's objects 34, 35 and 36.
+static const uint8_t virtual_stage[STAGEEXT_MAX] = { NEW_STAGE_VIRTUAL, 31, 32, 33 };
+// The marker state of each stage is 7F:7000 + its stage number (derived from the flags at each marker build, never saved).
+#define STATE_ADDR(k) (STATE_ARRAY + virtual_stage[k])
 
 // Start new stage idx in place of its base stage: the original code at 04:AC1A goes on to start the base stage.
 static int start_stage(int idx) {
     uint8_t base = g_stageext[idx].base;
     g_wram[STAGEEXT_FLAG_SAVED] = g_wram[STAGE_FLAGS + base];
     g_wram[STAGE_FLAGS + base] = g_wram[cleared_flag[idx]];
-    g_wram[STAGEEXT_FLAG_ACTIVE] = (uint8_t)(idx + 1);
+    g_wram[STAGEEXT_FLAG_ACTIVE] = 1;
+    g_wram[STAGEEXT_FLAG_IDX_LO] = (uint8_t)(idx & 1);
+    g_wram[STAGEEXT_FLAG_IDX_HI] = (uint8_t)(idx >> 1);
     g_wram[STAGEEXT_FLAG_OPENING] = 0;
     g_wram[DIALOGUE_CACHE] = 0xFF;
     g_wram[0x15FC] = base;
@@ -93,9 +96,9 @@ static int hk_scroll(void) {
     uint8_t base = sx()->base;
     g_wram[cleared_flag[idx]] = g_wram[STAGE_FLAGS + base] != 0;
     g_wram[STAGE_FLAGS + base] = g_wram[STAGEEXT_FLAG_SAVED];
-    g_wram[STAGEEXT_FLAG_ACTIVE] = 0;
+    g_wram[STAGEEXT_FLAG_ACTIVE] = g_wram[STAGEEXT_FLAG_IDX_LO] = g_wram[STAGEEXT_FLAG_IDX_HI] = 0;
     g_wram[STAGEEXT_FLAG_OPENING] = 0;
-    g_wram[STAGEEXT_FLAG_CURSOR] = (uint8_t)(idx + 1);
+    cursor_hint = idx + 1;
     g_wram[DIALOGUE_CACHE] = 0xFF;
     return 0;
 }
@@ -108,10 +111,10 @@ static int cursor_swapped;
 static uint8_t cursor_stage;
 
 static int hk_cursor(void) {
-    if (!g_wram[STAGEEXT_FLAG_ACTIVE] && !g_wram[STAGEEXT_FLAG_CURSOR]) return 0;
-    int idx = g_wram[STAGEEXT_FLAG_ACTIVE] ? cur_idx() : g_wram[STAGEEXT_FLAG_CURSOR] - 1;
+    if (!g_wram[STAGEEXT_FLAG_ACTIVE] && !cursor_hint) return 0;
+    int idx = g_wram[STAGEEXT_FLAG_ACTIVE] ? cur_idx() : cursor_hint - 1;
     if (idx < 0 || idx >= STAGEEXT_MAX) idx = 0;
-    g_wram[STAGEEXT_FLAG_CURSOR] = 0;
+    cursor_hint = 0;
     cursor_stage = g_wram[0x15FC];
     cursor_swapped = 1;
     g_wram[0x15FC] = virtual_stage[idx];
@@ -132,11 +135,11 @@ static uint8_t place_state(int idx) {
 }
 
 // 04:B620 (m1 x1): `LDX #$1C` of the loop that sets the marker of each stage from the state array. Set the state of the
-// new stage's object first and start the loop one stage higher. The other stages' places are objects 34 and 35, whose markers
-// are built by place34 from the bytes STAGEEXT_FLAG_STATE2 and STAGEEXT_FLAG_STATE3.
+// new stage's object first and start the loop one stage higher. The other stages' places are objects 34, 35 and 36, whose markers
+// are built by place34 from the state bytes 7F:701F.. (the array bytes of stages 31..33, which the original never reads).
 static int hk_states(void) {
-    for (int k = 1; k < STAGEEXT_MAX; k++) g_wram[state_flag[k]] = place_state(k);
-    g_wram[STATE_ARRAY + NEW_STAGE_VIRTUAL] = place_state(0);
+    for (int k = 1; k < STAGEEXT_MAX; k++) g_wram[STATE_ADDR(k)] = place_state(k);
+    g_wram[STATE_ADDR(0)] = place_state(0);
     cpu.x = NEW_STAGE_VIRTUAL;
     cpu.pc = 0xB622;                    // LDA long,X $7F7000
     return 1;
@@ -227,7 +230,7 @@ void stageov_install(void) {
     }
     hook_register(HOOK_KEY(5, 0x83A8, 1, 0), hk_towns_load, "new_stage_towns_load");
     hook_register(HOOK_KEY(5, 0x83EF, 1, 0), hk_towns_save, "new_stage_towns_save");
-    for (int k = 1; k < STAGEEXT_MAX; k++) {    // the places of the other stages: objects 34, 35 (place34), selected through their own frames
+    for (int k = 1; k < STAGEEXT_MAX; k++) {    // the places of the other stages: objects 34, 35, 36 (place34), selected through their own frames
         const StageExt *x = &g_stageext[k];
         if (!x->defined) continue;
         Place34 *p = &g_place[k - 1];
@@ -236,7 +239,7 @@ void stageov_install(void) {
         p->y = (uint8_t)x->y;
         memcpy(p->label, x->labelbin, (size_t)x->labelbin_len);
         p->label_len = x->labelbin_len;
-        p->state_addr = state_flag[k];
+        p->state_addr = STATE_ADDR(k);
         p->select_addr = 0;
     }
 }
