@@ -164,7 +164,7 @@ Per sheet (the exported PNG uses the palette marked "export"):
 | Tarot cards (master 50-71) | `0B:AA63 + 30*card`, colours 1-15, to CGRAM `$51`. 22 palettes. Export. | verified |
 | Terrain tilesets (master 155-174) | `01:E659 + 0x60*stage + 0x20*variant`, 16 colours each (colour 0 = `0x3800`), 60 palettes. `04:8655` computes it from `$7E:F925` (stage, the same variable that picks the tileset) and `$7E:F927` (variant 0-2) and copies 32 bytes to CGRAM palette 4. Export: variant 0. | verified (code, battle dump) |
 | Battle screen BG | `04:8C56`, 256 bytes = 8 palettes of 16, copied to CGRAM 0 by `04:85B7`. `menu_panel_tiles` is drawn with palette 1 (export) and 2; `font_2bpp` with 2bpp palettes 0 (export), 1 and 3; `cloud_backdrop`, `terrain_common_tiles`, `character_sprites` with several. | verified (code, battle dump) |
-| Battle unit sprites (master 0-49) | Per class, built by `01:F680`: descriptor = `01:E523 + 2*(class-1)` (u16): bits 10-14 = ramp for colours 2-6, bits 5-9 = ramp for colours 7-11 (ramps: `04:DDAD + 10*n`, 32 ramps), bits 0-4 = 3-colour set for colours 12-14 (`04:DEED + 6*n`, 32 sets); colour 1 = `0x0842`, colour 15 = `0x7FFF`; staged at `7F:769C`. `$CC` = class id. Reproduces all six OBJ palettes of the first battle exactly (Lord 78, Fighter 1 x3, Ice Giant/Cleric, Wizard 108). Sheet per class: `01:E357[class]` = master index (`$25` = Lord: 37 or 38 by `$7E:F620`, `03:8957`). Export: palette of the lowest class using the sheet. | verified (code, battle dump) |
+| Battle unit sprites (master 0-49) | Per class, built by `01:F680` (the battle runs the same code at `03:85A7`, slots in 3.13): descriptor = `01:E523 + 2*(class-1)` (u16): bits 10-14 = ramp for colours 2-6, bits 5-9 = ramp for colours 7-11 (ramps: `04:DDAD + 10*n`, 32 ramps), bits 0-4 = 3-colour set for colours 12-14 (`04:DEED + 6*n`, 32 sets); colour 1 = `0x0842`, colour 15 = `0x7FFF`; staged at `7F:769C`. `$CC` = class id. Reproduces all six OBJ palettes of the first battle exactly (Lord 78, Fighter 1 x3, Ice Giant/Cleric, Wizard 108). Sheet per class: `01:E357[class]` = master index (`$25` = Lord: 37 or 38 by `$7E:F620`, `03:8957`). Export: palette of the lowest class using the sheet. | verified (code, battle dump) |
 | Bust portraits (master 274-288) | LZ block at file `0x131ED7` (bank `$26`, not in the master table; decoded to `7F:4000` from `05:DF13`): 77 palettes of 16 colours. Bust N uses palette N: `05:BB8E` copies 32 bytes from `7F:4000 + 32*N` to CGRAM `$B0` (palette 11) or `$C0` (palette 12, second slot). Verified: bust `$2F` (Warren) = CGRAM palette 11 on the map. Busts 0-59 are on the 15 bust sheets; palettes 60-76 belong to other pictures. | verified (code, map dump) |
 | Mode 7 stage map (`mode7_overworld_tiles`, stage map previews) | 4 sets of 256 colours at `0A:E000 + 0x200 * n` (file `0x56000`), the 8bpp pixel value is the colour number. `00:B0A1` picks two sets (`00:B154` turns a set number into `0A:E000 + 0x200 * n`; `$FF` means the WRAM palette itself), `00:CC4C` computes per-channel 16-bit steps from the first to the second (accumulators `7E:3A40`, steps `7E:4040`, 6 bytes per colour) and `00:CD00` adds one step per call and writes the BGR555 result to `7E:4640` (256 colours; `7E:4740..` is the animated half, fade at `00:CD00` too). `00:9DE0`/`00:A0E1` DMA `7E:4640` to CGRAM `00..AF` and `D0..FF` (`B0..CF` hold bust palettes). Stage 0 fades from set 0 toward set 1. Export: set 0 (stage map previews use it). Colours 0-3 of a stage map are mostly water and grass ramps. | verified (code, trace, stage 0 dump); which set each stage starts from and what sets 2-3 are used for: unverified |
 | Mode 7 sky gradient | Not a palette run: HDMA (mode 3 on `$2121`, i.e. CGRAM colour 0 per scanline) from a table at `00:BA1A` on the map; the data at `0A:E800..0A:EEFF` (file `0x56800..`) are more gradient tables (`0000 cccc` pairs). | seen in trace; table contents not decoded |
@@ -485,6 +485,46 @@ nothing is guessed for it. `tilemap_000..018` (3.11 said "floors of the other st
 
 Not read in traced states: 9 of the 82 blocks (`tilemap_023`, `032`, `035`, `041`, `048`, `058`, `063`, `072`, `081`); 29 before OGRE-99.
 
+## 3.13 Battle unit palettes: which OBJ slot a unit gets (OGRE-103) - traced in game
+
+Found with `--trace-cgram` (the six per-unit CGRAM DMAs of the first battle are `00:A0E1` from `7E:F9E4`, 26 bytes each, to CGRAM
+`$82 + $10 * slot`), a temporary write hook (not committed) and `tools/disasm.py`. `01:F680` (3.6) holds the same colour builder
+but is not run in the first battle; the battle uses `03:85A7`. Test: `unit_palette` (`tests/run_unit_palette_check.py`).
+
+**Slot (OBJ palette number 0-7 = CGRAM row 8 + slot, colours `$80 + $10 * slot ..`).** The battle list `$7E:F977` (index 0.., `$FF` ends it)
+names units by `$7E:F98C + index` (unit id; ids from `$7D` are the enemy side); `$0E81 + unit id` is the unit record. The routine
+`03:DEFB` (called at `03:818A` before the palettes are built) walks the list and stores one OAM attribute byte per list index at
+`$0399 + index` (`STA ($20),Y`, `Y = $0399`, `03:DF6D`, `03:DFAD`); bits 1-3 of that byte are the slot, `$20` priority:
+
+| Unit | Slot | Attribute | Code |
+|---|---|---|---|
+| player side (id below `$7D`), n-th in list order | counter `$24` = 0, 1, 2, ..; a unit whose record has bit 6 of `$08FA + record` set counts twice | `$20 + 2 * slot` | `03:DF65..DF6D` (`ASL / ORA #$20`) |
+| first enemy | 5 | `$2A` | `03:DF91` |
+| later enemy, same effective class (`$085A`) as the first enemy | 5 | `$2A` | `03:DF91` |
+| later enemy of another class | 6 | `$2C` | `03:DF91` |
+
+So player units use rows 8..12 (five slots; more would run into rows 13/14), the enemy army uses rows 13 and 14. First battle:
+Lord = slot 0, Fighters = 1, 2, 3, Ice Giant/Cleric = 4, enemy Wizard = 5 (`$0399` = `$20 $22 $24 $26 $28 $2A`). The enemy side counts with `$22` the same way, and the table `03:E065` (3 bytes per number, from `$60`) is read with the counter into `$29`
+(seen in code, its use not traced; it does not feed the colours). Several
+units of one class do not share a slot: each has its own row (the three Fighters have three equal rows).
+
+**Colours.** `03:8525` walks the same list again; for each entry it takes slot = `($0399 + index >> 1) & 7`, finds the palette class, calls
+`03:85A7` (builds colours 2-14 into `7E:F9E4..F9FD`, 26 bytes) and queues a DMA (`03:E55B`, A = `$20`, size `$1A`) to CGRAM `$82 + $10 * slot`. Colours 1 and 15
+(`$0842`, `$7FFF`) are written for all eight rows once by `04:85DE` / `04:85EF` when the battle screen starts. Palette class:
+
+1. record `$07BA` (the class the unit was created with) is `$66` or more and `$085A` (effective class) equals `class_remap` of it (`03:EA6E`): the
+   palette class is `$07BA` itself (a new class 102..125 keeps its own `class_palette` row);
+2. otherwise `$085A`; for the leader (record 0) with class 78..81 it is `78 + ($7E:F620 & 1)`.
+
+Then `class_palette[class]` (`01:E523 + 2 * (class - 1)`) gives ramp a (colours 2-6, `04:DDAD + 10 * n`), ramp b (colours 7-11) and the set
+(colours 12-14, `04:DEED + 6 * n`) as in 3.6; the colours are table data (`pal_unit_ramps`, `pal_unit_sets`, `class_palette`), nothing is computed
+from the unit besides its class. Colour 0 of the rows is not part of the unit palette. A mod changes a unit's colours with
+`class_palette` / the two `pal_unit_*` tables, never by slot; the slot only decides which row of CGRAM the unit lands in and cannot be set per unit.
+
+Checked in game (first battle, all six units): the slot from the rule above equals bits 1-3 of `$0399 + index`, and CGRAM rows 8..13 colours 1-15
+equal the colours computed from the install's tables. Not checked: the second enemy class (slot 6, row 14), the two-slot units (bit 6 of `$08FA`),
+and the order of a battle with more than five player units. The palettes of non-battle unit sprites (map, menus) are still open.
+
 ## 4. Mode 7 map (`0x1022D5`)
 
 49152 bytes = 3 sets of 256 8bpp tiles (16 KB each), matching the Mode 7 VRAM char layout (the 128x128 map bytes go
@@ -532,13 +572,13 @@ SNES order (16 tiles per row), so PNG -> tiles -> `lz_compress` (`src/res/lz.c`)
   palette tables in 3.6.
 * New battle sheets, map sprites and busts (3.10) are added, not replaced: a sheet (or a sheet of 4 busts) is an added LZ block in the
   expansion area and a map sprite goes in a free row of the uncompressed map sprite sheet.
-* Tarot layout (3.3), the unit palette slot order, and the 96 map loaders are the open items.
+* Tarot layout (3.3), the palettes of map and menu unit sprites, and the 96 map loaders are the open items.
 
 ## 8. Open questions
 
 1. Tarot card art arrangement (tilemap id -> tile) and the exact `0xD80` copy layout.
 2. Palettes for busts, backdrops, title and battle effects (built by scene code in WRAM).
-3. Which unit palette slot (OBJ palette 8-13) a unit gets, and palettes of non-battle unit sprites (map, menus).
+3. (battle part resolved, OGRE-103, 3.13) Palettes of non-battle unit sprites (map, menus).
 4. The Mode 7 palette of the stage maps: not stored as a ROM run or inside an LZ block (built at runtime).
 5. (resolved, OGRE-45) `class_sprite` has only 101 valid rows; the "sheets" 52, 65, 66, 69 ... that rows 102+ pointed at
    were the bytes of the attack name list at `01:E3BD`, not sheet numbers.
