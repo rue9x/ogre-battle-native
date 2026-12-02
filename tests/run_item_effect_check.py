@@ -58,7 +58,7 @@ USE_CLICKS = clicks(87, (100, 28)) + [(3800, 104, 63, "")]
 EQUIP_CLICKS = clicks(104, (100, 28))
 
 
-def run(d, word, dead=False):
+def run(d, word, dead=False, rng=None):
     wram = os.path.join(d, "w.bin")
     script = os.path.join(d, "s.txt")
     with open(script, "w") as f:
@@ -68,6 +68,8 @@ def run(d, word, dead=False):
     for f in range(20, 2900, 40):
         cmd += ["--click", "%d:128,100" % f]
     cmd += ["--poke16", "2900:157E=%d" % word]
+    if rng is not None:      # the game's random generator: index into its table at 00:11C8 (OGRE-111)
+        cmd += ["--poke16", "2900:11C6=%d" % rng]
     for a in (0x099A, 0x099C, 0x099E, 0x09A0, 0x09A2):
         cmd += ["--poke16", "2900:%04X=10" % a]
     for a in (0x0ADA, 0x0ADC, 0x0ADE, 0x0AE0, 0x0AE2):
@@ -120,6 +122,20 @@ with tempfile.TemporaryDirectory(prefix="ogre_itemeffect_") as d:
     ch = [(i, a, b) for i, (a, b) in enumerate(zip(base[2], fl[2])) if a != b]
     check("STR DOWN MAX (lower_str 255) stops the byte at the floor 1: %s" % ch, len(ch) == 1 and ch[0][2] == 1 and ch[0][1] > 1)
     check("STR DOWN MAX is used up: %s" % fl[0].hex(), fl[0][:2] == b"\0\0")
+
+    # OGRE-111: a range amount is a random value in A..B from the game's routine; different random states give more than one value.
+    ups, downs = [], []
+    for rng in (0, 6, 12, 20, 34, 50, 70, 90):
+        up = run(d, 210 + 256, rng=rng)
+        dl = [b - a for a, b in zip(base[2], up[2]) if a != b]
+        ups.append(dl[0] if len(dl) == 1 else None)
+        dn = run(d, 211 + 256, rng=rng)
+        dl = [b - a for a, b in zip(base[2], dn[2]) if a != b]
+        downs.append(-dl[0] if len(dl) == 1 else None)
+    check("STR 5-10 (raise_str 5..10) raises one byte by a value in 5..10: %s" % ups, all(v is not None and 5 <= v <= 10 for v in ups))
+    check("STR 5-10 gives more than one value over the random states", len(set(ups)) > 1)
+    check("STR DOWN 2-6 (lower_str 2..6) lowers one byte by a value in 2..6: %s" % downs, all(v is not None and 2 <= v <= 6 for v in downs))
+    check("STR DOWN 2-6 gives more than one value over the random states", len(set(downs)) > 1)
 
     # OGRE-87: kinds without an amount do exactly what the original item does: the same run with the template item gives
     # the same unit and army state ($0700..$14FF; the item name text differs), the item is used up, and the use changed something against not using one.

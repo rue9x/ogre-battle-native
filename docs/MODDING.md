@@ -258,8 +258,10 @@ overlay"). Rules:
 - Optional columns `effect` and `amount` give the new item its own amount for an original use effect (use from the ITEMS
   menu, the item is used up as the original). `effect` is one of `heal_hp` (restores `amount` HP, capped at the maximum, as HEAL),
   `raise_str`, `raise_agi`, `raise_int` (add `amount` to the stat, as STR., AGI., INT.) or `raise_cha`, `raise_ali`, `raise_luk`
-  (as CHA., ALI., LUK., capped at 100); `amount` is 1..255 and is needed with `effect`. The kinds `lower_str`, `lower_agi`, `lower_int`, `lower_cha`, `lower_ali`, `lower_luk` (no original item has them) lower the stat by `amount`: STR/AGI/INT stop at 1, CHA/ALI/LUK at 0. Unlike the originals (HEAL always 100,
-  stat items a random 5..10) the amount is fixed. `effect` and `like` together, an unknown kind, an amount outside 1..255 or an
+  (as CHA., ALI., LUK., capped at 100); `amount` is 1..255 and is needed with `effect`. The kinds `lower_str`, `lower_agi`, `lower_int`, `lower_cha`, `lower_ali`, `lower_luk` (no original item has them) lower the stat by `amount`: STR/AGI/INT stop at 1, CHA/ALI/LUK at 0. A single number is a fixed amount (the originals: HEAL always 100). For the stat kinds (`raise_*`, `lower_*`) `amount` can be a range `A..B`
+  (1 <= A <= B <= 255, for example `5..10`, which is what the original stat items give): at each use the game picks `A + random(B - A + 1)` with its own
+  random routine `00:8510`, the one the original stat items call (`06:A89E`: `random(6) + 5`). A range on `heal_hp`, `A > B` or a value outside 1..255 is an error that
+  names the file and line. `effect` and `like` together, an unknown kind, an amount outside 1..255 or an
   `amount` without `effect` are errors that name the file and line. Both columns exist for new items only. The kinds `hp_up`
   (as HP., raises the maximum HP by the original random value), `cure` (as CURE) and `revive` (as REVIVE) have no amount: the
   original routine decides, and an `amount` with them is an error. The other original use items (class and quest items, ALL

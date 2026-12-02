@@ -37,17 +37,17 @@ static int hook_equip_check(void) {
 
 // Own effect of a new item (OGRE-85): the amount that replaces the constant of the original use routine while the item's
 // template runs. 0 = none. Set by item_use, dropped when the ITEMS menu loop starts again (06:8BA5: after a use and after a cancel).
-static int g_pend_kind, g_pend_amount;
+static int g_pend_kind, g_pend_amount, g_pend_amount_max;   // a range when max > amount (OGRE-111)
 
 // 06:8BED (the ITEMS menu): A = the item id of the chosen slot, stored at $03AE, which every use effect then reads
 // (the checks of 06:8BF0.., 06:8C4C and the effect chain of bank 09 compare it with the ids of the original items). A new
 // item with a `like` stores its template instead, so it has that item's effect; one with an `effect` stores the id of the
 // original item of that kind (HEAL, STR. ..) and remembers its amount for the two hooks below (docs/TABLES.md).
 static int hook_item_use(void) {
-    int id = (int)(cpu.a & 0xff), like = itemext_like(&g_itemext, id), tpl, amount;
+    int id = (int)(cpu.a & 0xff), like = itemext_like(&g_itemext, id), tpl, amount, amax;
     g_pend_kind = 0;
-    int kind = itemext_effect(&g_itemext, id, &tpl, &amount);
-    if (kind) { like = tpl; g_pend_kind = kind; g_pend_amount = amount; }   // kinds from ITEMEXT_FIRST_PLAIN on: the template alone
+    int kind = itemext_effect(&g_itemext, id, &tpl, &amount, &amax);
+    if (kind) { like = tpl; g_pend_kind = kind; g_pend_amount = amount; g_pend_amount_max = amax; }   // kinds from ITEMEXT_FIRST_PLAIN on: the template alone
     if (like) cpu.a = (cpu.a & 0xff00) | (uint32_t)like;
     return 0;                                 // the original STA $03AE runs with the template id
 }
@@ -67,13 +67,33 @@ static int hook_heal_amount(void) {
     return 1;
 }
 
+// The amount of the pending stat effect. A fixed amount is returned as it is; a range `A..B` (OGRE-111) is A + rand(B - A + 1)
+// with the game's own random routine 00:8510 (A = n returns 0..n-1; the originals ask it for 6 and add 5, 06:A89E), run as a
+// subroutine on the game's stack. The registers the routine uses are restored.
+static int stat_amount(void) {
+    if (g_pend_amount_max <= g_pend_amount) return g_pend_amount;
+    Cpu save = cpu;
+    cpu.a = (uint16_t)(g_pend_amount_max - g_pend_amount + 1);
+    cpu.pb = 0;
+    cpu.fm = 1;
+    cpu.fx = 0;
+    cpu.e = 0;
+    push16(0xFFFE);                           // RTS returns to 00:FFFF, where the loop stops
+    cpu.pc = 0x8510;
+    for (int k = 0; k < 4000 && !(cpu.pb == 0 && cpu.pc == 0xFFFF); k++) interp_one();
+    int r = cpu.a & 0xff;
+    cpu = save;
+    return g_pend_amount + r;
+}
+
 // 06:A89E: the random 5..10 that STR., AGI., INT. (06:A891) and CHA., ALI., LUK. (06:A882) add to the stat. With a
 // pending raise_* the amount is the item's: return it in A (the routine ends with CLC, so is the carry) and RTS.
 static int hook_stat_amount(void) {
     if (g_pend_kind < 2 || g_pend_kind >= ITEMEXT_FIRST_PLAIN) return 0;
-    cpu.a = (cpu.a & 0xff00) | (uint32_t)g_pend_amount;
+    int amount = stat_amount();
+    cpu.a = (cpu.a & 0xff00) | (uint32_t)amount;
     cpu.fz = 0;
-    cpu.fn = (g_pend_amount & 0x80) != 0;
+    cpu.fn = (amount & 0x80) != 0;
     cpu.fc = 0;
     cpu.pc = pull16() + 1;                    // RTS
     return 1;
@@ -84,7 +104,7 @@ static int hook_stat_amount(void) {
 // CHA/ALI/LUK); the caller stores A and ends the use as for a raise.
 static int lower_stat(int floor) {
     if (g_pend_kind < ITEMEXT_FIRST_LOWER) return 0;
-    int v = (int)(cpu.a & 0xff) - g_pend_amount;
+    int v = (int)(cpu.a & 0xff) - stat_amount();
     if (v < floor) v = floor;
     if ((int)(cpu.a & 0xff) < floor) v = (int)(cpu.a & 0xff);   // a stat already below the floor is left as it is
     cpu.a = (cpu.a & 0xff00) | (uint32_t)v;

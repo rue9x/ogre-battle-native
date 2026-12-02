@@ -1,7 +1,7 @@
 # A new item: ids 201..254 are new rows. Every column is required except type (0..12, default 12), like and description
 # (like = an original item id 1..200: the new item has the use effect and the equip rule of that item; empty = none;
 # description = markup text, {NL} = new line; shown with Select in a shop list; empty = none).
-# effect + amount = an own use effect from the ITEMS menu instead of like: heal_hp, raise_str, raise_agi, raise_int, raise_cha, raise_ali, raise_luk, lower_str, lower_agi, lower_int, lower_cha, lower_ali, lower_luk (the stat drops, STR/AGI/INT stop at 1, CHA/ALI/LUK at 0), amount 1..255 (not together with like); hp_up, cure, revive have no amount (the original routine does it all).
+# effect + amount = an own use effect from the ITEMS menu instead of like: heal_hp, raise_str, raise_agi, raise_int, raise_cha, raise_ali, raise_luk, lower_str, lower_agi, lower_int, lower_cha, lower_ali, lower_luk (the stat drops, STR/AGI/INT stop at 1, CHA/ALI/LUK at 0), amount 1..255, or for the raise_* and lower_* kinds a range A..B (1 <= A <= B <= 255: the game picks a random value in it like the original stat items, 5..10) (not together with like); hp_up, cure, revive have no amount (the original routine does it all).
 id	name	value	str	int	res_physical	res_fire	res_cold	res_lightning	res_black	res_white	type	description	effect	amount	like
 201	NEW SWORD	1234	11	-3	5	0	0	0	0	0	0	"New Sword"{NL}A blade made by a mod.{NL}STR+11,INT-3			1
 202	NEW HEAL	300	0	0	0	0	0	0	0	0	12	"New Heal"{NL}Works like HEAL.			166
@@ -12,3 +12,5 @@ id	name	value	str	int	res_physical	res_fire	res_cold	res_lightning	res_black	res
 207	REVIVE X	500	0	0	0	0	0	0	0	0	12	"Revive X"{NL}Revives a dead unit.	revive		
 208	STR DOWN 4	100	0	0	0	0	0	0	0	0	12	"Strength -4"{NL}Lowers STR by 4.	lower_str	4	
 209	STR DOWN MAX	100	0	0	0	0	0	0	0	0	12	"Strength -255"{NL}Lowers STR to 1.	lower_str	255	
+210	STR 5-10	900	0	0	0	0	0	0	0	0	12	"Strength 5-10"{NL}Raises STR by 5 to 10.	raise_str	5..10	
+211	STR DOWN 2-6	100	0	0	0	0	0	0	0	0	12	"Strength -2-6"{NL}Lowers STR by 2 to 6.	lower_str	2..6	

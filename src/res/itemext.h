@@ -39,7 +39,8 @@ typedef struct {
     uint8_t type[ITEMEXT_MAX];
     uint8_t like[ITEMEXT_MAX];            // template item id 1..200, 0 = none (OGRE-75)
     uint8_t effect[ITEMEXT_MAX];          // effect kind 1..16, 0 = none (OGRE-85)
-    uint8_t amount[ITEMEXT_MAX];          // the item's own amount for its effect
+    uint8_t amount[ITEMEXT_MAX];          // the item's own amount for its effect (the lowest, for a range)
+    uint8_t amount_max[ITEMEXT_MAX];      // = amount for a fixed amount; the highest for a range `A..B` (OGRE-111, stat kinds)
     uint8_t desc[ITEMEXT_MAX][ITEMEXT_DESC_MAX + 1];   // description markup bytes, END (0) included
     uint8_t desclen[ITEMEXT_MAX];                      // 0 = none
     char src[ITEMEXT_MAX][96];            // file:line of the row, for messages
@@ -78,5 +79,5 @@ int itemext_like(const ItemExt *x, int id);
 // not a new item.
 uint16_t itemext_desc_ptr(const ItemExt *x, int id);
 // Own effect (OGRE-85) of item id 201..: returns the effect kind (1..16) or 0; *template_id is the original item whose
-// use routine runs (HEAL 166, STR. 159 ..), *amount the item's own amount.
-int itemext_effect(const ItemExt *x, int id, int *template_id, int *amount);
+// use routine runs (HEAL 166, STR. 159 ..), *amount the item's own amount (lowest of a range), *amount_max the highest (= *amount when fixed).
+int itemext_effect(const ItemExt *x, int id, int *template_id, int *amount, int *amount_max);

@@ -210,27 +210,53 @@ int main(void) {
         CHECK(itemext_split(row, "m/items.tsv", &rest, err, sizeof err) == 0 && rest && !strstr(rest, "heal_hp") && !strstr(rest, "effect"));
         free(rest);
         CHECK(itemext_finalize(&g_itemext, err, sizeof err) == 0);
-        int tpl = 0, amt = 0;
-        CHECK(itemext_effect(&g_itemext, 201, &tpl, &amt) == 1 && tpl == 166 && amt == 37);
-        CHECK(itemext_effect(&g_itemext, 202, &tpl, &amt) == 2 && tpl == 159 && amt == 7);
-        CHECK(itemext_effect(&g_itemext, 203, &tpl, &amt) == 0 && itemext_like(&g_itemext, 203) == 5);
+        int tpl = 0, amt = 0, amx = 0;
+        CHECK(itemext_effect(&g_itemext, 201, &tpl, &amt, &amx) == 1 && tpl == 166 && amt == 37);
+        CHECK(itemext_effect(&g_itemext, 202, &tpl, &amt, &amx) == 2 && tpl == 159 && amt == 7);
+        CHECK(itemext_effect(&g_itemext, 203, &tpl, &amt, &amx) == 0 && itemext_like(&g_itemext, 203) == 5);
         // kinds without an amount (OGRE-87)
         itemext_reset();
         snprintf(row, sizeof row, "%s201%shp_up\t\t\n202%scure\t\t\n203%srevive\t\t\n", H, R, R, R);
         CHECK(itemext_split(row, "m/items.tsv", &rest, err, sizeof err) == 0);
         free(rest);
         CHECK(itemext_finalize(&g_itemext, err, sizeof err) == 0);
-        CHECK(itemext_effect(&g_itemext, 201, &tpl, &amt) == 8 && tpl == 158 && amt == 0);
-        CHECK(itemext_effect(&g_itemext, 202, &tpl, &amt) == 9 && tpl == 165);
-        CHECK(itemext_effect(&g_itemext, 203, &tpl, &amt) == 10 && tpl == 167);
+        CHECK(itemext_effect(&g_itemext, 201, &tpl, &amt, &amx) == 8 && tpl == 158 && amt == 0);
+        CHECK(itemext_effect(&g_itemext, 202, &tpl, &amt, &amx) == 9 && tpl == 165);
+        CHECK(itemext_effect(&g_itemext, 203, &tpl, &amt, &amx) == 10 && tpl == 167);
         // lower_* kinds (OGRE-94): an amount, the template of the matching raise_* kind
         itemext_reset();
         snprintf(row, sizeof row, "%s201%slower_str\t4\t\n202%slower_luk\t255\t\n", H, R, R);
         CHECK(itemext_split(row, "m/items.tsv", &rest, err, sizeof err) == 0 && rest && !strstr(rest, "lower_"));
         free(rest);
         CHECK(itemext_finalize(&g_itemext, err, sizeof err) == 0);
-        CHECK(itemext_effect(&g_itemext, 201, &tpl, &amt) == 11 && tpl == 159 && amt == 4);
-        CHECK(itemext_effect(&g_itemext, 202, &tpl, &amt) == 16 && tpl == 164 && amt == 255);
+        CHECK(itemext_effect(&g_itemext, 201, &tpl, &amt, &amx) == 11 && tpl == 159 && amt == 4);
+        CHECK(itemext_effect(&g_itemext, 202, &tpl, &amt, &amx) == 16 && tpl == 164 && amt == 255);
+        // ranges (OGRE-111): raise_* and lower_* take `A..B`; a single number is fixed (amount_max == amount)
+        itemext_reset();
+        snprintf(row, sizeof row, "%s201%sraise_str\t5..10\t\n202%slower_luk\t3..3\t\n203%sraise_int\t7\t\n204%slower_agi\t1..255\t\n", H, R, R, R, R);
+        CHECK(itemext_split(row, "m/items.tsv", &rest, err, sizeof err) == 0 && rest);
+        free(rest);
+        CHECK(itemext_finalize(&g_itemext, err, sizeof err) == 0);
+        CHECK(itemext_effect(&g_itemext, 201, &tpl, &amt, &amx) == 2 && tpl == 159 && amt == 5 && amx == 10);
+        CHECK(itemext_effect(&g_itemext, 202, &tpl, &amt, &amx) == 16 && tpl == 164 && amt == 3 && amx == 3);
+        CHECK(itemext_effect(&g_itemext, 203, &tpl, &amt, &amx) == 4 && amt == 7 && amx == 7);
+        CHECK(itemext_effect(&g_itemext, 204, &tpl, &amt, &amx) == 12 && amt == 1 && amx == 255);
+        {
+            static const struct { const char *cells; const char *want; } rbad[] = {
+                {"heal_hp\t5..10\t", "m/items.tsv:2: new item 201: effect 'heal_hp' takes one amount, not a range"},
+                {"raise_str\t10..5\t", "m/items.tsv:2: column 'amount': '10..5' is a range with the first number above the second"},
+                {"raise_str\t0..5\t", "m/items.tsv:2: column 'amount': '0..5' is not a range A..B of numbers in 1..255"},
+                {"raise_str\t5..256\t", "m/items.tsv:2: column 'amount': '5..256' is not a range"},
+                {"lower_str\t5..\t", "m/items.tsv:2: column 'amount': '5..' is not a range"},
+                {"lower_str\ta..5\t", "m/items.tsv:2: column 'amount': 'a..5' is not a range"},
+                {"cure\t5..6\t", "m/items.tsv:2: new item 201: effect 'cure' has no amount"},
+            };
+            for (size_t i = 0; i < sizeof rbad / sizeof *rbad; i++) {
+                itemext_reset();
+                snprintf(row, sizeof row, "%s201%s%s\n", H, R, rbad[i].cells);
+                CHECK(itemext_split(row, "m/items.tsv", &rest, err, sizeof err) == -1 && strstr(err, rbad[i].want));
+            }
+        }
         {
             static const struct { const char *cells; const char *want; } lbad[] = {
                 {"lower_str\t\t", "m/items.tsv:2: new item 201 has an 'effect' and needs an 'amount'"},

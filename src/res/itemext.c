@@ -177,6 +177,7 @@ int itemext_split(const char *text, const char *label, char **out, char *err, si
                 x->like[ix] = 0;
                 x->effect[ix] = 0;
                 x->amount[ix] = 0;
+                x->amount_max[ix] = 0;
                 x->desclen[ix] = 0;
             }
             char e2[160];
@@ -233,12 +234,27 @@ int itemext_split(const char *text, const char *label, char **out, char *err, si
                 x->effect[ix] = (uint8_t)k;
             }
             if (col_amount >= 0 && *cells[col_amount]) {
-                long v;
-                if (parse_num(cells[col_amount], &v) != 0 || v < 1 || v > ITEMEXT_AMOUNT_MAX) {
-                    seterr(err, errlen, "%s:%d: column 'amount': '%s' is not a number in 1..%d", label, lineno, cells[col_amount], ITEMEXT_AMOUNT_MAX);
+                // `A` (fixed) or `A..B` (OGRE-111: a random value in A..B, stat kinds only; checked below with the kind)
+                char buf[64], *dots;
+                snprintf(buf, sizeof buf, "%s", cells[col_amount]);
+                dots = strstr(buf, "..");
+                long v, w = 0;
+                if (dots) *dots = 0;
+                if (parse_num(buf, &v) != 0 || v < 1 || v > ITEMEXT_AMOUNT_MAX || (dots && (parse_num(dots + 2, &w) != 0 || w < 1 || w > ITEMEXT_AMOUNT_MAX))) {
+                    seterr(err, errlen, "%s:%d: column 'amount': '%s' is not %s in 1..%d", label, lineno, cells[col_amount], dots ? "a range A..B of numbers" : "a number", ITEMEXT_AMOUNT_MAX);
+                    goto done;
+                }
+                if (!dots) w = v;
+                else if (v > w) {
+                    seterr(err, errlen, "%s:%d: column 'amount': '%s' is a range with the first number above the second", label, lineno, cells[col_amount]);
                     goto done;
                 }
                 x->amount[ix] = (uint8_t)v;
+                x->amount_max[ix] = (uint8_t)w;
+            }
+            if (x->amount_max[ix] != x->amount[ix] && x->effect[ix] == 1) {   // heal_hp; the amount-less kinds report their own error below
+                seterr(err, errlen, "%s:%d: new item %ld: effect '%s' takes one amount, not a range (a range is for the raise_* and lower_* kinds)", label, lineno, id, effects[x->effect[ix]].name);
+                goto done;
             }
             if (x->effect[ix] && x->like[ix]) {
                 seterr(err, errlen, "%s:%d: new item %ld has both 'like' and 'effect' (use one: like copies an original item, effect has its own amount)", label, lineno, id);
@@ -399,11 +415,12 @@ int itemext_text(const ItemExt *x, uint32_t a, uint8_t *out) {
     return 1;
 }
 
-int itemext_effect(const ItemExt *x, int id, int *template_id, int *amount) {
+int itemext_effect(const ItemExt *x, int id, int *template_id, int *amount, int *amount_max) {
     if (id < ITEMEXT_FIRST || id > ITEMEXT_LAST || id - ITEMEXT_FIRST >= x->n) return 0;
     int ix = id - ITEMEXT_FIRST, k = x->effect[ix];
     if (!k) return 0;
     *template_id = effects[k].like;
     *amount = x->amount[ix];
+    *amount_max = x->amount_max[ix];
     return k;
 }

@@ -431,6 +431,11 @@ in bank 06: HEAL `06:9AF5`, STR. `06:99BB`, AGI. `06:99E5`, INT. `06:9A0F`, CHA.
   item 203 (heal_hp 37) exactly 37, STR. raises one strength byte by 5..10, item 204 (raise_str 7) by exactly 7; both used up.
 - `lower_str..lower_luk` (OGRE-94, kinds 11..16, templates as raise_*): `item_lower_main` (`06:A891`) and `item_lower_aux` (`06:A882`) return A - amount (not below 1 for STR/AGI/INT, 0 for CHA/ALI/LUK) with RTS; the caller stores it and uses the item up.
 - Limits: HP. (158) has a random amount of its own routine, see below.
+- Range amount (OGRE-111): `amount = A..B` for the raise_* and lower_* kinds (`ItemExt.amount_max`). Original: `06:A89E` is `LDA #$06 / JSR $B5D8 / CLC / ADC #$05`;
+  `B5D8` is `JSR $1199` plus an inline long pointer to `00:8510`, the game's random routine: A = n, returns A = 0..n-1 as the high byte of
+  (byte from the table at `00:11C8`, index `00:11C6`, step 2) * n. A range gives `A + 8510(B - A + 1)`: `stat_amount` (`itemov.c`) runs `00:8510` as a
+  subroutine on the game's stack with `interp_one` (the same in the recompiled build) and restores the registers; `item_stat_amount` and the lower hooks use the result. No host-side RNG.
+  Checked in game (`item_effect`): items 210 (raise_str 5..10) and 211 (lower_str 2..6) over eight values of `00:11C6`.
 
 ### Amount-less effect kinds: `hp_up`, `cure`, `revive` (OGRE-87)
 
