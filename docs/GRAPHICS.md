@@ -503,7 +503,8 @@ names units by `$7E:F98C + index` (unit id; ids from `$7D` are the enemy side); 
 | later enemy, same effective class (`$085A`) as the first enemy | 5 | `$2A` | `03:DF91` |
 | later enemy of another class | 6 | `$2C` | `03:DF91` |
 
-So player units use rows 8..12 (five slots; more would run into rows 13/14), the enemy army uses rows 13 and 14. First battle:
+The counter is the slot with its upper bits dropped (`$20 + 2 * counter` has bit 4 set from counter 8 on, so the slot is `counter & 7`). Normal
+player units use rows 8..12 (five slots), the enemy army rows 13 and 14. First battle:
 Lord = slot 0, Fighters = 1, 2, 3, Ice Giant/Cleric = 4, enemy Wizard = 5 (`$0399` = `$20 $22 $24 $26 $28 $2A`). The enemy side counts with `$22` the same way, and the table `03:E065` (3 bytes per number, from `$60`) is read with the counter into `$29`
 (seen in code, its use not traced; it does not feed the colours). Several
 units of one class do not share a slot: each has its own row (the three Fighters have three equal rows).
@@ -522,8 +523,24 @@ from the unit besides its class. Colour 0 of the rows is not part of the unit pa
 `class_palette` / the two `pal_unit_*` tables, never by slot; the slot only decides which row of CGRAM the unit lands in and cannot be set per unit.
 
 Checked in game (first battle, all six units): the slot from the rule above equals bits 1-3 of `$0399 + index`, and CGRAM rows 8..13 colours 1-15
-equal the colours computed from the install's tables. Not checked: the second enemy class (slot 6, row 14), the two-slot units (bit 6 of `$08FA`),
-and the order of a battle with more than five player units. The palettes of non-battle unit sprites (map, menus) are still open.
+equal the colours computed from the install's tables.
+
+Cases poked in (OGRE-106, test `unit_palette`; the poke goes in at frame 660, before the game sorts the list and runs `03:DEFB` at frame 664):
+
+* **Second enemy class (slot 6).** An enemy unit whose effective class differs from the first enemy's gets slot 6 (`$2C`, row 14, CGRAM `$E2`). All
+  enemies of classes other than the first enemy's share that one slot, even when they are of different classes among themselves (a class-24 enemy
+  and a Lord-record enemy both got `$2C`); the row holds the colours of the one that is last in the list. There is no slot 7 for enemies: a
+  third class shares row 14. The first enemy class and all units of it share row 13 the same way.
+* **Two-slot units (bit 6 of `$08FA`).** The unit takes one slot (its attribute holds the counter before the increment) and the counter moves
+  on by 2, so the next player unit skips a number: with record 4 two-slot the five players got slots 0, 1, 2, 4 and 5. The skipped row gets no unit palette (the colour
+  check found no unit with that slot; row 11 held colours of no unit of the battle, where they come from is not traced). The extra slot is a counter step, not a second palette.
+* **More than five player units (or two-slot units that use up the counter).** The counter is not capped at the enemy rows: the sixth slot
+  is row 13 and the seventh row 14, shared with the enemy slots 5 and 6; the colours of the later unit in list order win. With every player
+  unit two-slot (counter 0 2 4 6 8) the slots were 0, 2, 4, 6 and for the fifth unit 8 & 7 = 0, row 8 shared with the Lord (attribute `$30`).
+  Whether the original game can field more than five player units in one battle was not established: the poke test could not add a sixth normal
+  player unit (the game rebuilds the list and ids from its own data), so the overflow is shown only with two-slot units.
+
+The palettes of non-battle unit sprites (map, menus) are still open.
 
 ## 4. Mode 7 map (`0x1022D5`)
 
