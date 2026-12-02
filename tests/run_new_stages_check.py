@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Two stages added by one mod, in game (OGRE-86, docs/CAMPAIGN.md section 7).
+Usage: run_new_stages_check.py <repo-root> <ogre-exe> <install-dir>
+
+Needs an install made from your own ROM. The example mod examples/mods/new-stage (stage id 30, object 32) is generated into a
+temporary install and given a second stage, id 31 (stage2.ini): base stage 1 again, its own roster (first unit class 25 instead of
+24), unlocked by stage 0, its place is world-map object 34 (src/core/place34.c). Every run starts from a cold boot with the
+scripted new-game route of tools/late_states.py. Checks, by WRAM:
+
+  1. stage 0 not cleared: both markers hidden (7F:701D and 7F:701F = 0)
+  2. stage 0 cleared: both selectable; the cursor over the second place shows label frame $80
+  3. A on the second place starts stage 31: the game sees stage 1, the active flag is 2, the roster is the second stage's (class 25,
+     window 05:6000 of stage 31), not the first stage's (class 24)
+  4. stage 30 still starts as before (active flag 1, class 24)
+  5. stage 31 cleared (boss slots held empty): the world map takes it out again, cleared flag 8F24 set, 8F20 not, marker state 2,
+     the base stage's own flag is back
+"""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+root, exe, install = sys.argv[1], sys.argv[2], sys.argv[3]
+sys.path.insert(0, os.path.join(root, "tools"))
+import late_states as L   # noqa: E402
+
+fail = 0
+
+
+def check(cond, msg):
+    global fail
+    if not cond:
+        fail += 1
+        print("FAIL:", msg)
+    else:
+        print("ok:", msg)
+
+
+tmp = tempfile.mkdtemp()
+inst = os.path.join(tmp, "inst")
+os.makedirs(os.path.join(inst, "mods"))
+os.symlink(os.path.join(install, "data"), os.path.join(inst, "data"))
+mod = os.path.join(inst, "mods", "new-stage")
+shutil.copytree(os.path.join(root, "examples", "mods", "new-stage"), mod)
+r = subprocess.run([sys.executable, "-I", "gen.py", "map.tsv", "units.tsv", install], cwd=mod, capture_output=True, text=True)
+if r.returncode:
+    sys.exit("gen.py failed: " + r.stderr)
+# the second stage: the same squads, the first one led by class 25
+rows = [l.split("\t") for l in open(os.path.join(mod, "units.tsv")).read().split("\n") if l]
+rows[1][rows[0].index("class")] = "25"
+open(os.path.join(mod, "units2.tsv"), "w").write("\n".join("\t".join(r) for r in rows) + "\n")
+open(os.path.join(mod, "stage2.ini"), "w").write("""[stage]
+base = 1
+name = The Lake Keep
+title = Reeds
+unlock_after = 0
+x = 208
+y = 88
+label = @39 A6:6 80:6 A4:6 88
+units = units2.tsv
+""")
+open(os.path.join(mod, "mod.ini"), "a").write("\n[new_stage]\nid = 31\nfile = stage2.ini\n")
+
+STATES = 0x10000 + 0x7000
+OBJ1, OBJ2 = STATES + 29, STATES + 31
+ACTIVE, CLEARED1, CLEARED2 = 0x8F1F, 0x8F20, 0x8F24
+ROUTE1 = ["7300 7303 B", "8000 8003 B", "8100 8112 LEFT", "8120 8140 DOWN", "8250 8253 A"]
+ROUTE2 = ["7300 7303 B", "8000 8003 B", "8100 8116 LEFT", "8120 8128 UP", "8250 8253 A"]
+MASH = ["%d %d A" % (f, f + 3) for f in range(9500, 12000, 60)]
+
+
+def run(name, frames, route, extra=(), flags=()):
+    out = os.path.join(tmp, name)
+    os.makedirs(out)
+    script = os.path.join(out, "script")
+    L.write_script(script, mash_until=7200, extra=list(route) + list(extra))
+    cmd = [exe, "--data", inst, "--user", os.path.join(out, "user"), "--headless", str(frames), "--script", script,
+           "--dump-wram", os.path.join(out, "wram"), "--no-sram"]
+    for a in L.name_clicks("AAA"):
+        cmd += a.split("=", 1)
+    cmd += list(flags)
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=1500)
+    w = open(os.path.join(out, "wram"), "rb").read() if os.path.exists(os.path.join(out, "wram")) else b""
+    return w, p.stderr
+
+
+w, err = run("hidden", 8260, ROUTE2[:-1])
+check("mod: New Stage (new-stage): applied" in err, "the mod with two stages applies")
+check(w[OBJ1] == 0 and w[OBJ2] == 0, "stage 0 not cleared: both markers hidden (%d, %d)" % (w[OBJ1], w[OBJ2]))
+
+w, err = run("visible", 8245, ROUTE2[:-1], flags=["--poke16", "7250:1723=1"])
+check(w[OBJ1] == 1 and w[OBJ2] == 1, "stage 0 cleared: both markers selectable (%d, %d)" % (w[OBJ1], w[OBJ2]))
+check(w[0x412] == 0x80, "the cursor over the second place shows label frame $80 ($0412 = %d)" % w[0x412])
+
+w, err = run("started2", 9200, ROUTE2, flags=["--poke16", "7250:1723=1", "--auto-dismiss"])
+check(w[0x15FC] == 1, "the game sees the base stage ($15FC = %d)" % w[0x15FC])
+check(w[ACTIVE] == 2, "the active flag is 2 for the second new stage (%d)" % w[ACTIVE])
+check(w[0x15FE] == 0x00 and w[0x15FF] == 0x60, "the roster pointer is the window (05:6000)")
+check(w[0x7BA + 100] == 25, "unit slot 100 has the class of the second stage's roster (%d)" % w[0x7BA + 100])
+
+w, err = run("started1", 9200, ROUTE1, flags=["--poke16", "7250:1723=1", "--auto-dismiss"])
+check(w[ACTIVE] == 1 and w[0x7BA + 100] == 24, "the first stage still starts with its own roster (active %d, class %d)" % (w[ACTIVE], w[0x7BA + 100]))
+
+w, err = run("cleared2", 23000, ROUTE2, extra=["19200 19203 A", "19500 19503 A", "21000 21003 B", "21600 21603 B"],
+              flags=["--poke16", "7250:1723=1", "--auto-dismiss", "--hold16", "8700-16000:EFE=65535", "--trace-call", "05:A4D5"])
+check("05:A4D5" in err, "the stage clear ran")
+check(w[ACTIVE] == 0 and w[CLEARED2] == 1 and w[CLEARED1] == 0, "the world map took stage 31 out: not active, cleared (8F24), stage 30 not")
+check(w[0x1723] == 1 and w[0x1724] == 0, "the base stage's own flag is back ($1724 = %d)" % w[0x1724])
+check(w[OBJ2] == 2 and w[OBJ1] == 1, "marker states: second cleared, first selectable (%d, %d)" % (w[OBJ2], w[OBJ1]))
+check(w[0x412] == 0x80, "the cursor sits on the second place after the stage (label frame %d)" % w[0x412])
+
+shutil.rmtree(tmp, ignore_errors=True)
+print("FAILED" if fail else "all checks passed")
+sys.exit(1 if fail else 0)

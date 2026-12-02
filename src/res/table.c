@@ -206,7 +206,7 @@ static int sprites_cell(const uint8_t *p, uint32_t l, SBuf *b) {
 }
 
 // Parse a sprite-text cell (see table.h) into bytes. out needs 3 + 5 * pieces bytes (strlen(cell) is plenty).
-static int sprites_parse(const char *cell, uint8_t *out, size_t *n, char *err, size_t errlen) {
+int table_sprites_parse(const char *cell, uint8_t *out, size_t *n, char *err, size_t errlen) {
     const char *p = cell;
     size_t k = 0;
     long v, w;
@@ -631,7 +631,7 @@ int table_encode(const TableSchema *s, const char *text, const char *fname, uint
                     }
                 } else if (c->kind == COL_SPRITES) {
                     d = malloc(strlen(cell) + 8);
-                    if (d && sprites_parse(cell, d, &n, e2, sizeof e2) != 0) { free(d); d = NULL; }
+                    if (d && table_sprites_parse(cell, d, &n, e2, sizeof e2) != 0) { free(d); d = NULL; }
                 } else {
                     d = malloc(strlen(cell) + 1);
                     if (d && (c->kind == COL_LIST ? list_parse(cell, d, &n, e2, sizeof e2)

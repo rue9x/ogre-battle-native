@@ -9,7 +9,7 @@
 #include "res/ini.h"
 #include "res/table.h"
 
-StageExt g_stageext;
+StageExt g_stageext[STAGEEXT_MAX];
 
 // ROM tables indexed by stage that the new stage replaces (bank 00 / 05 / 11 addresses, see stageov.c)
 #define MAP_RECORD 0xD2B7u        // 00:D2B7, 4 bytes per stage: width, height (32-tile units), address of the first block pointer
@@ -36,10 +36,12 @@ StageExt g_stageext;
 #define DIALOGUE_FIRST 117
 
 void stageext_reset(void) {
-    stagemap_new_free(&g_stageext.map);
-    free(g_stageext.dialogue);
-    events_stage_free(&g_stageext.ev);
-    memset(&g_stageext, 0, sizeof g_stageext);
+    for (int i = 0; i < STAGEEXT_MAX; i++) {
+        stagemap_new_free(&g_stageext[i].map);
+        free(g_stageext[i].dialogue);
+        events_stage_free(&g_stageext[i].ev);
+    }
+    memset(g_stageext, 0, sizeof g_stageext);
 }
 
 static void seterr(char *err, size_t errlen, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
@@ -393,7 +395,15 @@ static int parse_slots(const char *text, const char *label, StageExt *x, char *e
     return 0;
 }
 
-int stageext_load(const char *dir, const char *label, const char *text, char *err, size_t errlen) {
+int stageext_load(const char *dir, const char *label, const char *text, int id, const char *where, char *err, size_t errlen) {
+    if (id < STAGEEXT_ID || id >= STAGEEXT_ID + STAGEEXT_MAX) {
+        seterr(err, errlen, "%s: new stage id %d is not allowed: ids are %d..%d", where, id, STAGEEXT_ID, STAGEEXT_ID + STAGEEXT_MAX - 1);
+        return -1;
+    }
+    if (g_stageext[id - STAGEEXT_ID].defined) {
+        seterr(err, errlen, "%s: new stage id %d is already defined (%s)", where, id, g_stageext[id - STAGEEXT_ID].where);
+        return -1;
+    }
     Ini ini;
     char e[300];
     if (ini_parse(&ini, text, e, sizeof e) != 0) { seterr(err, errlen, "%s: %s", label, e); return -1; }
@@ -459,6 +469,11 @@ int stageext_load(const char *dir, const char *label, const char *text, char *er
         x.y = (int)py;
     }
     if ((v = ini_get(s, "label"))) snprintf(x.label, sizeof x.label, "%s", v);
+    if (id > STAGEEXT_ID && (!x.has_pos || !x.label[0])) {
+        // only the first new stage has a hidden place of the original; the others are drawn by the engine (place34) and need both
+        seterr(err, errlen, "%s:%d: new stage id %d needs x, y and label (its place on the world map)", label, s->line, id);
+        goto done;
+    }
     if ((v = ini_get(s, "map"))) {
         if (read_text(dir, v, label, &maptext, err, errlen) != 0) goto done;
         if (stagemap_new(maptext, v, &x.map, err, errlen) != 0) goto done;
@@ -557,9 +572,10 @@ int stageext_load(const char *dir, const char *label, const char *text, char *er
         x.swap_hq = (uint8_t)n;
     }
     snprintf(x.src, sizeof x.src, "%s", label);
+    snprintf(x.where, sizeof x.where, "%s", where);
+    x.id = id;
     x.defined = 1;
-    stageext_reset();
-    g_stageext = x;
+    g_stageext[id - STAGEEXT_ID] = x;
     rc = 0;
 done:
     if (rc != 0) {
@@ -602,6 +618,20 @@ static int win_alloc(StageExt *x, size_t n, int *bank, uint16_t *off) {
 
 int stageext_finalize(StageExt *x, uint8_t **img, size_t *size, char *err, size_t errlen) {
     if (!x->defined) return 0;
+    x->labelbin_len = 0;
+    if (x->id > STAGEEXT_ID) {          // the place's label list, served at 01:6000 (the other stages' labels are rows of the image)
+        char e[200];
+        size_t n = 0;
+        uint8_t *tmp = malloc(2 * strlen(x->label) + 8);
+        int bad = !tmp || table_sprites_parse(x->label, tmp, &n, e, sizeof e) != 0 || n > sizeof x->labelbin;
+        if (!bad) memcpy(x->labelbin, tmp, n);
+        free(tmp);
+        if (bad) {
+            seterr(err, errlen, "%s: label: %s", x->src, n > sizeof x->labelbin ? "too long (at most 128 bytes, about 25 letters)" : e);
+            return -1;
+        }
+        x->labelbin_len = (int)n;
+    }
     memset(x->win, 0, sizeof x->win);
     memset(x->win_used, 0, sizeof x->win_used);
     memset(x->ptrs, 0, sizeof x->ptrs);
@@ -880,4 +910,17 @@ int stageext_unlocked(const StageExt *x, const uint8_t *flags) {
     for (int s = 0; s < 30; s++)
         if ((x->unlock >> s & 1) && !flags[s]) return 0;
     return 1;
+}
+
+// Every stage of the list is built; the ids must be 30, 31, ... without a gap.
+int stageext_finalize_all(uint8_t **img, size_t *size, char *err, size_t errlen) {
+    for (int i = 1; i < STAGEEXT_MAX; i++)
+        if (g_stageext[i].defined && !g_stageext[i - 1].defined) {
+            seterr(err, errlen, "%s: new stage id %d needs id %d first (ids are used in order, no gap)", g_stageext[i].where,
+                   g_stageext[i].id, STAGEEXT_ID + i - 1);
+            return -1;
+        }
+    for (int i = 0; i < STAGEEXT_MAX; i++)
+        if (stageext_finalize(&g_stageext[i], img, size, err, errlen) != 0) return -1;
+    return 0;
 }

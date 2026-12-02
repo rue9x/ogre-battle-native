@@ -12,6 +12,7 @@
 #include "res/events.h"
 #include "res/stagemap.h"
 
+#define STAGEEXT_MAX 2                    // new stages: ids 30 and 31 (31 is world-map object 34, src/core/place34.c)
 #define STAGEEXT_ID 30                    // the id of the new stage ("new id 30" in the mod check)
 #define STAGEEXT_ROW 30                   // its row in `locations` / `location_labels` (world-map object 32)
 #define STAGEEXT_TEXT_MAX 40              // bytes of the name or of the title
@@ -28,10 +29,12 @@
 #define STAGEEXT_TEXT_BASE 0x7C00u
 #define STAGEEXT_TEXT_SIZE 0x400u
 // Event flag bytes (7E:8D08 + n) the overlay keeps for itself: n = 0x217 .. 0x219. They are saved with the game.
-#define STAGEEXT_FLAG_ACTIVE 0x8F1Fu      // 1 while the new stage is being played
+#define STAGEEXT_FLAG_ACTIVE 0x8F1Fu      // 1 while the first new stage is played, 2 while the second is (index + 1)
 #define STAGEEXT_FLAG_CLEARED 0x8F20u     // 1 once the new stage was cleared
 #define STAGEEXT_FLAG_SAVED 0x8F21u       // the base stage's own clear flag, kept while the new stage is played
 #define STAGEEXT_FLAG_OPENING 0x8F22u     // 1 once the opening script ran in this visit (event flag 0x21A)
+#define STAGEEXT_FLAG_CLEARED2 0x8F24u    // the same for the second new stage (event flag 0x21C)
+#define STAGEEXT_FLAG_STATE2 0x8F25u      // marker state of the second new stage's place: 0 hidden, 1 selectable, 2 cleared (0x21D)
 #define STAGEEXT_FLAG_CURSOR 0x8F23u      // 1 from the world map opening after the new stage until the cursor is placed (0x21B)
 #define STAGEEXT_TOWNS_MAX 20             // town records: the arrays of the stage loader (05:8000) hold 20
 #define STAGEEXT_TOWN_BYTES 9             // a record of `cities`
@@ -42,6 +45,8 @@
 
 typedef struct {
     int defined;
+    int id;                               // 30 or 31
+    char where[320];                      // "mods/x/mod.ini:LINE" of the [new_stage] section, for messages
     uint8_t base;                         // 0..29: the stage whose tables the new stage reads
     uint8_t name[STAGEEXT_TEXT_MAX + 1];  // text bytes without the NUL
     int namelen;
@@ -49,6 +54,8 @@ typedef struct {
     int titlelen;
     uint32_t unlock;                      // bit s: stage s must be cleared before the new stage can be chosen
     int has_pos, x, y;                    // position on the world map (rows of `locations`)
+    uint8_t labelbin[128];                // ids above 30: the label list as bytes (stageext_finalize)
+    int labelbin_len;
     char label[400];                      // raw `location_labels` cell, "" = keep the original
     int has_map;
     StageMapNew map;
@@ -98,16 +105,19 @@ typedef struct {
     int has_dlg_ptr;
 } StageExt;
 
-extern StageExt g_stageext;               // the stage of the applied mods (none without them)
+extern StageExt g_stageext[STAGEEXT_MAX]; // the stages of the applied mods, index = id - 30 (none without them)
 
 void stageext_reset(void);
 
+// `id` (30..30+STAGEEXT_MAX-1) and `where` (mod.ini file:line of the section) name the stage in errors; an id out of range or
+// already defined is an error.
 // Read the stage definition: `text` is the stage ini (see docs/MODDING.md "New stages"), `dir` the mod directory the
 // map and units files are relative to. A later definition replaces an earlier one. Errors name label:line.
-int stageext_load(const char *dir, const char *label, const char *text, char *err, size_t errlen);
+int stageext_load(const char *dir, const char *label, const char *text, int id, const char *where, char *err, size_t errlen);
 
 // After all mods: build the windows. img / size is the program image after all mods (the dialogue block and the script
 // lists of the base stage are read from it); NULL builds what needs no image. Errors name the stage file.
+int stageext_finalize_all(uint8_t **img, size_t *size, char *err, size_t errlen);   // all defined stages, ids without a gap
 int stageext_finalize(StageExt *x, uint8_t **img, size_t *size, char *err, size_t errlen);
 
 // Engine side. Byte of a window: bank (05..0A, 00 or 11, with or without bit 7) and the address; 1 and *out, or 0.

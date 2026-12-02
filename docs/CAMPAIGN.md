@@ -115,7 +115,7 @@ The draw order needs no entry: `$0770` already holds 0..`$2F`, so slot 34 is dra
 are not touched for object 34. The label list format is the one of section 4 (`00 X Y`, pieces `89 tile16 dx dy`, last piece `09 tile16`).
 Test: in game `place34` (`tests/run_place34_check.py`, option `--test-place34 X,Y,STATE,SELECT`: object 34 at (X, Y), label "LAKE", marker state from
 the WRAM byte STATE, selections counted in SELECT): hidden at state 0, marker and label at 1 (screenshot), A counted without starting a stage,
-cleared marker at 2, off-screen hidden, no option = empty slot, recompiled and interpreted hashes equal. A real stage gets the place in OGRE-86.
+cleared marker at 2, off-screen hidden, no option = empty slot, recompiled and interpreted hashes equal. The second new stage uses it (OGRE-86, section 7).
 
 ### Stage link table (what clearing a stage makes selectable) - verified (game)
 
@@ -310,7 +310,7 @@ at Peace", closing line "And so the kingdom was born, and the hero walked away."
 
 ## 7. Adding a stage (OGRE-68)
 
-A mod can add one stage, id 30, with the `[new_stage]` section (docs/MODDING.md "New stages", example
+A mod can add up to two stages, ids 30 and 31, with the `[new_stage]` section (docs/MODDING.md "New stages", example
 `examples/mods/new-stage`). Why this way and not by growing the tables: docs/DECISIONS.md D6. Grades as above.
 
 ### 7.1 Survey: where the stage number is used
@@ -341,9 +341,26 @@ Stages are numbered 0..29 in `$15FC`. Everything below is indexed by it.
 Consequences: no table is indexed by a stage count that can be raised, and the flag array is full. A real stage number 30 would need a
 hook at each of the loader's 12 reads, the map and graphics records, the title card, 12 flag sites and the save packing.
 
+**Two stages (OGRE-86).** The overlay is per stage: `g_stageext[0]` is id 30 and `g_stageext[1]` is id 31, each with its own shadow rows,
+windows, flags and unlock rule. `[new_stage]` takes `id = 30` (default) or `id = 31`; ids are used in order (31 needs 30), a duplicate id,
+an id above 31 or a bad `base` is an error naming the file and line. The base stages may be the same. What differs per stage:
+
+| | id 30 | id 31 |
+|---|---|---|
+| place on the world map | object 32 (the hidden location of stage 29), rows 30 of `locations` / `location_labels` | object 34 (`place34`): `x`, `y` and `label` are required in the stage file; the label list is served at `01:6000` |
+| label frame | 40 | `$80` (`PLACE34_FRAME`), A starts stage 31 (the hook of `stageov.c` at `04:AC14` handles it before `place34`'s) |
+| `$15FC` for the cursor routine `04:ABAC` | 29 | 31 (object 34 = stage 31 + 3) |
+| clear flag of the stage | `7E:8F20` | `7E:8F24` (event flag `0x21C`) |
+| marker state | `7F:701D` | `7F:701F` (written by the original marker loop for 30; for 31 by `place34` from `7E:8F25`, event flag `0x21D`) |
+| active flag `7E:8F1F` | 1 | 2 |
+
+The active flag, the "saved base flag" `7E:8F21`, the opening and cursor bytes are shared: only one new stage is played at a time (the
+cursor byte holds the index + 1 of the stage the cursor goes to). Windows (`6000..7FFF`) are served from the active stage's data.
+Test: in game `new_stages` (`tests/run_new_stages_check.py`), unit `stageext` (ids, duplicates, gap, label).
+
 ### 7.2 What a new stage is
 
-A new stage (id 30) is a **copy of a base stage** (`base`, 0..29): while it is played `$15FC` is the base stage, so the stage loader,
+A new stage (id 30 or 31) is a **copy of a base stage** (`base`, 0..29): while it is played `$15FC` is the base stage, so the stage loader,
 the towns, music, scripts, rules and the clear test all read the base stage's tables. A mod replaces:
 
 | Part | How | Grade |
@@ -383,7 +400,7 @@ size of the stage loader's arrays, and a clear error beyond that).
 | `00:AC21` (top of the stage's main loop) | once per visit, with the screen on, run the stage file's `opening` script (OGRE-71) |
 | `05:83A8` / `05:83EF` (load / save the state of the towns) | while the stage is active: load the state of a new game, save nothing (OGRE-71) |
 
-The five event flags are `0x217` (active), `0x218` (new stage cleared), `0x219` (saved base flag), `0x21A` (the opening ran in this visit)
+The event flags of the first stage are `0x217` (active), `0x218` (new stage cleared), `0x219` (saved base flag), `0x21A` (the opening ran in this visit)
 and `0x21B` (the cursor goes to the new stage), bytes `7E:8F1F..8F23`; the game does not use them (its scripts use 0..0x216) and saves them with
 the other event flags (checked: the Data Save has bit 0 of slot + `0xA5B` and `0xC0` at slot + `0xA5D` after the new stage, and Continue gives
 the cleared stage).

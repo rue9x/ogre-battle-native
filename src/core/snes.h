@@ -56,7 +56,7 @@ int stageov_try(uint32_t a, uint8_t *out);
 typedef struct {
     int enabled;
     uint8_t x, y;                       // position of the place on the scroll (like a row of the `locations` table)
-    uint8_t label[64];                  // label list, format of docs/CAMPAIGN.md section 3
+    uint8_t label[128];                  // label list, format of docs/CAMPAIGN.md section 3
     int label_len;
     uint32_t state_addr;                // WRAM byte holding the marker state: 0 hidden, 1 selectable, 2 cleared
     uint32_t select_addr;               // WRAM byte counted up when the place is selected (0 = none)

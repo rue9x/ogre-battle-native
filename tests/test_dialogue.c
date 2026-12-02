@@ -175,15 +175,15 @@ int main(int argc, char **argv) {
             fclose(f);
             lzblock_extra_reset();
             stageext_reset();
-            CHECK(stageext_load(dir, "mods/t/stage.ini", "[stage]\nbase = 0\ndialogue = d.tsv\n", err, sizeof err) == 0);
+            CHECK(stageext_load(dir, "mods/t/stage.ini", "[stage]\nbase = 0\ndialogue = d.tsv\n", 30, "mods/t/mod.ini:3", err, sizeof err) == 0);
             uint8_t *im2 = malloc(size);
             memcpy(im2, img, size);
             size_t sz2 = size;
-            int rc = stageext_finalize(&g_stageext, &im2, &sz2, err, sizeof err);
+            int rc = stageext_finalize(&g_stageext[0], &im2, &sz2, err, sizeof err);
             if (!pass) {
                 uint8_t v[3];
-                CHECK(rc == 0 && g_stageext.has_dlg_ptr);
-                memcpy(v, g_stageext.dlg_ptr, 3);
+                CHECK(rc == 0 && g_stageext[0].has_dlg_ptr);
+                memcpy(v, g_stageext[0].dlg_ptr, 3);
                 unsigned at = ((unsigned)v[2] << 15) | (v[1] & 0x7Fu) << 8 | v[0];
                 unsigned bs = im2[at] | im2[at + 1] << 8;
                 CHECK(v[2] >= 0x30 && (v[1] & 0x80) && bs > DLG_ORIG_MAX && im2[at + 2] == 0 && im2[at + 3] == 0);

@@ -30,6 +30,7 @@
 // saves it: the new stage starts from the state of a new game and never writes the base stage's), and the dialogue
 // cache ($1666) that is emptied when the stage starts and when the world map opens.
 #include <stdio.h>
+#include <string.h>
 #include "cpu.h"
 #include "hooks.h"
 #include "res/stageext.h"
@@ -46,15 +47,23 @@ int g_stageov_on;
 #define RET_OPEN_2 0x7FF2u
 #define RET_OPEN_3 0x7FF4u
 
-static inline const StageExt *sx(void) { return &g_stageext; }
+// The new stage being played: 0 or 1 (the active flag holds index + 1). The first stage stands in while none is active.
+static int cur_idx(void) {
+    uint8_t a = g_wram[STAGEEXT_FLAG_ACTIVE];
+    return a >= 1 && a <= STAGEEXT_MAX ? a - 1 : 0;
+}
+static inline const StageExt *sx(void) { return &g_stageext[cur_idx()]; }
+static const uint32_t cleared_flag[STAGEEXT_MAX] = { STAGEEXT_FLAG_CLEARED, STAGEEXT_FLAG_CLEARED2 };
+// The stage number the world map gives to the object of each stage (object = stage + 3): 29 is the hidden location of
+// the original (object 32), 31 is the engine's object 34.
+static const uint8_t virtual_stage[STAGEEXT_MAX] = { NEW_STAGE_VIRTUAL, 31 };
 
-// 04:AC14 (m1 x0): A = $0412, the label frame of the location under the cursor. 11 + stage is the frame.
-static int hk_start(void) {
-    if ((uint8_t)(cpu.a - STAGE_FRAME_BASE) != NEW_STAGE_VIRTUAL) return 0;
-    uint8_t base = sx()->base;
+// Start new stage idx in place of its base stage: the original code at 04:AC1A goes on to start the base stage.
+static int start_stage(int idx) {
+    uint8_t base = g_stageext[idx].base;
     g_wram[STAGEEXT_FLAG_SAVED] = g_wram[STAGE_FLAGS + base];
-    g_wram[STAGE_FLAGS + base] = g_wram[STAGEEXT_FLAG_CLEARED];
-    g_wram[STAGEEXT_FLAG_ACTIVE] = 1;
+    g_wram[STAGE_FLAGS + base] = g_wram[cleared_flag[idx]];
+    g_wram[STAGEEXT_FLAG_ACTIVE] = (uint8_t)(idx + 1);
     g_wram[STAGEEXT_FLAG_OPENING] = 0;
     g_wram[DIALOGUE_CACHE] = 0xFF;
     g_wram[0x15FC] = base;
@@ -65,16 +74,25 @@ static int hk_start(void) {
     return 1;
 }
 
+// 04:AC14 (m1 x0): A = $0412, the label frame of the location under the cursor. 11 + stage is the frame. The second new
+// stage's place (object 34) has the frame PLACE34_FRAME.
+static int hk_start(void) {
+    if (g_stageext[1].defined && (uint8_t)cpu.a == PLACE34_FRAME) return start_stage(1);
+    if ((uint8_t)(cpu.a - STAGE_FRAME_BASE) != NEW_STAGE_VIRTUAL) return 0;
+    return start_stage(0);
+}
+
 // 04:B5AA (m1 x0): the world map opens. Take the new stage's clear flag out of the base stage's and give the base stage its own
 // flag back.
 static int hk_scroll(void) {
     if (!g_wram[STAGEEXT_FLAG_ACTIVE]) return 0;
+    int idx = cur_idx();
     uint8_t base = sx()->base;
-    g_wram[STAGEEXT_FLAG_CLEARED] = g_wram[STAGE_FLAGS + base] != 0;
+    g_wram[cleared_flag[idx]] = g_wram[STAGE_FLAGS + base] != 0;
     g_wram[STAGE_FLAGS + base] = g_wram[STAGEEXT_FLAG_SAVED];
     g_wram[STAGEEXT_FLAG_ACTIVE] = 0;
     g_wram[STAGEEXT_FLAG_OPENING] = 0;
-    g_wram[STAGEEXT_FLAG_CURSOR] = 1;
+    g_wram[STAGEEXT_FLAG_CURSOR] = (uint8_t)(idx + 1);
     g_wram[DIALOGUE_CACHE] = 0xFF;
     return 0;
 }
@@ -88,10 +106,12 @@ static uint8_t cursor_stage;
 
 static int hk_cursor(void) {
     if (!g_wram[STAGEEXT_FLAG_ACTIVE] && !g_wram[STAGEEXT_FLAG_CURSOR]) return 0;
+    int idx = g_wram[STAGEEXT_FLAG_ACTIVE] ? cur_idx() : g_wram[STAGEEXT_FLAG_CURSOR] - 1;
+    if (idx < 0 || idx >= STAGEEXT_MAX) idx = 0;
     g_wram[STAGEEXT_FLAG_CURSOR] = 0;
     cursor_stage = g_wram[0x15FC];
     cursor_swapped = 1;
-    g_wram[0x15FC] = NEW_STAGE_VIRTUAL;
+    g_wram[0x15FC] = virtual_stage[idx];
     return 0;
 }
 
@@ -102,13 +122,18 @@ static int hk_cursor_end(void) {
     return 0;
 }
 
+static uint8_t place_state(int idx) {
+    if (!g_stageext[idx].defined) return 0;
+    if (g_wram[cleared_flag[idx]]) return 2;
+    return stageext_unlocked(&g_stageext[idx], g_wram + STAGE_FLAGS) ? 1 : 0;
+}
+
 // 04:B620 (m1 x1): `LDX #$1C` of the loop that sets the marker of each stage from the state array. Set the state of the
-// new stage's object first and start the loop one stage higher.
+// new stage's object first and start the loop one stage higher. The second stage's place is object 34, whose marker is
+// built by place34 from the byte STAGEEXT_FLAG_STATE2.
 static int hk_states(void) {
-    uint8_t st = 0;
-    if (g_wram[STAGEEXT_FLAG_CLEARED]) st = 2;
-    else if (stageext_unlocked(sx(), g_wram + STAGE_FLAGS)) st = 1;
-    g_wram[STATE_ARRAY + NEW_STAGE_VIRTUAL] = st;
+    g_wram[STAGEEXT_FLAG_STATE2] = place_state(1);
+    g_wram[STATE_ARRAY + NEW_STAGE_VIRTUAL] = place_state(0);
     cpu.x = NEW_STAGE_VIRTUAL;
     cpu.pc = 0xB622;                    // LDA long,X $7F7000
     return 1;
@@ -119,7 +144,7 @@ static int hk_states(void) {
 // JSR, so the chain runs in bank 05 (PB and DB) and each step returns to a pseudo address that is hooked below; the last one
 // restores the registers and goes on at 00:AC21, which then runs as it is.
 static int hk_opening(void) {
-    if (!g_wram[STAGEEXT_FLAG_ACTIVE] || g_wram[STAGEEXT_FLAG_OPENING] || !ppu_screen_on()) return 0;
+    if (!g_wram[STAGEEXT_FLAG_ACTIVE] || g_wram[STAGEEXT_FLAG_OPENING] || !sx()->has_events || !sx()->ev.has_opening || !ppu_screen_on()) return 0;
     g_wram[STAGEEXT_FLAG_OPENING] = 1;
     // the registers go on the game's stack (below the return addresses), so a save state taken in the middle keeps them
     push16(cpu.a); push16(cpu.x); push16(cpu.y);
@@ -180,8 +205,10 @@ static void reg_all(uint32_t bank, uint32_t addr, HookFn fn, const char *name) {
 
 void stageov_install(void) {
     g_stageov_on = 0;
-    if (!g_stageext.defined) return;
+    if (!g_stageext[0].defined) return;
     g_stageov_on = 1;
+    int opening = 0;
+    for (int i = 0; i < STAGEEXT_MAX; i++) opening |= g_stageext[i].defined && g_stageext[i].has_events && g_stageext[i].ev.has_opening;
     hook_register(HOOK_KEY(4, 0xAC14, 1, 0), hk_start, "new_stage_start");
     hook_register(HOOK_KEY(4, 0xAC14, 1, 1), hk_start, "new_stage_start");
     hook_register(HOOK_KEY(4, 0xB5AA, 1, 0), hk_scroll, "new_stage_scroll");
@@ -189,7 +216,7 @@ void stageov_install(void) {
     hook_register(HOOK_KEY(4, 0xB620, 1, 1), hk_states, "new_stage_states");
     hook_register(HOOK_KEY(4, 0xABAC, 1, 0), hk_cursor, "new_stage_cursor");
     hook_register(HOOK_KEY(4, 0xABEE, 1, 0), hk_cursor_end, "new_stage_cursor_end");
-    if (g_stageext.has_events && g_stageext.ev.has_opening) {
+    if (opening) {
         hook_register(HOOK_KEY(0, 0xAC21, 1, 0), hk_opening, "new_stage_opening");
         reg_all(5, RET_OPEN_1, hk_open_1, "new_stage_opening_1");
         reg_all(5, RET_OPEN_2, hk_open_2, "new_stage_opening_2");
@@ -197,6 +224,16 @@ void stageov_install(void) {
     }
     hook_register(HOOK_KEY(5, 0x83A8, 1, 0), hk_towns_load, "new_stage_towns_load");
     hook_register(HOOK_KEY(5, 0x83EF, 1, 0), hk_towns_save, "new_stage_towns_save");
+    if (g_stageext[1].defined) {        // the second stage's place: object 34 (place34), selected through its own frame
+        const StageExt *x = &g_stageext[1];
+        g_place34.enabled = 1;
+        g_place34.x = (uint8_t)x->x;
+        g_place34.y = (uint8_t)x->y;
+        memcpy(g_place34.label, x->labelbin, (size_t)x->labelbin_len);
+        g_place34.label_len = x->labelbin_len;
+        g_place34.state_addr = STAGEEXT_FLAG_STATE2;
+        g_place34.select_addr = 0;
+    }
 }
 
 // ROM pages that hold a shadowed table get a NULL read pointer so that their data reads reach mmio_read -> stageov_try.
@@ -206,12 +243,7 @@ static void null_page(uint32_t bank, uint32_t page) {
     g_rptr[((bank | 0x80) << 4) | page] = NULL;
 }
 
-void stageov_mem_init(void) {
-    if (!g_stageov_on) return;
-    null_page(0x00, 0xD);               // 00:D2B7 map record
-    null_page(0x05, 0xD);               // 05:D353 roster pointer
-    null_page(0x11, 0xE);               // 11:EB7A, 11:E9DB name and title pointers
-    const StageExt *x = sx();
+static void mem_init_stage(const StageExt *x) {
     if (x->has_dlg_ptr) null_page(0x00, 0xF);                                   // 00:FEB3 dialogue block pointers
     if (x->has_music) null_page(0x05, 0xA);                                     // 05:AB26 scene_music
     if (x->town_scripts || x->list2_scripts || (x->has_events && (x->ev.has_start || x->ev.has_script2)))
@@ -219,6 +251,15 @@ void stageov_mem_init(void) {
     if (x->has_tiles) null_page(0x00, 0xC);                                     // 00:CFF9 graphics record index
     if (x->has_encounters) null_page(0x05, 0xE);                                // 05:E69F encounters
     if (x->shops_set) null_page(0x07, 0xC);                                     // 07:CACA shops
+}
+
+void stageov_mem_init(void) {
+    if (!g_stageov_on) return;
+    null_page(0x00, 0xD);               // 00:D2B7 map record
+    null_page(0x05, 0xD);               // 05:D353 roster pointer
+    null_page(0x11, 0xE);               // 11:EB7A, 11:E9DB name and title pointers
+    for (int i = 0; i < STAGEEXT_MAX; i++)
+        if (g_stageext[i].defined) mem_init_stage(&g_stageext[i]);
 }
 
 int stageov_try(uint32_t a, uint8_t *out) {

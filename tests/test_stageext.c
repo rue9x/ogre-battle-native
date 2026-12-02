@@ -27,7 +27,7 @@ static char *make_map(int w, int h, int mark_x, int mark_y) {
 
 static int load(const char *dir, const char *ini, char *err) {
     stageext_reset();
-    return stageext_load(dir, "mods/t/stage.ini", ini, err, 300);
+    return stageext_load(dir, "mods/t/stage.ini", ini, 30, "mods/t/mod.ini:3", err, 300);
 }
 
 int main(void) {
@@ -40,11 +40,11 @@ int main(void) {
 
     CHECK(load(dir, "[stage]\nbase = 1\nname = The Pond Keep\ntitle = Ripples\nunlock_after = 0 3\nx = 216\ny = 150\n"
                     "label = @25 C6:6 8E\nmap = map.tsv\nunits = units.tsv\n", err) == 0);
-    const StageExt *x = &g_stageext;
+    const StageExt *x = &g_stageext[0];
     CHECK(x->defined && x->base == 1 && x->namelen == 13 && !memcmp(x->name, "The Pond Keep", 13) && x->titlelen == 7);
     CHECK(x->unlock == (1u << 0 | 1u << 3) && x->has_pos && x->x == 216 && x->y == 150 && !strcmp(x->label, "@25 C6:6 8E"));
     CHECK(x->has_map && x->map.w == 2 && x->map.h == 2 && x->map.nblocks == 1 && x->has_units);
-    CHECK(stageext_finalize(&g_stageext, NULL, NULL, err, sizeof err) == 0);
+    CHECK(stageext_finalize(&g_stageext[0], NULL, NULL, err, sizeof err) == 0);
 
     // roster window: bank 05 at 6000, 11 bytes per record, then unused records
     uint8_t v;
@@ -101,11 +101,11 @@ int main(void) {
     CHECK(stageext_unlocked(x, flags));
 
     // a stage with no map, units, names or rule replaces nothing and is always selectable
-    CHECK(load(dir, "[stage]\nbase = 29\n", err) == 0 && stageext_finalize(&g_stageext, NULL, NULL, err, sizeof err) == 0);
-    CHECK(!stageext_shadow(&g_stageext, 0, 0xD2B7 + 4 * 29, &v) && !stageext_shadow(&g_stageext, 5, 0xD353 + 58, &v) &&
-          !stageext_shadow(&g_stageext, 0x11, 0xEB7A + 58, &v) && stageext_unlocked(&g_stageext, flags));
+    CHECK(load(dir, "[stage]\nbase = 29\n", err) == 0 && stageext_finalize(&g_stageext[0], NULL, NULL, err, sizeof err) == 0);
+    CHECK(!stageext_shadow(&g_stageext[0], 0, 0xD2B7 + 4 * 29, &v) && !stageext_shadow(&g_stageext[0], 5, 0xD353 + 58, &v) &&
+          !stageext_shadow(&g_stageext[0], 0x11, 0xEB7A + 58, &v) && stageext_unlocked(&g_stageext[0], flags));
     flags[3] = 0;
-    CHECK(stageext_unlocked(&g_stageext, flags));
+    CHECK(stageext_unlocked(&g_stageext[0], flags));
 
     // OGRE-71: the story of the stage. Scripts, town records with names, shop rows and a song, no game image.
     put(dir, "ev.txt", "script a\n    say 5\n    end\nscript b\n    say 6\n    end\ntables\nstage_start a\nstage_script2 b\ntown 1 b\nopening a\n");
@@ -115,11 +115,11 @@ int main(void) {
     put(dir, "dlg.tsv", "id\ttext\n100\tHello\n");
     CHECK(load(dir, "[stage]\nbase = 1\nunits = units.tsv\nevents = ev.txt\ntowns = towns.tsv\nshops = shops.tsv\ndialogue = dlg.tsv\n"
                     "music = 9 1\n", err) == 0);
-    x = &g_stageext;
+    x = &g_stageext[0];
     CHECK(x->has_events && x->ev.has_start && x->ev.start == 0x6001 && x->ev.script2 == 0x6003 && x->ev.town_set[1] && x->ev.town[1] == 0x6003);
     CHECK(x->ev.has_opening && x->ev.opening == 0x6001 && x->ev.code[0] == 0 && x->ev.code[1] == 0x64 && x->ev.code[2] == 0);
     CHECK(x->has_towns && x->ntowns == 3 && x->shops_set == 2 && x->has_music && x->music_upload == 9 && x->dialogue);
-    CHECK(stageext_finalize(&g_stageext, NULL, NULL, err, sizeof err) == 0);   // no image: the dialogue block is not built
+    CHECK(stageext_finalize(&g_stageext[0], NULL, NULL, err, sizeof err) == 0);   // no image: the dialogue block is not built
     // the town records: bank 05 after the roster (110 bytes), ended by the word FFFE
     CHECK(x->town_list == 0x6000 + 110);
     CHECK(stageext_shadow(x, 5, 0xD227 + 2, &v) == 1 && v == (x->town_list & 0xff) && stageext_shadow(x, 5, 0xD227 + 3, &v) == 1 && v == (x->town_list >> 8));
@@ -158,7 +158,7 @@ int main(void) {
     CHECK(load(dir, "[stage]\nbase = 1\nevents = e3.txt\n", err) != 0 && strstr(err, "e3.txt:6") && strstr(err, "twice"));
     put(dir, "e4.txt", "script a\n    say 5\n    end\ntables\ntown 3 a\n");
     CHECK(load(dir, "[stage]\nbase = 1\nevents = e4.txt\ntowns = towns.tsv\n", err) == 0);
-    CHECK(stageext_finalize(&g_stageext, NULL, NULL, err, sizeof err) != 0 && strstr(err, "town 3") && strstr(err, "3 towns"));
+    CHECK(stageext_finalize(&g_stageext[0], NULL, NULL, err, sizeof err) != 0 && strstr(err, "town 3") && strstr(err, "3 towns"));
     put(dir, "t1.tsv", "name\tpopulation\tmorale\tcompatibility\tshop\ttown_type\tbase\nOnly\t1\t1\t1\t255\t0\t0\n");
     CHECK(load(dir, "[stage]\nbase = 1\ntowns = t1.tsv\n", err) != 0 && strstr(err, "at least 2 towns"));
     put(dir, "t2.tsv", "name\tpopulation\tmorale\tcompatibility\tshop\ttown_type\tbase\nA\t1\t1\t1\t30\t0\t0\n");
@@ -171,8 +171,8 @@ int main(void) {
         char twenty[2000] = "name\tpopulation\tmorale\tcompatibility\tshop\ttown_type\tbase\n";
         for (int i = 0; i < 20; i++) strcat(twenty, "Town\t100\t50\t50\t255\t0\t0\n");
         put(dir, "t4.tsv", twenty);
-        CHECK(load(dir, "[stage]\nbase = 1\ntowns = t4.tsv\n", err) == 0 && g_stageext.ntowns == 20);
-        CHECK(stageext_finalize(&g_stageext, NULL, NULL, err, sizeof err) == 0);
+        CHECK(load(dir, "[stage]\nbase = 1\ntowns = t4.tsv\n", err) == 0 && g_stageext[0].ntowns == 20);
+        CHECK(stageext_finalize(&g_stageext[0], NULL, NULL, err, sizeof err) == 0);
     }
     put(dir, "t5.tsv", "name\tname_ref\tpopulation\tmorale\tcompatibility\tshop\ttown_type\tbase\nA\t32768\t1\t1\t1\t255\t0\t0\nB\t1\t1\t1\t1\t255\t0\t0\n");
     CHECK(load(dir, "[stage]\nbase = 1\ntowns = t5.tsv\n", err) != 0 && strstr(err, "t5.tsv:2") && strstr(err, "not both"));
@@ -181,46 +181,46 @@ int main(void) {
     // OGRE-90: tiles_from redirects the read of 00:CFF9 + base to 00:CFF9 + tiles_from
     {
         uint32_t to = 0;
-        CHECK(load(dir, "[stage]\nbase = 2\ntiles_from = 7\n", err) == 0 && g_stageext.has_tiles && g_stageext.tiles_from == 7);
-        CHECK(stageext_redirect(&g_stageext, 0, 0xCFF9 + 2, &to) == 1 && to == 0xCFF9 + 7);
-        CHECK(stageext_redirect(&g_stageext, 0x80, 0xCFF9 + 2, &to) == 1);
-        CHECK(!stageext_redirect(&g_stageext, 0, 0xCFF9 + 3, &to) && !stageext_redirect(&g_stageext, 5, 0xCFF9 + 2, &to));
-        CHECK(load(dir, "[stage]\nbase = 2\ntiles_from = 0\n", err) == 0 && stageext_redirect(&g_stageext, 0, 0xCFF9 + 2, &to) && to == 0xCFF9);
+        CHECK(load(dir, "[stage]\nbase = 2\ntiles_from = 7\n", err) == 0 && g_stageext[0].has_tiles && g_stageext[0].tiles_from == 7);
+        CHECK(stageext_redirect(&g_stageext[0], 0, 0xCFF9 + 2, &to) == 1 && to == 0xCFF9 + 7);
+        CHECK(stageext_redirect(&g_stageext[0], 0x80, 0xCFF9 + 2, &to) == 1);
+        CHECK(!stageext_redirect(&g_stageext[0], 0, 0xCFF9 + 3, &to) && !stageext_redirect(&g_stageext[0], 5, 0xCFF9 + 2, &to));
+        CHECK(load(dir, "[stage]\nbase = 2\ntiles_from = 0\n", err) == 0 && stageext_redirect(&g_stageext[0], 0, 0xCFF9 + 2, &to) && to == 0xCFF9);
         CHECK(load(dir, "[stage]\nbase = 2\ntiles_from = 30\n", err) != 0 && strstr(err, "tiles_from") && strstr(err, ":1"));
         CHECK(load(dir, "[stage]\nbase = 2\ntiles_from = abc\n", err) != 0 && strstr(err, "tiles_from"));
-        CHECK(load(dir, "[stage]\nbase = 2\n", err) == 0 && !g_stageext.has_tiles && !stageext_redirect(&g_stageext, 0, 0xCFF9 + 2, &to));
+        CHECK(load(dir, "[stage]\nbase = 2\n", err) == 0 && !g_stageext[0].has_tiles && !stageext_redirect(&g_stageext[0], 0, 0xCFF9 + 2, &to));
     }
     // OGRE-89: the encounter row (05:E69F + 9 * base) of the new stage
     put(dir, "e1.tsv", "id\tterrain1\tlevel1\tclass1\tterrain2\tlevel2\tclass2\tterrain3\tlevel3\tclass3\n0\t1\t2\t3\t4\t5\t6\t7\t8\t9\n");
-    CHECK(load(dir, "[stage]\nbase = 2\nencounters = e1.tsv\n", err) == 0 && g_stageext.has_encounters);
-    CHECK(stageext_finalize(&g_stageext, NULL, NULL, err, sizeof err) == 0);
+    CHECK(load(dir, "[stage]\nbase = 2\nencounters = e1.tsv\n", err) == 0 && g_stageext[0].has_encounters);
+    CHECK(stageext_finalize(&g_stageext[0], NULL, NULL, err, sizeof err) == 0);
     for (int k = 0; k < 9; k++)
-        CHECK(stageext_shadow(&g_stageext, 5, 0xE69F + 18 + k, &v) == 1 && v == k + 1);
-    CHECK(!stageext_shadow(&g_stageext, 5, 0xE69F + 17, &v) && !stageext_shadow(&g_stageext, 5, 0xE69F + 27, &v));
+        CHECK(stageext_shadow(&g_stageext[0], 5, 0xE69F + 18 + k, &v) == 1 && v == k + 1);
+    CHECK(!stageext_shadow(&g_stageext[0], 5, 0xE69F + 17, &v) && !stageext_shadow(&g_stageext[0], 5, 0xE69F + 27, &v));
     put(dir, "e2.tsv", "terrain1\tlevel1\tclass1\tterrain2\tlevel2\tclass2\tterrain3\tlevel3\tclass3\n1\t2\t3\t4\t5\t256\t7\t8\t9\n");
     CHECK(load(dir, "[stage]\nbase = 2\nencounters = e2.tsv\n", err) != 0 && strstr(err, "e2.tsv:2") && strstr(err, "class2"));
     put(dir, "e3.tsv", "terrain1\tlevel1\tclass1\n1\t2\t3\n");
     CHECK(load(dir, "[stage]\nbase = 2\nencounters = e3.tsv\n", err) != 0 && strstr(err, "e3.tsv:1") && strstr(err, "missing column"));
     put(dir, "e4.tsv", "terrain1\tlevel1\tclass1\tterrain2\tlevel2\tclass2\tterrain3\tlevel3\tclass3\n1\t2\t3\t4\t5\t6\t7\t8\t9\n1\t2\t3\t4\t5\t6\t7\t8\t9\n");
     CHECK(load(dir, "[stage]\nbase = 2\nencounters = e4.tsv\n", err) != 0 && strstr(err, "e4.tsv:3"));
-    CHECK(load(dir, "[stage]\nbase = 2\n", err) == 0 && !g_stageext.has_encounters &&
-          stageext_finalize(&g_stageext, NULL, NULL, err, sizeof err) == 0 && !stageext_shadow(&g_stageext, 5, 0xE69F + 18, &v));
+    CHECK(load(dir, "[stage]\nbase = 2\n", err) == 0 && !g_stageext[0].has_encounters &&
+          stageext_finalize(&g_stageext[0], NULL, NULL, err, sizeof err) == 0 && !stageext_shadow(&g_stageext[0], 5, 0xE69F + 18, &v));
     // OGRE-91: the unit count (05:D425 + base) and the list of unit slots (pointer 05:D3CB + 2 * base)
     {
         char sl[512] = "id\tx\ty\n";
         for (int k = 0; k < 10; k++) { char r[40]; snprintf(r, sizeof r, "%d\t%d\t%d\n", k, 1000 + k, 2000 + 256 * k); strcat(sl, r); }
         put(dir, "sl1.tsv", sl);
-        CHECK(load(dir, "[stage]\nbase = 2\nunit_count = 4\nslots = sl1.tsv\n", err) == 0 && g_stageext.has_unit_count && g_stageext.has_slots);
-        CHECK(stageext_finalize(&g_stageext, NULL, NULL, err, sizeof err) == 0);
-        CHECK(stageext_shadow(&g_stageext, 5, 0xD425 + 2, &v) == 1 && v == 4);
-        CHECK(!stageext_shadow(&g_stageext, 5, 0xD425 + 1, &v) && !stageext_shadow(&g_stageext, 5, 0xD425 + 3, &v));
+        CHECK(load(dir, "[stage]\nbase = 2\nunit_count = 4\nslots = sl1.tsv\n", err) == 0 && g_stageext[0].has_unit_count && g_stageext[0].has_slots);
+        CHECK(stageext_finalize(&g_stageext[0], NULL, NULL, err, sizeof err) == 0);
+        CHECK(stageext_shadow(&g_stageext[0], 5, 0xD425 + 2, &v) == 1 && v == 4);
+        CHECK(!stageext_shadow(&g_stageext[0], 5, 0xD425 + 1, &v) && !stageext_shadow(&g_stageext[0], 5, 0xD425 + 3, &v));
         uint8_t lo, hi;
-        CHECK(stageext_shadow(&g_stageext, 5, 0xD3CB + 4, &lo) == 1 && stageext_shadow(&g_stageext, 5, 0xD3CB + 5, &hi) == 1);
+        CHECK(stageext_shadow(&g_stageext[0], 5, 0xD3CB + 4, &lo) == 1 && stageext_shadow(&g_stageext[0], 5, 0xD3CB + 5, &hi) == 1);
         unsigned ptr = lo | hi << 8;
-        CHECK(ptr >= STAGEEXT_WIN_BASE && !stageext_shadow(&g_stageext, 5, 0xD3CB + 2, &v));
+        CHECK(ptr >= STAGEEXT_WIN_BASE && !stageext_shadow(&g_stageext[0], 5, 0xD3CB + 2, &v));
         for (int k = 0; k < 10; k++) {
             uint8_t b[4];
-            for (int j = 0; j < 4; j++) CHECK(stageext_window(&g_stageext, 5, ptr + 4 * k + j, &b[j]) == 1);
+            for (int j = 0; j < 4; j++) CHECK(stageext_window(&g_stageext[0], 5, ptr + 4 * k + j, &b[j]) == 1);
             CHECK((b[0] | b[1] << 8) == 1000 + k && (b[2] | b[3] << 8) == 2000 + 256 * k);
         }
         put(dir, "sl2.tsv", "x\ty\n1\t2\n");
@@ -236,28 +236,28 @@ int main(void) {
         put(dir, "u3.tsv", "b0\tclass\tb2\tb3\tb4\tb5\tb6\tb7\tb8\tb9\tb10\n4\t5\t255\t255\t255\t255\t1\t1\t1\t1\t1\n4\t5\t255\t255\t255\t255\t1\t1\t1\t1\t1\n");
         CHECK(load(dir, "[stage]\nbase = 2\nunits = u3.tsv\nunit_count = 3\n", err) != 0 && strstr(err, "unit_count 3") && strstr(err, "2 units"));
         CHECK(load(dir, "[stage]\nbase = 2\nunits = u3.tsv\nunit_count = 2\n", err) == 0);
-        CHECK(load(dir, "[stage]\nbase = 2\n", err) == 0 && !g_stageext.has_unit_count && !g_stageext.has_slots &&
-              stageext_finalize(&g_stageext, NULL, NULL, err, sizeof err) == 0 && !stageext_shadow(&g_stageext, 5, 0xD425 + 2, &v) &&
-              !stageext_shadow(&g_stageext, 5, 0xD3CB + 4, &v));
+        CHECK(load(dir, "[stage]\nbase = 2\n", err) == 0 && !g_stageext[0].has_unit_count && !g_stageext[0].has_slots &&
+              stageext_finalize(&g_stageext[0], NULL, NULL, err, sizeof err) == 0 && !stageext_shadow(&g_stageext[0], 5, 0xD425 + 2, &v) &&
+              !stageext_shadow(&g_stageext[0], 5, 0xD3CB + 4, &v));
     }
     // OGRE-92: the stage rule bytes: day_limit (word 05:D173), time_offset (05:D1AF), rating_terms (05:D407), swap_headquarters (05:D1CD)
     {
         CHECK(load(dir, "[stage]\nbase = 2\nday_limit = 600\ntime_offset = -3\nrating_terms = 2\nswap_headquarters = 0\n", err) == 0 &&
-              stageext_finalize(&g_stageext, NULL, NULL, err, sizeof err) == 0);
+              stageext_finalize(&g_stageext[0], NULL, NULL, err, sizeof err) == 0);
         uint8_t lo, hi;
-        CHECK(stageext_shadow(&g_stageext, 5, 0xD173 + 4, &lo) == 1 && stageext_shadow(&g_stageext, 5, 0xD173 + 5, &hi) == 1 && (lo | hi << 8) == 600);
-        CHECK(!stageext_shadow(&g_stageext, 5, 0xD173 + 2, &v) && !stageext_shadow(&g_stageext, 5, 0xD173 + 6, &v));
-        CHECK(stageext_shadow(&g_stageext, 5, 0xD1AF + 2, &v) == 1 && v == 0xFD && !stageext_shadow(&g_stageext, 5, 0xD1AF + 1, &v));
-        CHECK(stageext_shadow(&g_stageext, 5, 0xD407 + 2, &v) == 1 && v == 2 && !stageext_shadow(&g_stageext, 5, 0xD407 + 3, &v));
-        CHECK(stageext_shadow(&g_stageext, 5, 0xD1CD + 2, &v) == 1 && v == 0 && !stageext_shadow(&g_stageext, 5, 0xD1CD + 1, &v));
+        CHECK(stageext_shadow(&g_stageext[0], 5, 0xD173 + 4, &lo) == 1 && stageext_shadow(&g_stageext[0], 5, 0xD173 + 5, &hi) == 1 && (lo | hi << 8) == 600);
+        CHECK(!stageext_shadow(&g_stageext[0], 5, 0xD173 + 2, &v) && !stageext_shadow(&g_stageext[0], 5, 0xD173 + 6, &v));
+        CHECK(stageext_shadow(&g_stageext[0], 5, 0xD1AF + 2, &v) == 1 && v == 0xFD && !stageext_shadow(&g_stageext[0], 5, 0xD1AF + 1, &v));
+        CHECK(stageext_shadow(&g_stageext[0], 5, 0xD407 + 2, &v) == 1 && v == 2 && !stageext_shadow(&g_stageext[0], 5, 0xD407 + 3, &v));
+        CHECK(stageext_shadow(&g_stageext[0], 5, 0xD1CD + 2, &v) == 1 && v == 0 && !stageext_shadow(&g_stageext[0], 5, 0xD1CD + 1, &v));
         CHECK(load(dir, "[stage]\nbase = 2\nday_limit = 0\n", err) != 0 && strstr(err, "mods/t/stage.ini") && strstr(err, "day_limit"));
         CHECK(load(dir, "[stage]\nbase = 2\nday_limit = 65536\n", err) != 0 && strstr(err, "day_limit"));
         CHECK(load(dir, "[stage]\nbase = 2\ntime_offset = 128\n", err) != 0 && strstr(err, "time_offset"));
         CHECK(load(dir, "[stage]\nbase = 2\nrating_terms = 4\n", err) != 0 && strstr(err, "rating_terms"));
         CHECK(load(dir, "[stage]\nbase = 2\nswap_headquarters = 2\n", err) != 0 && strstr(err, "swap_headquarters"));
-        CHECK(load(dir, "[stage]\nbase = 2\n", err) == 0 && stageext_finalize(&g_stageext, NULL, NULL, err, sizeof err) == 0 &&
-              !stageext_shadow(&g_stageext, 5, 0xD173 + 4, &v) && !stageext_shadow(&g_stageext, 5, 0xD1AF + 2, &v) &&
-              !stageext_shadow(&g_stageext, 5, 0xD407 + 2, &v) && !stageext_shadow(&g_stageext, 5, 0xD1CD + 2, &v));
+        CHECK(load(dir, "[stage]\nbase = 2\n", err) == 0 && stageext_finalize(&g_stageext[0], NULL, NULL, err, sizeof err) == 0 &&
+              !stageext_shadow(&g_stageext[0], 5, 0xD173 + 4, &v) && !stageext_shadow(&g_stageext[0], 5, 0xD1AF + 2, &v) &&
+              !stageext_shadow(&g_stageext[0], 5, 0xD407 + 2, &v) && !stageext_shadow(&g_stageext[0], 5, 0xD1CD + 2, &v));
     }
     CHECK(load(dir, "[stage]\nbase = 1\nmusic = 9\n", err) != 0 && strstr(err, "music"));
     CHECK(load(dir, "[stage]\nbase = 1\nmusic = 9 300\n", err) != 0 && strstr(err, "music"));
@@ -283,8 +283,41 @@ int main(void) {
     char *big = make_map(128, 128, 0, 0);
     put(dir, "big.tsv", big);
     free(big);
-    CHECK(load(dir, "[stage]\nbase = 1\nmap = big.tsv\n", err) == 0 && g_stageext.map.nblocks == 4);
-    CHECK(stageext_finalize(&g_stageext, NULL, NULL, err, sizeof err) == 0);
+    CHECK(load(dir, "[stage]\nbase = 1\nmap = big.tsv\n", err) == 0 && g_stageext[0].map.nblocks == 4);
+    CHECK(stageext_finalize(&g_stageext[0], NULL, NULL, err, sizeof err) == 0);
+    stageext_reset();
+
+    // OGRE-86: several new stages. Ids 30 and 31; errors name the mod.ini line.
+    stageext_reset();
+    const char *w1 = "mods/t/mod.ini:3", *w2 = "mods/t/mod.ini:9";
+    const char *s30 = "[stage]\nbase = 1\nname = A\ntitle = One\n";
+    const char *s31 = "[stage]\nbase = 2\nname = B\ntitle = Two\nx = 208\ny = 88\nlabel = @39 A6:6 80:6 A4:6 88\n";
+    CHECK(stageext_load(dir, "mods/t/a.ini", s30, 30, w1, err, sizeof err) == 0);
+    CHECK(stageext_load(dir, "mods/t/b.ini", s31, 31, w2, err, sizeof err) == 0 && g_stageext[1].defined && g_stageext[1].id == 31);
+    CHECK(stageext_finalize_all(NULL, NULL, err, sizeof err) == 0);
+    CHECK(g_stageext[1].labelbin_len > 3);
+    CHECK(g_stageext[0].labelbin_len == 0);
+    // each stage serves its own name and title text
+    uint8_t nv;
+    CHECK(stageext_window(&g_stageext[0], 0x11, g_stageext[0].name_ptr, &nv) && nv == 'A' &&
+          stageext_window(&g_stageext[1], 0x11, g_stageext[1].name_ptr, &nv) && nv == 'B');
+    CHECK(stageext_load(dir, "mods/t/c.ini", s31, 31, "mods/t/mod.ini:15", err, sizeof err) != 0 && strstr(err, "mod.ini:15") &&
+          strstr(err, "id 31 is already defined") && strstr(err, "mod.ini:9"));
+    CHECK(stageext_load(dir, "mods/t/c.ini", s31, 32, "mods/t/mod.ini:15", err, sizeof err) != 0 && strstr(err, "mod.ini:15") &&
+          strstr(err, "id 32 is not allowed") && strstr(err, "30..31"));
+    CHECK(stageext_load(dir, "mods/t/c.ini", s31, 29, "mods/t/mod.ini:15", err, sizeof err) != 0 && strstr(err, "id 29"));
+    stageext_reset();
+    CHECK(stageext_load(dir, "mods/t/b.ini", s31, 31, w2, err, sizeof err) == 0);       // a gap: 31 without 30
+    CHECK(stageext_finalize_all(NULL, NULL, err, sizeof err) != 0 && strstr(err, "mod.ini:9") && strstr(err, "needs id 30"));
+    stageext_reset();
+    CHECK(stageext_load(dir, "mods/t/b.ini", "[stage]\nbase = 30\nx = 1\ny = 2\nlabel = @1 A6:6\n", 31, w2, err, sizeof err) != 0 &&
+          strstr(err, "b.ini:") && strstr(err, "base"));                                 // a bad base
+    CHECK(stageext_load(dir, "mods/t/b.ini", "[stage]\nbase = 2\n", 31, w2, err, sizeof err) != 0 && strstr(err, "b.ini:") &&
+          strstr(err, "needs x, y and label"));                                           // the second stage has no row of the original
+    stageext_reset();
+    CHECK(stageext_load(dir, "mods/t/a.ini", s30, 30, w1, err, sizeof err) == 0 &&
+          stageext_load(dir, "mods/t/b.ini", "[stage]\nbase = 2\nx = 1\ny = 2\nlabel = nonsense\n", 31, w2, err, sizeof err) == 0 &&
+          stageext_finalize_all(NULL, NULL, err, sizeof err) != 0 && strstr(err, "b.ini") && strstr(err, "label"));
     stageext_reset();
 
     char cmd[500];

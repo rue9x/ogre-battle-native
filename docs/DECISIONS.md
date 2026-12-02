@@ -80,7 +80,11 @@ A second new stage has no place: objects 3..31 are stages 0..28, 32 is the new s
 bounds stop at 33. A place cannot be borrowed from the original code, so the map now gets one object of its own: object 34, slot 34 of the
 object arrays (unused on the map), drawn by the original draw loop and set up, scrolled, selected and marked by native hooks right after
 each fixed loop (`src/core/place34.c`, docs/CAMPAIGN.md 3.1). It is still hooks only (nothing is written into the image) and nothing is registered
-when no place is enabled. Giving the place to a second new stage, and making the overlay per-stage, is OGRE-86.
+when no place is enabled. 
+
+**Amended (OGRE-86): two new stages.** The overlay is per stage (`g_stageext[2]`, ids 30 and 31): each stage has its own shadow rows,
+windows, clear flag and unlock rule, and the active flag holds the index + 1. The first keeps object 32; the second is object 34 (above), started
+through `g_place34.on_select`. The cost of a third is another world-map object plus a place hook; the maximum is `STAGEEXT_MAX`.
 
 **The story of the stage (OGRE-71):** the same alias serves more of the per-stage tables, each through a shadow row of the base stage and
 a window: the dialogue block pointer (`00:FEB3`), the script pointers and lists (`07:8782`, `07:87BE`, `07:84AE`, `07:87FA`), the town list
@@ -90,6 +94,6 @@ parser of the partial events form, `dialogue_build`, the 9-byte record of `citie
 the state of its towns and the cursor on the world map need three more native blocks. The scripts and the records are in windows, so a mod
 can have more towns than the base stage (up to the 20 the stage loader's arrays hold) and its own shop rows without a bigger table.
 
-**Cost and limits:** one new stage; the stage plays with the base stage's rules, tile set and terrain; a mod that
+**Cost and limits:** two new stages; the stage plays with the base stage's rules, tile set and terrain; a mod that
 wants another set of those picks another base. A new map is at most 6 windows of 8 KB of compressed blocks. See
 docs/CAMPAIGN.md "Adding a stage" for what is and is not replaceable.

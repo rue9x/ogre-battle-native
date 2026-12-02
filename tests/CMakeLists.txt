@@ -201,6 +201,13 @@ if(OGRE_TEST_INSTALL)
                    ${CMAKE_SOURCE_DIR} $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} "${OGRE_TEST_RECOMP}" "${OGRE_TEST_STATE}")
 endif()
 
+# Two stages added by one mod (OGRE-86): ids 30 and 31, the second at world-map object 34. Needs an install.
+if(OGRE_TEST_INSTALL)
+  add_test(NAME new_stages
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_new_stages_check.py
+                   ${CMAKE_SOURCE_DIR} $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL})
+endif()
+
 # Where the songs play (OGRE-76, docs/AUDIO.md 3c): title, attract demo, town visit, scripted battle ($1667), Rest in Peace, MUSIC MODE
 # lines, ending, a scene_music mod row. Needs an install and ogre.state.
 if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)

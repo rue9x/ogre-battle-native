@@ -113,7 +113,8 @@ static int hk_marker(void) {
     return 0;
 }
 
-// 04:AC14 (A = label frame): the place is selected. A second new stage starts here; for now the selection is counted.
+// 04:AC14 (A = label frame): the place is selected. The hook of the new stages (stageov.c) is registered for the same key first and wins; this one only counts the selection
+// for the test option.
 static int hk_start(void) {
     if (g_place34.enabled && (uint8_t)cpu.a == PLACE34_FRAME) {
         if (g_place34.select_addr) ++*w(g_place34.select_addr);

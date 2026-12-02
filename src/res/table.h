@@ -98,6 +98,8 @@ const TableSchema *schema_find(const char *name);
 // end, are written as {XX}. Exposed for tests.
 char *table_text_escape(const uint8_t *s, size_t n);   // malloc'd, NUL-terminated
 // Parse a cell into bytes (no NUL allowed). Returns 0, or -1 with a message in err.
+// Parse a sprite-text cell (`@X tile:dx ... tile`) into bytes; out needs 3 + 5 * pieces bytes (2 * strlen(cell) + 8 is plenty).
+int table_sprites_parse(const char *cell, uint8_t *out, size_t *n, char *err, size_t errlen);
 int table_text_unescape(const char *cell, uint8_t *out, size_t *n, size_t outcap, char *err, size_t errlen);
 
 // Text-engine string (bytes without the END) -> TSV cell as in message columns: markup, a space at

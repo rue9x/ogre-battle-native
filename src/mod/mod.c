@@ -194,11 +194,14 @@ static void scan_events(const char *text, const char *file) {
 
 // A stage added by a mod (OGRE-68): read the stage ini into the engine's stage overlay and write the world-map position and
 // label of the stage into the `locations` / `location_labels` rows of its object.
-static int apply_new_stage(const char *dir, const char *label, const char *text, const TableSchema *const *schemas, int nschemas,
-                           uint8_t **img, size_t *size, char *err, size_t errlen) {
-    if (stageext_load(dir, label, text, err, errlen) != 0) return -1;
-    const StageExt *x = &g_stageext;
+static int apply_new_stage(const char *dir, const char *label, const char *text, int id, const char *ini_path, int line,
+                           const TableSchema *const *schemas, int nschemas, uint8_t **img, size_t *size, char *err, size_t errlen) {
+    char where[320];
+    snprintf(where, sizeof where, "%s:%d", ini_path, line);
+    if (stageext_load(dir, label, text, id, where, err, errlen) != 0) return -1;
+    const StageExt *x = &g_stageext[id - STAGEEXT_ID];
     char tsv[1000];
+    if (id > STAGEEXT_ID) return 0;     // the other new stages have no row: the engine draws their place (src/core/place34.c)
     if (x->has_pos) {
         const TableSchema *ts = find_schema(schemas, nschemas, "locations");
         if (!ts) { snprintf(err, errlen, "%s: no schema 'locations'", label); return -1; }
@@ -267,6 +270,12 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
         int song = 0;
         if (kind == SONG && (parse_int(val, &song) != 0 || song < 0 || song >= MUSIC_COUNT)) {
             snprintf(err, errlen, "%s:%d: song must be a number in 0..%d", ini_path, s->line, MUSIC_COUNT - 1);
+            rc = -1;
+            break;
+        }
+        int sid = STAGEEXT_ID;
+        if (kind == NEWSTAGE && ini_get(s, "id") && parse_int(ini_get(s, "id"), &sid) != 0) {
+            snprintf(err, errlen, "%s:%d: id must be a number (%d..%d)", ini_path, s->line, STAGEEXT_ID, STAGEEXT_ID + STAGEEXT_MAX - 1);
             rc = -1;
             break;
         }
@@ -369,7 +378,7 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
             char dir[1300];
             snprintf(dir, sizeof dir, "%s/%s", mods_dir, m->dir);
             rc = strlen((char *)text) != len ? (snprintf(err, errlen, "%s: contains a NUL byte", label), -1)
-                                             : apply_new_stage(dir, label, (char *)text, schemas, nschemas, img, size, err, errlen);
+                                             : apply_new_stage(dir, label, (char *)text, sid, ini_path, s->line, schemas, nschemas, img, size, err, errlen);
         } else if (kind == BUSTPAL) {
             rc = strlen((char *)text) != len ? (snprintf(err, errlen, "%s: contains a NUL byte", label), -1)
                                              : gfx_apply_bust_palettes(img, size, (char *)text, label, err, errlen);
@@ -446,14 +455,14 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
             case BUST: snprintf(num, sizeof num, "bust %d", sprite); touch("bust", num, label, 0); break;
             case NEWSTAGE: {
                 char id[32];
-                snprintf(id, sizeof id, "new id %d", STAGEEXT_ID);
+                snprintf(id, sizeof id, "new id %d", sid);
                 touch("stage", id, label, 0);
-                const StageExt *sx = &g_stageext;
+                const StageExt *sx = &g_stageext[sid - STAGEEXT_ID];
                 static const char *const parts[] = { "dialogue", "scripts", "music", "towns", "shops" };
                 const int have[] = { sx->dialogue != NULL, sx->has_events, sx->has_music, sx->has_towns, sx->shops_set != 0 };
                 for (int k = 0; k < 5; k++) {
                     if (!have[k]) continue;
-                    snprintf(id, sizeof id, "new id %d %s", STAGEEXT_ID, parts[k]);
+                    snprintf(id, sizeof id, "new id %d %s", sid, parts[k]);
                     touch("stage", id, label, 0);
                 }
                 break;
@@ -502,7 +511,7 @@ int mod_apply_all_report(const char *mods_dir, const TableSchema *const *schemas
     if (rc == 0 && itemext_finalize(&g_itemext, err, errlen) != 0) rc = -1;
     if (rc == 0 && classext_finalize(&g_classext, err, errlen) != 0) rc = -1;
     if (rc == 0 && sprites_check_classes(&g_classext, err, errlen) != 0) rc = -1;
-    if (rc == 0 && stageext_finalize(&g_stageext, img, size, err, errlen) != 0) rc = -1;
+    if (rc == 0 && stageext_finalize_all(img, size, err, errlen) != 0) rc = -1;
     return rc;
 }
 
@@ -546,7 +555,7 @@ int mod_apply_all(const char *mods_dir, const TableSchema *const *schemas, int n
     if (rc == 0 && itemext_finalize(&g_itemext, err, errlen) != 0) rc = -1;
     if (rc == 0 && classext_finalize(&g_classext, err, errlen) != 0) rc = -1;
     if (rc == 0 && sprites_check_classes(&g_classext, err, errlen) != 0) rc = -1;
-    if (rc == 0 && stageext_finalize(&g_stageext, img, size, err, errlen) != 0) rc = -1;
+    if (rc == 0 && stageext_finalize_all(img, size, err, errlen) != 0) rc = -1;
     if (rc == 0 && log && g_events_overflow.len)
         fprintf(log, "events: %u of %u bytes of the overflow area (07:%04X) hold event scripts that do not fit the ROM regions\n",
                 g_events_overflow.len, (unsigned)EVOVER_SIZE, (unsigned)EVOVER_LO);
