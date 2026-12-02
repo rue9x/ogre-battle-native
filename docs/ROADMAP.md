@@ -25,7 +25,7 @@ Status key: **done**, **partial**, **todo**.
 | Item table (names, value, bonuses) as TSV | done |
 | Shops, promotion requirements, neutral encounters | done |
 | City data | done |
-| Promotion targets, recruit data | done (recruit lists verified in game: classes the Recruit screen offers per recruiter class, OGRE-96) |
+| Promotion targets, recruit data | done (recruit lists verified in game: classes the Recruit screen offers per recruiter class, OGRE-96; the 8 bytes of the `characters` recruit records decoded: levels, classes, formation, stance, OGRE-100) |
 | Mod loader (`mods/*/mod.ini`, load order, table overlays) | done |
 | Example mods and MODDING.md | done |
 | Tests: pack round-trip, table encode/decode, mod overlay | done |

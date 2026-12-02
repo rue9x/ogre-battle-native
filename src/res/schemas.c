@@ -606,15 +606,19 @@ static const TableColumn music_type_entry_cols[] = {
 };
 static const TableSchema music_type_entry_schema = { "music_type_entry", 7, music_type_entry_cols, 1 };
 
-// Character records of the `recruit N` event opcode (05:E7AD, 8 bytes each, directly after the encounters). The class id
-// of the unit is byte 1 (b1): 6A for record 1, the other bytes are not decoded yet. Verified for 18 records, the number
-// of `recruit` ids the event scripts use.
+// Character records of the `recruit N` event opcode (05:E7AD, 8 bytes each, directly after the encounters), 18 records, the
+// number of `recruit` ids the event scripts use. Reader 05:8299 (record -> working record $00..$0E) and the army entry
+// 03:EB83 (OGRE-100): the record holds up to three units, each a (level, class) byte pair, FF in a class = none.
+//   b0 level, b1 class of the leader; b2 level, b3 class of unit 2; b4 level, b5 class of unit 3;
+//   b6 index of the 7-byte formation template at 05:E83D; b7 stance byte stored in 7E:F901,unit (0..3, see BATTLE.md).
+// The old names b0, b2..b7 stay valid as aliases.
 static const TableColumn characters_cols[] = {
-    REC("b0", 0x2E7AD, 18, 8), REC("class", 0x2E7AE, 18, 8), REC("b2", 0x2E7AF, 18, 8), REC("b3", 0x2E7B0, 18, 8),
-    REC("b4", 0x2E7B1, 18, 8), REC("b5", 0x2E7B2, 18, 8), REC("b6", 0x2E7B3, 18, 8), REC("b7", 0x2E7B4, 18, 8),
+    REC("level", 0x2E7AD, 18, 8), REC("class", 0x2E7AE, 18, 8), REC("level2", 0x2E7AF, 18, 8), REC("class2", 0x2E7B0, 18, 8),
+    REC("level3", 0x2E7B1, 18, 8), REC("class3", 0x2E7B2, 18, 8), REC("formation", 0x2E7B3, 18, 8), REC("stance", 0x2E7B4, 18, 8),
 };
+static const char *const characters_col_alias[8] = { "b0", NULL, "b2", "b3", "b4", "b5", "b6", "b7" };
 static const TableSchema characters_schema = {
-    "characters", 18, characters_cols, (int)(sizeof characters_cols / sizeof characters_cols[0])
+    "characters", 18, characters_cols, (int)(sizeof characters_cols / sizeof characters_cols[0]), characters_col_alias, NULL
 };
 
 // Stage rosters (OGRE-61): per stage a list of 10 records of 11 bytes (12 for stage 24) at 05:D9A5, pointer table 05:D353

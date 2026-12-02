@@ -255,9 +255,8 @@ the same terminators.
   names of the regular columns, so a regular row's cells are passed on to `table_encode` as before).
 - Class check `$FF93` and the other readers by raw id are not touched. Name dedupe `04:DC77` (two units of one new class
   have the same name pointer) is the case of the templates 102..125 and was not changed.
-- A new schema `characters` (`05:E7AD`, 18 records x 8 bytes, column `class` = byte 1) lets a mod name a new class in a
-  `recruit N` record. Only byte 1 is known to be the class (all 18 records hold ids 99..125 there); the other bytes are
-  `b0, b2..b7` (raw). Events: a partial events file replacing `S88E4` with `recruit 01` did not run from
+- A new schema `characters` (`05:E7AD`, 18 records x 8 bytes, columns `level class level2 class2 level3 class3 formation stance`, OGRE-100)
+  lets a mod name a new class in a `recruit N` record; all 8 bytes are decoded (see "characters record" below). Events: a partial events file replacing `S88E4` with `recruit 01` did not run from
   `stage0-start.state`; the cause is in the OGRE-61 section below (the opening is not a script of the stage start).
 - In game (new game, army organise screen, slot 2 Fighter, `examples/mods/new-class`): the Change Class list shows ZOLA
   (level 2 unit; Knight and others need a higher level), the confirm box says "This character will become a ZOLA. Is that
@@ -267,6 +266,26 @@ the same terminators.
 - Not covered by phase 2: movement, cost, weight (phase 3 below), attacks of a new class (base class), the class viewer
   scene (`01:F4D0`, below), graphics of a new look.
 
+## characters record (OGRE-100)
+
+The 8-byte record of `recruit N` (`05:E7AD`, 18 records) is read by `05:8299` with Y = record. It makes a working record of five
+(class, level, position) triples at `$00..$0E` and `03:EB83` creates the squad from it (`03:EC06` per unit).
+
+| Byte | Column | Meaning | Grade |
+|---|---|---|---|
+| 0 | `level` | level of the leader, `$00..$02` triple 1 (level byte `$01`), stored at `$F148,slot` | verified (game: level 9 gives `$F148` 9) |
+| 1 | `class` | class id of the leader (`$00`), `$07BA,slot` | verified (game) |
+| 2 | `level2` | level of unit 2 (`$04`) | verified (game: 7 gives `$F148` 7) |
+| 3 | `class2` | class of unit 2 (`$03`); `FF` makes the class 0, no unit | verified (game: class 5 in slots 6 and 8) |
+| 4, 5 | `level3`, `class3` | level and class of unit 3 (`$07`, `$06`) | verified (game: class 7 level 8 in slots 7 and 9) |
+| 6 | `formation` | index of the 7-byte template at `05:E83D` (`7 * b6`): bytes 0, 1, 4 = places of units 1..3; byte 2 = place of unit 4 and byte 3 = place of unit 5; a byte >= 0 makes the unit a copy of unit 2, a negative byte makes it a copy of unit 3 with the place from byte 6 (unit 4) or 5 (unit 5) | verified (game: template 3 gives places 2 0 6 4 8 and copies of unit 2 and 3; template 0 gives 8 6 0 4 2 and three units 3) |
+| 7 | `stance` | stored in `$F901` for the squad (`03:EB95`); read by the formation menu (`02:8658`), the battle damage term `damage_base.by_status` (`03:C14D`) and `04:DBCE` | verified (game: 2 gives `$F901` 2 for the new squad) |
+
+The squad index `$13` is the first free squad (`03:EEB9`); the unit slots are the first free `$07BA` entries (`03:EF19`). The test
+`characters` runs `recruit 01` from a town script of stage 0 (the same way as in the OGRE-61 section) and reads the units from `$07BA`,
+`$F148`, `$0DCD` and `$F901`. The names of the four stance values were not found (the byte is only indexed). `stage_units` uses
+the same 8 bytes; its columns keep the raw names, the meaning is the same.
+
 ## Class overlay phase 3 (OGRE-61): rosters, recruits, own movement and cost
 
 **Stage rosters** (`stage_units`, 302 rows x 11 bytes at `05:D9A5`, pointer table `05:D353`, 30 words, found with
@@ -275,11 +294,11 @@ stage 24) in the same 8-byte layout as the `characters` records of `recruit N`, 
 
 | Byte | Meaning | Grade |
 |---|---|---|
-| 0 (`b0`) | first byte of the character record; 4, 5 in the stages seen | raw |
+| 0 (`b0`) | level of the leader (see "characters record") | verified (game, OGRE-100, recruit path) |
 | 1 (`class`) | class id of the unit leader; `FF` = empty record | verified (game): stage 0 record 0 is `6C` (108) and is created in unit slot 100 by `03:EC5F`; a mod that names class 126 there gives slot 100 `$07BA` = 126, `$085A` = base class, own hp and str |
-| 2..5 | two words: member data (`FF FF` = none); the second word is used when the template flag is negative | raw |
-| 6 | index of a 7-byte template at `05:E83D` (formation positions 0..9) | code read |
-| 7 | flag byte copied to `$0F` and stored in `7E:F901,unit` | code read |
+| 2..5 | two (level, class) pairs of units 2 and 3 (`FF` class = none); the second pair is used when the template flag is negative | verified (game, OGRE-100, recruit path) |
+| 6 | index of a 7-byte template at `05:E83D` (formation positions 0..9) | verified (game, OGRE-100, recruit path) |
+| 7 | stance byte copied to `$0F` and stored in `7E:F901,squad` | verified (game, OGRE-100, recruit path) |
 | 8, 9, 10 | `$1E`, `$1F` and the unit's index in the stage data | raw |
 
 - The loader is `05:81E1` (unit index X 0..9, or 10 / 11 in stage 24; `$1626,X` is a counter): `05:8241` computes

@@ -309,8 +309,19 @@ made by the same creation routine as for a recruit. See docs/TABLES.md "Class ov
 
 | Column | Type | Meaning |
 |---|---|---|
-| `class` | u8 | class id of the character the `recruit N` event adds (record N). Can be a new class |
-| `b0`, `b2` .. `b7` | u8 | the other bytes of the 8-byte record, not decoded yet (raw) |
+| `level` | u8 | level of the leader (`b0`); the new unit's `$F148` |
+| `class` | u8 | class id of the leader (`b1`), the character the `recruit N` event adds (record N). Can be a new class |
+| `level2`, `class2` | u8 | level and class (`b2`, `b3`) of the second unit; class `FF` = none |
+| `level3`, `class3` | u8 | level and class (`b4`, `b5`) of the third unit; class `FF` = none |
+| `formation` | u8 | index of the 7-byte formation template at `05:E83D` (`b6`): the places of the units in the squad, and which of units 2 and 3 fills the fourth and fifth place |
+| `stance` | u8 | stance byte of the new squad (`b7`), stored in `$F901` for the squad (0..3; the battle code reads it, see docs/BATTLE.md `damage_base.by_status`) |
+
+The old names `b0`, `b2` .. `b7` are still accepted for the same columns (a file may not use both names of one column). `b1` is not an
+alias; the column was always `class`. Verified in game (test `characters`): a town script with `recruit 01` creates a squad of up to five
+units (leader, units 2 and 3, then two copies chosen by the template); a mod changing `level`, `level2`, `class2` and `stance` shows the new values
+in `$F148` / `$07BA` / `$F901`, `level3` / `class3` change unit 3 and its copy, `formation` changes the places (`$0DCD`) and which unit fills
+them. Readers: `05:8299` (record to working record `$00..$0E`), `03:EB83` (squad creation, per unit `03:EC06`). The record layout is also the first
+8 bytes of a `stage_units` record. No byte is left raw.
 
 ### cities (332 rows, stage by stage)
 

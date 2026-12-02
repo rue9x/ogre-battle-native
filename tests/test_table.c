@@ -401,6 +401,21 @@ int main(void) {
               strstr(err, "bad.tsv:2:") && strstr(err, "horse"));
         CHECK(ts && table_encode(ts, "id\tplains\tt3\n3\t1\t2\n", "bad.tsv", im3, big, 1, err, sizeof err) == -1 &&
               strstr(err, "duplicate column"));
+        // characters names (OGRE-100): new names, old b0 / b2..b7 names and numbers of the columns write the same bytes
+        const TableSchema *cc = schema_find("characters");
+        CHECK(cc);
+        memcpy(im2, im, big);
+        memcpy(im3, im, big);
+        CHECK(cc && table_encode(cc, "id\tlevel\tclass\tlevel2\tclass2\tlevel3\tclass3\tformation\tstance\n2\t9\t8\t7\t6\t5\t4\t3\t2\n",
+                                 "c.tsv", im2, big, 1, err, sizeof err) == 0);
+        CHECK(cc && table_encode(cc, "id\tb0\tclass\tb2\tb3\tb4\tb5\tb6\tb7\n2\t9\t8\t7\t6\t5\t4\t3\t2\n",
+                                 "c.tsv", im3, big, 1, err, sizeof err) == 0);
+        CHECK(!memcmp(im2, im3, big) && im2[0x2E7AD + 8] == 9 && im2[0x2E7AE + 8] == 8 && im2[0x2E7B3 + 8] == 3 &&
+              im2[0x2E7B4 + 8] == 2);
+        CHECK(cc && table_encode(cc, "id\tb0\tlevel\n2\t1\t2\n", "bad.tsv", im3, big, 1, err, sizeof err) == -1 &&
+              strstr(err, "duplicate column"));
+        CHECK(cc && table_encode(cc, "id\tb1\n2\t1\n", "bad.tsv", im3, big, 1, err, sizeof err) == -1 &&
+              strstr(err, "bad.tsv:1:") && strstr(err, "b1"));
         free(im3);
         free(im);
         free(im2);
