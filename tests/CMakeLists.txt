@@ -221,6 +221,14 @@ if(OGRE_TEST_INSTALL)
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL})
 endif()
 
+# A placed replacement sample survives battle start (OGRE-107, docs/AUDIO.md 2b): bytes and directory entries after uploads 16 and 3.
+# Needs an install and ogre.state.
+if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
+  add_test(NAME battle_sample
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_battle_sample_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE})
+endif()
+
 # World-map place object 34 (OGRE-105, docs/CAMPAIGN.md 3.1): shown, scrolled, selected and marked by native hooks, enabled by the
 # test option --test-place34, from a cold boot. Needs an install. With OGRE_TEST_RECOMP it also compares hashes with --interp.
 if(OGRE_TEST_INSTALL)

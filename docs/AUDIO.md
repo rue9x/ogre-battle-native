@@ -85,6 +85,14 @@ address. Upload chain 2 is copied to the expansion area (`0x180000`+) with the e
 2 points there. The first range ends before the song limit: it starts after the longest song of the current image, and a
 `[song]` mod that reaches a placed sample is refused. The original bytes of the sample stay (dead space).
 
+Battle start (OGRE-107, in-game test `battle_sample`): checked uploads 16 (battle song of the first battle of `ogre.state`)
+and 3 (second block of chain 2 alone, `DB00`+). Neither writes a placed sample: the song goes to `3400`+ and ends before
+`4DB4`, upload 3 writes `DB00`-`FEEF`, and the directory entries are outside both. After battle start the placed bytes
+(`4DB4`, 405 bytes), the repointed entries and all free ranges are equal to the boot values, and `5000`-`FEEF` equals
+the cold boot. No fix was needed. Not checked: upload 15 and 17 (same destination ranges as 16 by the table above), the
+ending (24) and uploads 30-36 (out of scope). A saved state holds the sound RAM of the run that saved it, so the test
+copies the placement from a cold boot into a copy of `ogre.state`; a state loaded under a mod does not show the placement itself.
+
 ## 2a. Instruments - verified
 
 ARAM `$1A00` (file `0x615AB`), 45 records of 6 bytes: sample (directory entry), ADSR1, ADSR2, GAIN, pitch (u16, scale in
