@@ -59,10 +59,13 @@ Then add a Jira comment on $key (criteria met, criteria not met, limits) and mov
 If you cannot continue, move it to Blocked (transition \"In Progress to Blocked\") with a comment saying why.
 $note"
     # --collect unloads the unit when it ends, so the same name can be started again after a failure.
+    # --allowedTools pre-approves the PR step: the auto-mode classifier denies it otherwise,
+    # and the worker stalls with a finished branch and no PR (OGRE-103).
     systemd-run --user -q --collect --unit="$(unit "$key")" --working-directory="$wt" \
         --setenv=PATH="$PATH" --setenv=HOME="$HOME" \
         -p StandardInput=null -p StandardOutput=append:"$state/$key.log" -p StandardError=append:"$state/$key.log" \
         "$(command -v claude)" -p "$prompt" --model sonnet --permission-mode auto \
+        --allowedTools "Bash(gh pr create:*)" \
         || { echo "$key: systemd-run failed"; exit 2; }
     echo "$key: started on $branch (log: $state/$key.log)"
     ;;
