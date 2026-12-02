@@ -239,7 +239,7 @@ SPC700 disassembly (`tools/spc700.py`), **guess**.
   `$52`, `$21`, `$01`, `$5A`, `$5C`, `$A0` (id `$20`, flag), `$DC` (id `$5C`, flag), `$ED`, `$EE`, `$F0`, `$F3`; on port 2
   `$33`, `$53`, `$66`. verified (code). Seen in a run: `$68` (world map X/A), `$66` (world map B), `$71` (world map
   cursor/scroll, every 2nd frame), `$4E`, `$42`, `$74`, `$33` (battle, `03:809B`), `$68` and `$66` on the title/new game
-  menus. verified (game). What each event is called beyond that is not mapped.
+  menus. verified (game). Section 5.5 maps the ids seen.
 * Two slots: slot A (port 1) plays on DSP voices 0-3, slot B (port 2) on voices 4-7, effect track *k* on voice
   `4 * slot + k`. A playing effect mutes the music on its voices (`$0181`/`$0182` = `$80` while a slot plays, `$60` = voice
   mask). verified (game: a 2-track id from port 1 gave mask `03`, from port 2 mask `30`; voice 0 `SRCN` `$40` while id
@@ -292,10 +292,51 @@ the lookup (`$7F` mask, 11 distinct values `86`-`BD` occur). Exported as `sfx_in
   again (boot): test from a cold start. Example: `examples/mods/sfx-retune`.
 * Limits: the total size, and at most 4 tracks per effect; the ids and the voice split are fixed by the driver.
 
+### 5.5 What each requested id is used for (OGRE-101)
+
+`ogre --trace-sfx` (README) prints one line to stderr per call of the sender `0C:8157` that carries a request, `sfx frame N A=XX B=YY from BB:AAAA up UUUU`:
+`N` counts from the start of the run (like `--shot`), `XX` / `YY` are `$D5` / `$D6` (slot A / B request bytes, section 5.1 says how they map to a sound
+id), `from` is the code that called the sender (`05:AAD5`, `04:AB54`, `03:80A4` are the three wrappers of 5.1) and `up` is the return address of the
+routine above it (the 16-bit offset only; a guess for wrappers entered by `JSL`). A request the driver does not take yet is shown again on the next call.
+It is off unless given and does not change the per-frame hashes (CTest `sfx_trace`).
+
+Traced: a cold boot to the new-game map (title, fortune teller, tarot questions, 7400 frames), the first battle of `ogre.state` to frame 2400, `worldmap.state`
+with A / B / D-pad, and the stage-0 start of `stage0-start.state` (4000 frames). Id = what 5.1 derives from the byte (a byte `$80`-`$DF` is id `byte - $80`,
+flag set; `$E0`-`$FE` is id `byte - $60`).
+
+| Byte | Id | Slot | Use | Caller | Verified |
+| --- | --- | --- | --- | --- | --- |
+| `$68` | `68` | A | confirm in the title menu (New Game), also the fortune teller answer (`04:EBED`) and the end of the new-game flow (`04:AB54`); `sfx_request` index 3 | `05:AAD5` index 3, `04:EBED`, `04:E742`, `04:AB54` | game: A at frame 1240 of a cold boot, `--shot` shows the title menu |
+| `$66` | `66` | A | A on the first stage of the world map; also menu cancel (`sfx_request` index 1) | `04:AB54` (up `AC33`), `05:AAD5` | game: `worldmap.state` + A, CTest `sfx_trace` |
+| `$6C` | `6C` | A | A on a world map location that is not the first stage (D-pad moved first); `sfx_request` index 2 | `04:AB54` (up `119E`) | game: CTest `sfx_trace` |
+| `$71` | `71` | A | one text tick of a dialogue box that prints text, every 2nd frame (`sfx_request` index 7); the 100 ticks at frames 52-459 of `ogre.state` and the fortune teller text of a cold boot (frames 1345-1416) coincide with the printing text (`--shot` 80 and 1380) | `05:AAD5` index 7 | game |
+| `$61` | `61` | A | stage 0 map, once about every 720 frames while A is pressed repeatedly (index 16) | `05:AAD5` | game; the action behind it is not decoded: guess |
+| `$F0` | `90` | A | each tarot question of the new game, at the question | `04:F0DF`, `04:F5B0` | game: the 6 questions of the cold boot (`tilemap_020` is read 170 frames after each) |
+| `$EF` | `8F` | A | seen once at frame 501 of the cold boot (title screen) | `05:AAD5` | game; use not decoded |
+| `$F8` | `98` | A | seen once at frame 515 of `ogre.state` (battle start) | `05:AAFD` | game; use not decoded |
+| `$74` | `74` | A | start of the first attack of the battle (frame 970 of `ogre.state`) | `03:80A4` | game |
+| `$B8` | `38` flag | A | start of an attack animation (frame 1472, 1217 with the attack code held); then the sound of the attack | `03:80A4` | game, CTest `sfx_trace` |
+| `$42`/`$C2` | `42` | A | the effect of ICECLOUD (102): `$42` in the first attack, `$C2` (flag set) in the second | `03:80A4` | game: `$F93A` = 102 |
+| `$53`/`$D3` | `53` | A | the effect of BOLT (40) | `03:80A4` | game, CTest `sfx_trace` |
+| `$D7` | `57` | A | the effect of FIREBALL (32) | `03:80A4` | game, CTest `sfx_trace` |
+| `$B1` | `31` | A | the effect of METEOR (109) | `03:80A4` | game, CTest `sfx_trace` |
+| `$CB` | `4B` | A | the effect of HEALING (160) | `03:80A4` | game: `$F93A` = 160 |
+| `$CF` | `4F` | A | the effect of NITEMARE (44) | `03:80A4` | game: `$F93A` = 44 |
+| `$3E` | `3E` | A | 30 frames before the NITEMARE effect, with its name banner | `03:80A4` | game, `--shot` 1930 |
+| `$88` | `08` flag | A | the swing of a melee attack (a sword on screen at frame 1790 and 2165) | `03:80A4` | game |
+| `$33` (B), `$34` (A) | `33`, `34` | B, A | a pair after an attack lands: `$33` on slot B, 10 frames later `$34`; "MISS!" is on screen 8 frames after `$33` at frame 1254 | `03:80A4` | game: `--shot` 1272 shows MISS!; hit and miss are not told apart |
+| `$80`+`$B3` (B) | `33` flag | B | seen once at frame 1975 with the NITEMARE effect | `03:80A4` | game; use not decoded |
+| `$A0`, `$DC`, `$ED`, `$EE`, `$F3`, `$52`, `$21`, `$01`, `$5A`, `$5C`, `$6D` | | | stored in the ROM (5.1) but never requested in these traces: shop, item use, death, level up and the other menus were not reached by the scripts | | code only |
+
+The attack effect id depends on the attack code (`$F93A`, the same code that picks the tilemap block of GRAPHICS.md 3.12), which is why a modder who wants a different
+"hit" sound edits the track of the id in the table: `sfx.txt` has one record per id. The ids of the menus come from `sfx_request`: index 1 (`$66`),
+2 (`$6C`), 3 (`$68`), 7 (`$71`) were seen. The names `map_blocked` (2), `confirm` (3) and `text_tick` (7) can be used in the `id` column of an `sfx_request` mod
+instead of the row number (the row id is the index + 1); the other indices have no name because no use was seen.
+
 ## 6. Open questions
 
 1. Closed (OGRE-76): every scene of section 3c is verified (game) or marked unreachable (Festival Drums, `05:C780`: no caller or pointer in the ROM).
 
 MUSIC MODE (24 lines, `music_menu`) is verified (game) for every line: upload = song + 4 as in the table (CTest `music_scenes`). A `scene_music` mod row changes the song of Rest in Peace (row 25 = upload 9 gives upload 9, not 21). No town visit starts a song, so there is no town song to change.
 2. Closed (OGRE-102): the pitch scale of the instrument records is the formula in section 2a. Not covered: the absolute tuning of a note name against concert pitch (only ratios are verified), and the vibrato / pitch envelope arithmetic after the base value.
-3. What each sound effect id is used for (section 5.1 lists the ids seen), the `FE` command, the meaning of the request flag.
+3. Narrowed (OGRE-101): section 5.5 lists the ids seen in the traced states and their use. Not seen: sounds of the shop, item use, death, level up and the stage clear (their bytes are in 5.1), the second slot besides `$33`, the `FE` command and the meaning of the request flag.

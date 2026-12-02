@@ -158,6 +158,12 @@ if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
     add_test(NAME tilemap_screens
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_tilemap_screens_check.py
                      $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE_DIR})
+    # Which sound effect id fires at which action, traced with --trace-sfx (OGRE-101); needs worldmap.state too
+    if(EXISTS "${OGRE_TEST_STATE_DIR}/worldmap.state")
+      add_test(NAME sfx_trace
+               COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_sfx_trace_check.py
+                       $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE_DIR})
+    endif()
     # New items with an own use effect and amount (OGRE-85)
     add_test(NAME item_effect
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_item_effect_check.py

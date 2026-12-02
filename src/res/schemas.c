@@ -333,7 +333,12 @@ static const TableSchema sfx_instruments_schema = { "sfx_instruments", 66, sfx_i
 static const TableColumn sfx_request_cols[] = {
     NUM("sound", COL_U8, 0x2AB5A, 37),
 };
-static const TableSchema sfx_request_schema = { "sfx_request", 37, sfx_request_cols, 1 };
+// Names for the request indices whose use was seen in game (docs/AUDIO.md 5.1, OGRE-101); the row id is the index + 1. The numbers
+// stay valid and the other indices have no name.
+static const char *const sfx_request_row_alias[37] = {
+    [2] = "map_blocked", [3] = "confirm", [7] = "text_tick",
+};
+static const TableSchema sfx_request_schema = { "sfx_request", 37, sfx_request_cols, 1, NULL, sfx_request_row_alias };
 
 // Battle sprite sheet per class: byte table 01:E357 indexed by class id (row id = class); value = master table
 // index of the sheet, loaded by 03:8957 (0x25 = the Lord, whose sheet 37/38 is chosen by $7E:F620). Values 0-49

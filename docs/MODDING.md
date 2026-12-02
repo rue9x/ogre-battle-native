@@ -566,7 +566,7 @@ Ids stay inside a song that exists (uploads 4-23) and a head the song has; nothi
 
 `sfx_instruments` is the instrument table of the sound effects (columns as `instruments`; `sample` is the directory slot
 minus 64 for slots 64-82, see [AUDIO.md](AUDIO.md) section 5.3). `sfx_request` (`sound`) is the sound each menu event
-requests: 1-7F = sound effect id, E0-FE = id 80-9E, 0 = none (rows are the request index + 1).
+requests: 1-7F = sound effect id, E0-FE = id 80-9E, 0 = none (rows are the request index + 1). The row id may be a name for the indices whose use was seen: `map_blocked` (2), `confirm` (3), `text_tick` (7); [AUDIO.md](AUDIO.md) 5.5 lists what each sound effect id is used for (`ogre --trace-sfx`).
 
 ### instruments (45 rows)
 

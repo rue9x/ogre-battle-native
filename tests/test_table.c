@@ -416,6 +416,14 @@ int main(void) {
               strstr(err, "duplicate column"));
         CHECK(cc && table_encode(cc, "id\tb1\n2\t1\n", "bad.tsv", im3, big, 1, err, sizeof err) == -1 &&
               strstr(err, "bad.tsv:1:") && strstr(err, "b1"));
+        // sfx_request names (OGRE-101): the row name and the row id (index + 1) give the same image
+        const TableSchema *sq = schema_find("sfx_request");
+        CHECK(sq);
+        memcpy(im2, im, big);
+        memcpy(im3, im, big);
+        CHECK(sq && table_encode(sq, "id\tsound\n4\t99\n", "s.tsv", im2, big, 1, err, sizeof err) == 0);
+        CHECK(sq && table_encode(sq, "id\tsound\nconfirm\t99\n", "s.tsv", im3, big, 1, err, sizeof err) == 0);
+        CHECK(!memcmp(im2, im3, big) && memcmp(im2, im, big) && im3[0x2AB5A + 3] == 99);
         free(im3);
         free(im);
         free(im2);

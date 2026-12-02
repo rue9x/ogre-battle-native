@@ -35,6 +35,19 @@ static int trace_lz(void) {
     return 0;   // let the original code run
 }
 
+// --trace-sfx: one line per call of the sound driver sender 0C:8157 that carries a sound effect request ($D5 = slot A,
+// $D6 = slot B): frame, the two request bytes, the JSL return address (the code that called the sender) and the return
+// address of the routine above it. A request the driver does not take yet (handshake) shows again on the next call.
+static int trace_sfx(void) {
+    uint8_t a = g_wram[0xD5], b = g_wram[0xD6];
+    if (!a && !b) return 0;
+    uint32_t sp = cpu.s;
+    unsigned lo = g_wram[(sp + 1) & 0xffff] | (g_wram[(sp + 2) & 0xffff] << 8), bk = g_wram[(sp + 3) & 0xffff];
+    unsigned up = g_wram[(sp + 4) & 0xffff] | (g_wram[(sp + 5) & 0xffff] << 8);
+    fprintf(stderr, "sfx frame %u A=%02X B=%02X from %02X:%04X up %04X\n", g_frame_count - lz_base, a, b, bk, (lo + 1) & 0xffff, (up + 1) & 0xffff);
+    return 0;   // let the original code run
+}
+
 extern int g_use_recomp;
 extern FILE *g_cov_file;
 void cpu_reset(void);
@@ -60,6 +73,7 @@ static void usage(void) {
             "  --headless N        run N frames without a window\n"
             "  --script FILE       scripted joypad input: 'from to BUTTON,BUTTON' per line\n"
             "  --shot F:FILE.png   save a screenshot at frame F (repeatable)\n"
+            "  --trace-sfx         log each sound effect request (frame, slot A/B ids, caller address) to stderr\n"
             "  --trace-lz          log each run of the LZ decoder (frame, source offset, tilemap block name) to stderr\n"
             "  --trace-cgram       log CGRAM writes and DMAs to stderr (use with --interp)\n"
             "  --force-class S=C   (testing) unit slot S is created with class id C\n"
@@ -87,7 +101,7 @@ int main(int argc, char **argv) {
     const char *data_dir = NULL, *user_dir = NULL;
     Options *o = &opt;
     uint32_t trace[8];
-    int ntrace = 0, check_mods = 0, do_trace_lz = 0;
+    int ntrace = 0, check_mods = 0, do_trace_lz = 0, do_trace_sfx = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--interp")) g_use_recomp = 0;
         else if (!strcmp(argv[i], "--data") && i + 1 < argc) data_dir = argv[++i];
@@ -156,6 +170,7 @@ int main(int argc, char **argv) {
             if (sscanf(argv[++i], "%d=%d", &g_force_slot, &g_force_class) != 2) g_force_slot = -1;
         }
         else if (!strcmp(argv[i], "--trace-lz")) do_trace_lz = 1;
+        else if (!strcmp(argv[i], "--trace-sfx")) do_trace_sfx = 1;
         else if (!strcmp(argv[i], "--trace-cgram")) g_trace_cgram = 1;
         else if (!strcmp(argv[i], "--log-interp")) { extern int g_interp_log; g_interp_log = 1; }
         else if (!strcmp(argv[i], "--cov") && i + 1 < argc) g_cov_file = fopen(argv[++i], "a");
@@ -218,6 +233,8 @@ int main(int argc, char **argv) {
             hook_register(HOOK_KEY(trace[t] >> 16, trace[t] & 0xffff, mx & 1, mx >> 1), trace_call, "trace");
     if (do_trace_lz)
         for (int mx = 0; mx < 4; mx++) hook_register(HOOK_KEY(0, 0x9893, mx & 1, mx >> 1), trace_lz, "trace_lz");
+    if (do_trace_sfx)
+        for (int mx = 0; mx < 4; mx++) hook_register(HOOK_KEY(0x0C, 0x8157, mx & 1, mx >> 1), trace_sfx, "trace_sfx");
     power_on();
     if (o->load_state && !state_load(o->load_state)) { fprintf(stderr, "failed to load state %s\n", o->load_state); return 1; }
 
