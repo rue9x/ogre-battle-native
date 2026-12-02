@@ -58,7 +58,7 @@ Done screens are listed in the README "Mouse" table; the screen-by-screen audit 
 
 ### Open gaps (Milestone 4)
 
-- A mod cannot add a second new stage: the per-stage tables cannot grow and the overlay serves only stage id 30 (docs/CAMPAIGN.md 7).
+- A mod cannot add a second new stage: the per-stage tables cannot grow and the overlay serves only stage id 30 (docs/CAMPAIGN.md 7). The world map now has a place for it, object 34 (OGRE-105, docs/CAMPAIGN.md 3.1, `place34`); giving it to a stage and making the overlay per-stage is OGRE-86.
 - A dialogue block a mod grows can be up to 32764 bytes unpacked (OGRE-84, `long_block`); the dialogue a mod gives the new stage (`[new_stage]`) can grow the same way (OGRE-88, in game `new_stage`).
 - Attack names in the battle name box can total more than the original 387 byte block (OGRE-93, `attack_names`, `test_attackname`); one name is at most 10 letters, the width of the box.
 - A mod can give an attack code that no original attack uses its own name and the effect animation and handler of an existing code (OGRE-95, `[attacks]`, `test_attackext`, in game `new_attacks`); not a new animation or handler.

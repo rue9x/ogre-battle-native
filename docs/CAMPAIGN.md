@@ -70,7 +70,52 @@ the scene scripts in bank 07 and the object code in bank 04.
 Table `locations` (`x`, `y`, row = stage + 1).
 
 - verified (game): stage 0 = (240,104). A mod that moves it to (120,90) moves the location marker on the scroll (screenshot, section 6). The marker is drawn at screen x = x - 40, y about y + 5; the cursor still starts at its old place.
-- Not covered: a third byte per object (`$0441,Y` = `$20`, fixed) and the object slots at `$0320`/`$0410`/`$0650`.
+- `$0441,Y` = `$20` is the initial screen x (rewritten by the scroll loop). The object slots are decoded in 3.1.
+
+### 3.1 The object slots and object 34 (OGRE-105)
+
+The scroll's objects live in arrays indexed by object number, 48 slots (0..47) each: byte arrays of 48 entries at `$0320 + 0x30 * k`, word
+arrays at `$0440` and `$04A0` (96 bytes each). Grade: verified (game, a dump of the world map) unless marked code.
+
+| Array | Meaning |
+|---|---|
+| `$0320` type | 0 = not drawn and not selectable, `$42` = map object (all of 3..33 when on the screen) |
+| `$0350` | animation flags (`$80` = a cleared marker, `$03` the debug marker of a hidden stage) |
+| `$0380` | `$3C` for the label (object 2), else 0 |
+| `$03B0` | bit 0 = bit 8 of the object's x (objects 0..2 only) |
+| `$0410` frame | 0 = not drawn; marker 6 (selectable); object 2 (the label) holds the label frame, object 0 the cursor |
+| `$0440 + 2n` / `+1` | x, then the screen x (`x - $80`, the scroll word at `$80`) |
+| `$04A0 + 2n` / `+1` | y offset, then the screen y |
+| `$0650` | 0, or 2 on the boxed markers (code: `04:B64D..B667` turn it into 2 / 1) |
+| `$0680`, `$06B0` | marker animation phase (stage `& 7`) and speed (2) of cleared markers (code) |
+| `$0770` | draw order: object numbers for draw index 1..`$2F`; the world map leaves it as the identity (0, 1, 2 ..), read by `01:8129` which draws slot `$0770 + i` when its type is non-zero |
+
+The three fixed-bound loops, with X = object, Y = 2 * object:
+
+- `04:838F..83B6` set-up, objects 3..33 (`CPX #$22`): type `$42`, frame 0, `$0440,Y` = x byte from `04:83BE + 2 * X`, `$0441,Y` = `$20`, `$04A1,Y` = y byte.
+- `04:B50D..B555` selection, objects 3..32 (`CPX #$21`): when type and frame are non-zero and the cursor (`$0441`, `$04A1`) is within 6 pixels of the object
+  (x: cursor - 2, y: cursor - 4, as unsigned bytes) the label frame `$0412` is set to object + 8. Object 33 (the SAVE plaque) is not tested.
+- `04:B55A..B58A` scroll, objects 3..32: screen x = (`$03B0,X` bit 0, `$0440,Y`) minus the scroll word `$80`; type = `$42` when it is in `$28..$D7`, else 0 (hidden).
+- `04:B620..B67A` markers (not an object loop but the same shape): per stage 28..0 the state `7F:7000 + stage` (0 hidden, 1 selectable, 2 cleared) sets frame, `$0350` etc. of object stage + 3.
+
+**Object 34** is the 35th object: slot 34 is unused on the map (all arrays are 0 there). It is served by native hooks (`src/core/place34.c`, `Place34` in
+`src/core/snes.h`; nothing is written to the image; with no place enabled no hook is registered and the map is the original). The hooks run
+right after each loop and do for object 34 what the loop does for the others:
+
+| Hook | Does |
+|---|---|
+| `04:83B8` (after the set-up loop) | clears slot 34 of the 12 byte arrays, type `$42`, x, `$0441` = `$20`, y |
+| `04:B557` (after the selection loop) | the same test as the loop (6 pixels); a hit sets `$0412` to `PLACE34_FRAME` = `$80` |
+| `04:B58C` (after the scroll loop) | screen x and visibility like the loop; rebuilds the marker when the state changed, so the marker follows the flag live |
+| `04:B67D` (after the marker loop) | `7F:701F` = state (stage 31 of the array, never read by the original) and the marker like `04:B622..B67A` |
+| `04:AC14` (A on a label frame) | `PLACE34_FRAME`: counts the selection and returns (RTS, like "no label"); other frames go to the earlier hook or the original |
+| `01:81BD` (an object is drawn) | the label frame `$80`: reads the list pointer from the place's own list in a window at `01:6000` instead of the frame table (the table has frames 1..52; frames 42..44 and 50..52 are used by the original, so the new frame is far above them) |
+
+The draw order needs no entry: `$0770` already holds 0..`$2F`, so slot 34 is drawn like the others. The slot arrays other than the ones above
+are not touched for object 34. The label list format is the one of section 4 (`00 X Y`, pieces `89 tile16 dx dy`, last piece `09 tile16`).
+Test: in game `place34` (`tests/run_place34_check.py`, option `--test-place34 X,Y,STATE,SELECT`: object 34 at (X, Y), label "LAKE", marker state from
+the WRAM byte STATE, selections counted in SELECT): hidden at state 0, marker and label at 1 (screenshot), A counted without starting a stage,
+cleared marker at 2, off-screen hidden, no option = empty slot, recompiled and interpreted hashes equal. A real stage gets the place in OGRE-86.
 
 ### Stage link table (what clearing a stage makes selectable) - verified (game)
 

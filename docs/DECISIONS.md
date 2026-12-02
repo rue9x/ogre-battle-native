@@ -75,6 +75,13 @@ loops with fixed bounds. Object 32 is stage 29's location. It is hidden in the o
 `FIRESEAL` name code, which starts stage 29 without the scroll) and the original code already draws, scrolls, selects and
 labels it, so a new stage uses it and only the marker state is set natively.
 
+**Amended (OGRE-105): object 34.** "Why not a native overlay of its own for the world map" holds for one new stage, which has object 32.
+A second new stage has no place: objects 3..31 are stages 0..28, 32 is the new stage's, 33 is the SAVE plaque, and the loops with fixed
+bounds stop at 33. A place cannot be borrowed from the original code, so the map now gets one object of its own: object 34, slot 34 of the
+object arrays (unused on the map), drawn by the original draw loop and set up, scrolled, selected and marked by native hooks right after
+each fixed loop (`src/core/place34.c`, docs/CAMPAIGN.md 3.1). It is still hooks only (nothing is written into the image) and nothing is registered
+when no place is enabled. Giving the place to a second new stage, and making the overlay per-stage, is OGRE-86.
+
 **The story of the stage (OGRE-71):** the same alias serves more of the per-stage tables, each through a shadow row of the base stage and
 a window: the dialogue block pointer (`00:FEB3`), the script pointers and lists (`07:8782`, `07:87BE`, `07:84AE`, `07:87FA`), the town list
 (`05:D227`) with names in bank 09, the shop rows (`07:CACA`), the music type (`05:D443`) and one row of `scene_music`. The scripts, the

@@ -77,6 +77,7 @@ static void usage(void) {
             "  --trace-lz          log each run of the LZ decoder (frame, source offset, tilemap block name) to stderr\n"
             "  --trace-cgram       log CGRAM writes and DMAs to stderr (use with --interp)\n"
             "  --force-class S=C   (testing) unit slot S is created with class id C\n"
+            "  --test-place34 X,Y,STATE,SELECT   (testing) enable world-map object 34 at (X,Y), label \"LAKE\", marker state from WRAM byte STATE (hex), selections counted in WRAM byte SELECT (hex)\n"
             "  --hash              print per-frame state hash (headless)\n"
             "  --cov FILE          append interpreter-fallback block keys to FILE\n"
             "  --scale N           window scale (default 3)\n");
@@ -169,6 +170,16 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--force-class") && i + 1 < argc) {
             if (sscanf(argv[++i], "%d=%d", &g_force_slot, &g_force_class) != 2) g_force_slot = -1;
         }
+        else if (!strcmp(argv[i], "--test-place34") && i + 1 < argc) {
+            static const uint8_t lake[] = {0x00, 0x27, 0x00, 0x89, 0xA6, 0x00, 0x06, 0x00, 0x89, 0x80, 0x00, 0x06, 0x00,
+                                           0x89, 0xA4, 0x00, 0x06, 0x00, 0x09, 0x88, 0x00};
+            unsigned x, y, st, sel;
+            if (sscanf(argv[++i], "%u,%u,%x,%x", &x, &y, &st, &sel) == 4) {
+                g_place34.enabled = 1; g_place34.x = (uint8_t)x; g_place34.y = (uint8_t)y;
+                memcpy(g_place34.label, lake, sizeof lake); g_place34.label_len = sizeof lake;
+                g_place34.state_addr = st; g_place34.select_addr = sel;
+            }
+        }
         else if (!strcmp(argv[i], "--trace-lz")) do_trace_lz = 1;
         else if (!strcmp(argv[i], "--trace-sfx")) do_trace_sfx = 1;
         else if (!strcmp(argv[i], "--trace-cgram")) g_trace_cgram = 1;
@@ -225,6 +236,7 @@ int main(int argc, char **argv) {
     if (g_force_slot >= 0) hook_register(HOOK_KEY(3, 0xEC5F, 1, 1), force_class_hook, "force_class");
     classov_install();
     stageov_install();
+    place34_install();
     endov_install();
     sram_init(o->no_sram);
     recomp_init();

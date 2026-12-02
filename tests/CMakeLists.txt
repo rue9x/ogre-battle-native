@@ -220,3 +220,11 @@ if(OGRE_TEST_INSTALL)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_long_sample_check.py
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL})
 endif()
+
+# World-map place object 34 (OGRE-105, docs/CAMPAIGN.md 3.1): shown, scrolled, selected and marked by native hooks, enabled by the
+# test option --test-place34, from a cold boot. Needs an install. With OGRE_TEST_RECOMP it also compares hashes with --interp.
+if(OGRE_TEST_INSTALL)
+  add_test(NAME place34
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_place34_check.py
+                   ${CMAKE_SOURCE_DIR} $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} "${OGRE_TEST_RECOMP}")
+endif()
