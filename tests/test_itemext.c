@@ -223,6 +223,27 @@ int main(void) {
         CHECK(itemext_effect(&g_itemext, 201, &tpl, &amt) == 8 && tpl == 158 && amt == 0);
         CHECK(itemext_effect(&g_itemext, 202, &tpl, &amt) == 9 && tpl == 165);
         CHECK(itemext_effect(&g_itemext, 203, &tpl, &amt) == 10 && tpl == 167);
+        // lower_* kinds (OGRE-94): an amount, the template of the matching raise_* kind
+        itemext_reset();
+        snprintf(row, sizeof row, "%s201%slower_str\t4\t\n202%slower_luk\t255\t\n", H, R, R);
+        CHECK(itemext_split(row, "m/items.tsv", &rest, err, sizeof err) == 0 && rest && !strstr(rest, "lower_"));
+        free(rest);
+        CHECK(itemext_finalize(&g_itemext, err, sizeof err) == 0);
+        CHECK(itemext_effect(&g_itemext, 201, &tpl, &amt) == 11 && tpl == 159 && amt == 4);
+        CHECK(itemext_effect(&g_itemext, 202, &tpl, &amt) == 16 && tpl == 164 && amt == 255);
+        {
+            static const struct { const char *cells; const char *want; } lbad[] = {
+                {"lower_str\t\t", "m/items.tsv:2: new item 201 has an 'effect' and needs an 'amount'"},
+                {"lower_agi\t0\t", "m/items.tsv:2: column 'amount': '0' is not a number in 1..255"},
+                {"lower_int\t256\t", "m/items.tsv:2: column 'amount': '256' is not a number in 1..255"},
+                {"lower_cha\t5\t164", "m/items.tsv:2: new item 201 has both 'like' and 'effect'"},
+            };
+            for (size_t i = 0; i < sizeof lbad / sizeof *lbad; i++) {
+                itemext_reset();
+                snprintf(row, sizeof row, "%s201%s%s\n", H, R, lbad[i].cells);
+                CHECK(itemext_split(row, "m/items.tsv", &rest, err, sizeof err) == -1 && strstr(err, lbad[i].want));
+            }
+        }
         {
             char r2[512];
             snprintf(r2, sizeof r2, "id\tname\tvalue\teffect\n");

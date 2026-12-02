@@ -79,6 +79,23 @@ static int hook_stat_amount(void) {
     return 1;
 }
 
+// 06:A891 (STR., AGI., INT.) and 06:A882 (CHA., ALI., LUK.): A = the stat, the routine returns the raised stat. With a
+// pending lower_* kind (OGRE-94) the stat drops by the item's amount instead, down to `floor` (1 for STR/AGI/INT, 0 for
+// CHA/ALI/LUK); the caller stores A and ends the use as for a raise.
+static int lower_stat(int floor) {
+    if (g_pend_kind < ITEMEXT_FIRST_LOWER) return 0;
+    int v = (int)(cpu.a & 0xff) - g_pend_amount;
+    if (v < floor) v = floor;
+    if ((int)(cpu.a & 0xff) < floor) v = (int)(cpu.a & 0xff);   // a stat already below the floor is left as it is
+    cpu.a = (cpu.a & 0xff00) | (uint32_t)v;
+    cpu.fz = v == 0;
+    cpu.fn = (v & 0x80) != 0;
+    cpu.pc = pull16() + 1;                    // RTS
+    return 1;
+}
+static int hook_lower_main(void) { return lower_stat(1); }
+static int hook_lower_aux(void) { return lower_stat(0); }
+
 // Return from a hooked 05:9E85 with X = the address of a string in bank `bank` ($49 too), like its own RTS.
 static int return_string(uint32_t addr, uint32_t bank) {
     cpu.x = addr & 0xffff;
@@ -145,6 +162,8 @@ void itemov_install(void) {
     for (int x = 0; x < 2; x++) {
         hook_register(HOOK_KEY(6, 0x8BA5, 1, x), hook_item_menu_loop, x ? "item_menu_loop_x8" : "item_menu_loop");
         hook_register(HOOK_KEY(6, 0x9B14, 1, x), hook_heal_amount, x ? "item_heal_amount_x8" : "item_heal_amount");
+        hook_register(HOOK_KEY(6, 0xA891, 1, x), hook_lower_main, x ? "item_lower_main_x8" : "item_lower_main");
+        hook_register(HOOK_KEY(6, 0xA882, 1, x), hook_lower_aux, x ? "item_lower_aux_x8" : "item_lower_aux");
         hook_register(HOOK_KEY(6, 0xA89E, 1, x), hook_stat_amount, x ? "item_stat_amount_x8" : "item_stat_amount");
     }
 }

@@ -7,7 +7,8 @@ example examples/mods/new-item: item 203 HEAL 37 (heal_hp, amount 37) and item 2
 Same menu flow as run_item_like_check.py (map menu, ITEMS, USE ITEM, the item, the unit, a character). The characters'
 current HP ($099A..) is set to 10 and the maximum ($0ADA..) to 200, the strength bytes are 7E:F24C.. ; the checks:
   * HEAL (166) restores 100 to one character; HEAL 37 restores exactly 37 to one (the others rise equally by themselves) and is used up;
-  * STR. (159) raises one strength byte by 5..10; STR 7 raises one by exactly 7 and is used up.
+  * STR. (159) raises one strength byte by 5..10; STR 7 raises one by exactly 7 and is used up;
+  * STR DOWN 4 (lower_str 4) lowers one by exactly 4; STR DOWN MAX (lower_str 255) stops it at 1 (OGRE-94).
 About 30 s interpreted.
 """
 import os
@@ -107,6 +108,18 @@ with tempfile.TemporaryDirectory(prefix="ogre_itemeffect_") as d:
     dl = [b - a for a, b in zip(own[2], stat[2]) if a != b]
     check("STR 7 (own raise_str 7) raises one strength byte by exactly 7: %s" % dl, dl == [7])
     check("STR 7 is used up: %s" % stat[0].hex(), stat[0][:2] == b"\0\0")
+
+    # OGRE-94: lower_str lowers one strength byte by exactly the amount; at the floor the byte stops at 1.
+    # base = no use: the one byte that differs is the one the item hit.
+    base = run(d, 0)
+    lo = run(d, 208 + 256)
+    dl = [b - a for a, b in zip(base[2], lo[2]) if a != b]
+    check("STR DOWN 4 (own lower_str 4) lowers one strength byte by exactly 4: %s" % dl, dl == [-4])
+    check("STR DOWN 4 is used up: %s" % lo[0].hex(), lo[0][:2] == b"\0\0")
+    fl = run(d, 209 + 256)
+    ch = [(i, a, b) for i, (a, b) in enumerate(zip(base[2], fl[2])) if a != b]
+    check("STR DOWN MAX (lower_str 255) stops the byte at the floor 1: %s" % ch, len(ch) == 1 and ch[0][2] == 1 and ch[0][1] > 1)
+    check("STR DOWN MAX is used up: %s" % fl[0].hex(), fl[0][:2] == b"\0\0")
 
     # OGRE-87: kinds without an amount do exactly what the original item does: the same run with the template item gives
     # the same unit and army state ($0700..$14FF; the item name text differs), the item is used up, and the use changed something against not using one.

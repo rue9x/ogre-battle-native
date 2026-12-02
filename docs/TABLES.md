@@ -409,6 +409,7 @@ in bank 06: HEAL `06:9AF5`, STR. `06:99BB`, AGI. `06:99E5`, INT. `06:9A0F`, CHA.
   entry after a use or a cancel) drops the pending effect. The original routines do the rest (message, target pick, use up).
 - Checked in game (`tests/run_item_effect_check.py`, CTest `item_effect`, `stage0-start.state`): HEAL restores 100 to one character,
   item 203 (heal_hp 37) exactly 37, STR. raises one strength byte by 5..10, item 204 (raise_str 7) by exactly 7; both used up.
+- `lower_str..lower_luk` (OGRE-94, kinds 11..16, templates as raise_*): `item_lower_main` (`06:A891`) and `item_lower_aux` (`06:A882`) return A - amount (not below 1 for STR/AGI/INT, 0 for CHA/ALI/LUK) with RTS; the caller stores it and uses the item up.
 - Limits: HP. (158) has a random amount of its own routine, see below.
 
 ### Amount-less effect kinds: `hp_up`, `cure`, `revive` (OGRE-87)

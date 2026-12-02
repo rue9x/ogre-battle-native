@@ -61,7 +61,7 @@ Done screens are listed in the README "Mouse" table; the screen-by-screen audit 
 - A mod cannot add a second new stage: the per-stage tables cannot grow and the overlay serves only stage id 30 (docs/CAMPAIGN.md 7).
 - A dialogue block a mod grows can be up to 32764 bytes unpacked (OGRE-84, `long_block`); the dialogue a mod gives the new stage (`[new_stage]`) can grow the same way (OGRE-88, in game `new_stage`).
 - Attack names in the battle name box can total more than the original 387 byte block (OGRE-93, `attack_names`, `test_attackname`); one name is at most 10 letters, the width of the box.
-- A mod can give a new item its own amount for the original effect kinds (heal HP, raise a stat: `effect` + `amount`, in game `item_effect`); plus the amount-less kinds hp_up, cure, revive; effect kinds that no original item has are not possible (docs/MODDING.md "New items").
+- A mod can give a new item its own amount for the original effect kinds (heal HP, raise a stat: `effect` + `amount`, in game `item_effect`); plus the amount-less kinds hp_up, cure, revive; the lower_str..lower_luk kinds that lower a stat (no original item has them); other effect kinds that no original item has are not possible (docs/MODDING.md "New items").
 
 ## Milestone 5: platforms and release
 

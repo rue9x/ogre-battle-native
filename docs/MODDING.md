@@ -254,11 +254,11 @@ overlay"). Rules:
   equipped (ids 101..200, such as HEAL) makes the new item "cannot be equipped". Without `like` the item can be equipped (as before) and
   cannot be used. A value that is not a number in 1..200 (0, 201.., text) is an error that names the file and line.
   The base game has no per-class equip rule: any character can equip any equipment item, so `like` has no class part.
-  Brand-new effects are not possible: pick the original item with the effect you want.
+  Brand-new effects are only possible through `effect` (below); otherwise pick the original item with the effect you want.
 - Optional columns `effect` and `amount` give the new item its own amount for an original use effect (use from the ITEMS
   menu, the item is used up as the original). `effect` is one of `heal_hp` (restores `amount` HP, capped at the maximum, as HEAL),
   `raise_str`, `raise_agi`, `raise_int` (add `amount` to the stat, as STR., AGI., INT.) or `raise_cha`, `raise_ali`, `raise_luk`
-  (as CHA., ALI., LUK., capped at 100); `amount` is 1..255 and is needed with `effect`. Unlike the originals (HEAL always 100,
+  (as CHA., ALI., LUK., capped at 100); `amount` is 1..255 and is needed with `effect`. The kinds `lower_str`, `lower_agi`, `lower_int`, `lower_cha`, `lower_ali`, `lower_luk` (no original item has them) lower the stat by `amount`: STR/AGI/INT stop at 1, CHA/ALI/LUK at 0. Unlike the originals (HEAL always 100,
   stat items a random 5..10) the amount is fixed. `effect` and `like` together, an unknown kind, an amount outside 1..255 or an
   `amount` without `effect` are errors that name the file and line. Both columns exist for new items only. The kinds `hp_up`
   (as HP., raises the maximum HP by the original random value), `cure` (as CURE) and `revive` (as REVIVE) have no amount: the
