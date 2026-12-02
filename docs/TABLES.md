@@ -511,8 +511,15 @@ branch jumps to `03:9359`, which checks a second list at `03:937E`) was not foll
 
 The list is NOT part of `class_sprite`: `01:E357 + 0x66 = 01:E3BD`.
 
+Lookup in detail (OGRE-93, verified code and game): at the match, position n in X, `03:9287` runs `TXY / LDX #$BF4A / LDA #$11 /
+JSR $E0E5` (skip Y strings, X = the string) and then `LDA #$11 / PHA / PHX` at `03:9290`; `03:E55B` pops bank and address and draws the
+string in the box (window entry 5 of `03:E885`). The box takes 10 tiles: a name of 11 or 12 letters wraps round and covers its
+own first letters (verified game). A mod whose names total more than the 387 byte block (`11:BF4A..C0CC`) keeps them in the added
+area (`src/res/attackname.c`, uncompressed block, 4 byte header, inside one bank) and the hook `atkov.c` on block `03:9287`
+(M 1, X 0) skips n strings there and does the pushes with the added bank. It is only registered then. The original block stays as it is.
+
 Table notes: `code` is decimal in the TSV (0x66 = 102). Names are text in the same escape syntax as other text
-tables; they cannot grow (the block is exactly the 54 strings), a shorter name pads with NUL. Changing a `code`
+tables; they can grow past the block (stored in the added area, at most 10 bytes each), a shorter name pads with NUL. Changing a `code`
 changes which attack shows which name; keep the list order tied to the name order. Mod effect (verified game):
 `rename-icecloud` (name row 23 = GLACIER) makes the box read GLACIER in the same battle.
 

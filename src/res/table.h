@@ -48,6 +48,7 @@ typedef struct TableColumn {
     // text, list and message columns only. A pointer p refers to image offset bank_base + (p - 0x8000). The strings
     // occupy [block_start, block_end), packed in id order, each followed by a NUL.
     uint32_t bank_base, block_start, block_end;
+    uint32_t max_len;      // text columns, optional: longest string a mod may write (bytes, without the NUL); 0 = no limit
     // info columns only (may be NULL = always empty): write the cell text for id.
     void (*info)(const uint8_t *img, size_t size, int id, char *out, size_t outlen);
 } TableColumn;

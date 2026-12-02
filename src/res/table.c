@@ -726,8 +726,15 @@ int table_encode(const TableSchema *s, const char *text, const char *fname, uint
             int id = order[ix];
             const uint8_t *d;
             uint32_t l;
-            if (tc[i][id].set) { d = tc[i][id].data; l = (uint32_t)tc[i][id].len; }
-            else {
+            if (tc[i][id].set) {
+                d = tc[i][id].data; l = (uint32_t)tc[i][id].len;
+                if (c->max_len && l > c->max_len) {
+                    seterr(err, errlen, "%s:%d: text in column '%s' is %u bytes, the longest allowed is %u (id %d)", fname,
+                           tc[i][id].line, c->name, l, c->max_len, id);
+                    ok = 0;
+                    break;
+                }
+            } else {
                 uint32_t st;
                 if (text_at(c, img, id, &st, &l, err, errlen, s->name) != 0) { ok = 0; break; }
                 d = img + st;

@@ -1,5 +1,5 @@
 # Plain C tests, no framework. Each test is an executable that exits 0 on success.
-foreach(t test_ini test_crc32 test_pack test_rom test_table test_text test_mod test_lz test_dialogue test_png test_gfx test_brr test_audio test_song test_sfx test_events test_bust test_stagemap test_terrain test_itemext test_classext test_endrules test_credits test_sprites test_stageext test_tilemap)
+foreach(t test_ini test_crc32 test_pack test_rom test_table test_text test_mod test_lz test_dialogue test_png test_gfx test_brr test_audio test_song test_sfx test_events test_bust test_stagemap test_terrain test_itemext test_classext test_endrules test_credits test_sprites test_stageext test_tilemap test_attackname)
   add_executable(${t} ${t}.c)
   target_link_libraries(${t} PRIVATE ogre_res m)
   add_test(NAME ${t} COMMAND ${t})
@@ -121,6 +121,10 @@ if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
     # A dialogue block grown past 8449 unpacked bytes, served from the image (OGRE-84)
     add_test(NAME long_block
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_long_block_check.py
+                     $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE_DIR})
+    # Attack names past the original block, read from the added area in the name box (OGRE-93)
+    add_test(NAME attack_names
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_attack_names_check.py
                      $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE_DIR})
     # Own Change Class targets and leader icon of new classes (OGRE-83)
     add_test(NAME class_change

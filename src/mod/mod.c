@@ -13,6 +13,7 @@
 #include "res/stagemap.h"
 #include "res/events.h"
 #include "res/itemext.h"
+#include "res/attackname.h"
 #include "res/classext.h"
 #include "res/stageext.h"
 #include "res/endrules.h"
@@ -394,6 +395,9 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
                 rc = classext_split((char *)text, label, &rest, err, errlen);
                 if (rc == 0) rc = table_encode(ts, rest, label, *img, *size, 1, err, errlen);
                 free(rest);
+            } else if (!strcmp(ts->name, "attack_names")) {
+                // names that outgrow the block go to the added area (OGRE-93)
+                rc = attackname_apply(ts, (char *)text, label, img, size, err, errlen);
             } else {
                 rc = table_encode(ts, (char *)text, label, *img, *size, 1, err, errlen);
             }
@@ -458,6 +462,7 @@ int mod_apply_all_report(const char *mods_dir, const TableSchema *const *schemas
     int n;
     itemext_reset();
     classext_reset();
+    attackname_reset();
     sprites_reset();
     stageext_reset();
     endrules_reset();
@@ -505,6 +510,7 @@ int mod_apply_all(const char *mods_dir, const TableSchema *const *schemas, int n
     int n;
     itemext_reset();
     classext_reset();
+    attackname_reset();
     sprites_reset();
     stageext_reset();
     endrules_reset();

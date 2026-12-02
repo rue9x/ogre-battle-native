@@ -399,8 +399,14 @@ numbers are decimal; the meaning of each field and how it was verified is in BAT
 
 The attack name box on the battle screen: when the attack in use has a `code` listed here, the `name` of the same row
 is shown (the code is the `attack_front` / `attack_back` value of `classes`, in decimal). Example: row 23, code 102
-(the Lord's back-row attack), name ICECLOUD. The 54 names share one block that cannot grow: a longer name needs
-another to get shorter by as much. Names are text as in the other text tables.
+(the Lord's back-row attack), name ICECLOUD. The 54 names share one block of 387 bytes (each name and its end byte).
+Names are text as in the other text tables. A name is at most 10 bytes, the width of the box: a longer one is an error that
+names the file and line (a longer name would wrap round to the start of the box). While the 54 names fit the 387 bytes
+they are written in place, as always. When they do not, the whole list is stored in the added area of the image (the
+image grows to 2 MB as for long dialogue) and the engine reads the name from there when the box is drawn, so one name can
+get longer without another getting shorter. The names of several mods add up; a later mod that makes the list fit the
+block again moves it back in place. Nothing changes without such a mod. Example: `examples/mods/long-attack-names` (in game
+`attack_names`).
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -1131,6 +1137,7 @@ loop = 512      ; optional: loop start in samples, a multiple of 16
 - `ending-rules`: the top ending band needs score 200 (`[endings]`) and two credits lines change (`[credits]`).
 - `ending-twist`: new title and closing line in ending block 150, and `special 8` (the "hero is killed" ending) runs the "hero leaves" script (docs/CAMPAIGN.md section 4).
 - `recolor-fighters`: pink Fighter with another sprite sheet (`class_palette`, `class_sprite`, `pal_unit_ramps`).
+- `long-attack-names`: names longer than the original block holds, kept in the added area (`attack_names`).
 - `rename-icecloud`: the Lord's ICECLOUD shows as GLACIER in the battle name box (`attack_names`).
 - `weak-physical`: physical attacks use the fire resistance column (`attack_element`).
 - `focus-fire`: spell pattern targets only position 4 (`target_pattern`).

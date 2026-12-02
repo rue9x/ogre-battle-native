@@ -1,6 +1,7 @@
 // Table schemas. Offsets are headerless image (ROM file) offsets. Source for both tables: the
 // SFC Development Wiki Ogre Battle page, checked against the ROM.
 #include "res/table.h"
+#include "res/attackname.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -355,10 +356,11 @@ static const TableSchema class_remap_schema = { "class_remap", 24, class_remap_c
 
 // Attack names shown in battle: when the attack code in use ($7E:F93A) is in the 54-byte list at 01:E3BD (file 0xE3BD,
 // terminated by FF), the entry's position n selects the n-th string of the NUL-terminated name block at 11:BF4A
-// (03:9273, 03:E0E5) and the name is drawn in the box on the battle screen. Row = position + 1. Names cannot grow.
+// (03:9273, 03:E0E5) and the name is drawn in the box on the battle screen. Row = position + 1. Names that no longer fit the
+// block are stored in the added area (res/attackname.c, hook on 03:9287); a name is at most ATTACKNAME_MAX_LEN bytes (the box).
 static const TableColumn attack_names_cols[] = {
     { .name = "code", .kind = COL_U8, .offset = 0xE3BD, .count = 54 },
-    { .name = "name", .kind = COL_STRS, .count = 54, .block_start = 0x8BF4A, .block_end = 0x8C0CD },
+    { .name = "name", .kind = COL_STRS, .count = 54, .block_start = 0x8BF4A, .block_end = 0x8C0CD, .max_len = ATTACKNAME_MAX_LEN },
 };
 static const TableSchema attack_names_schema = { "attack_names", 54, attack_names_cols, 2 };
 
