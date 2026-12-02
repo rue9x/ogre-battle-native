@@ -137,11 +137,11 @@ int main(int argc, char **argv) {
     fs_rmtree(root);
 
     // apply: shorter square wave on s00 keeps the loop point and updates both slots
-    size_t wlen;
+    size_t wlen, sz = SIZE, sz2 = SIZE;
     uint8_t *sq = square_wav(64, &wlen);
     uint8_t *orig = malloc(SIZE);
     memcpy(orig, img, SIZE);
-    CHECK(audio_apply_wav(img, SIZE, "s00", sq, wlen, -1, "t.wav", err, sizeof err) == 0);
+    CHECK(audio_apply_wav(&img, &sz, "s00", sq, wlen, -1, "t.wav", err, sizeof err) == 0);
     CHECK(memcmp(img, orig, SIZE) != 0);
     CHECK(img[CH0 + 4 + 8 + 4 + 16 + 4 + 36] & 1);          // end block of the 4 block sample at 36
     // inventory afterwards: s00 now ends after 36 bytes? the original 45 bytes remain addressable only up to the end block
@@ -162,29 +162,66 @@ int main(int argc, char **argv) {
     // loop override on a one-shot: s02 gets loop 16 -> slot 2 loop field = 502D + 9
     uint8_t *img2 = malloc(SIZE);
     memcpy(img2, img, SIZE);
-    CHECK(audio_apply_wav(img2, SIZE, "s02", sq32, len32, 16, "t.wav", err, sizeof err) == 0);
+    CHECK(audio_apply_wav(&img2, &sz2, "s02", sq32, len32, 16, "t.wav", err, sizeof err) == 0);
     CHECK(img2[dir + 10] == 0x36 && img2[dir + 11] == 0x50);
     // one-shot stays one-shot without loop: loop field untouched, end block without loop bit
     memcpy(img2, img, SIZE);
-    CHECK(audio_apply_wav(img2, SIZE, "s02", sq32, len32, -1, "t.wav", err, sizeof err) == 0);
+    CHECK(audio_apply_wav(&img2, &sz2, "s02", sq32, len32, -1, "t.wav", err, sizeof err) == 0);
     CHECK(img2[dir + 10] == 0x48 && img2[dir + 11] == 0x50);
     CHECK((img2[S02 + 9] & 3) == 1);
 
     // swap sample: loop field in the 4 byte block
     memcpy(img2, img, SIZE);
-    CHECK(audio_apply_wav(img2, SIZE, "swap0", sq32, len32, 0, "t.wav", err, sizeof err) == 0);
+    CHECK(audio_apply_wav(&img2, &sz2, "swap0", sq32, len32, 0, "t.wav", err, sizeof err) == 0);
     CHECK(img2[SWAP(0) + 4 + 2] == 0x00 && img2[SWAP(0) + 4 + 3] == 0xE9);
 
-    // too long: s03 has 2 blocks = 32 samples
+    // longer than the original: s03 has 2 blocks = 32 samples; 64 samples go to free sound RAM (chain 2 is copied to the
+    // expansion area with an added block at 0xFF04, the smallest free range that fits) and the
+    // directory entry (slot 3 and slot 64) points there; the old data and the other samples stay
     memcpy(img2, img, SIZE);
-    CHECK(audio_apply_wav(img2, SIZE, "s03", sq, wlen, -1, "t.wav", err, sizeof err) != 0);
-    CHECK(strstr(err, "18 bytes too long") && strstr(err, "at most 32 samples"));
-    CHECK(!memcmp(img2, img, SIZE));
+    sz2 = SIZE;
+    CHECK(audio_apply_wav(&img2, &sz2, "s03", sq, wlen, -1, "t.wav", err, sizeof err) == 0);
+    CHECK(sz2 > SIZE && !memcmp(img2, img, 0x601A3));
+    CHECK(audio_inventory(img2, sz2, &v, &n, err, sizeof err) == 0);
+    c = find(v, n, "s03");
+    CHECK(c >= 0 && v[c].aram == 0xFF04 && v[c].bytes == 36 && v[c].loop == 0 && v[c].nslots == 2);
+    a = find(v, n, "s00");
+    CHECK(a >= 0 && v[a].bytes == 36 && v[a].aram == 0x5000 && find(v, n, "s02") >= 0 && v[find(v, n, "s02")].bytes == 27);
+    free(v);
+    {
+        size_t o = CH0 + 4 + 8 + 4 + 16 + 4 + 72;   // old data of s03 stays
+        CHECK(!memcmp(img2 + o, img + o, 18));
+        uint8_t *chb = img2 + (size_t)(img2[AUDIO_UPLOAD_BANKS + 2] & 0x7F) * 0x8000 + (img2[AUDIO_UPLOAD_TABLE + 4] | (img2[AUDIO_UPLOAD_TABLE + 5] << 8)) - 0x8000;
+        CHECK(chb[2] == 0x00 && chb[3] == 0xA0);   // the original block of chain 2 comes first
+        uint8_t *nb = chb + 4 + 8;
+        CHECK(nb[0] == 36 && nb[1] == 0 && nb[2] == 0x04 && nb[3] == 0xFF && nb[4 + 36] == 0 && nb[5 + 36] == 0);   // new block, terminator
+        size_t one, ln;
+        CHECK(audio_chain_block(img2, sz2, 2, 0xFF04, &one, &ln, err, sizeof err) == 0 && ln == 36);
+        // a second, longer replacement of the same sample reuses the range (the old block is dropped)
+        uint8_t *big = square_wav(96, &wlen);
+        CHECK(audio_apply_wav(&img2, &sz2, "s03", big, wlen, -1, "t.wav", err, sizeof err) == 0);
+        CHECK(audio_chain_block(img2, sz2, 2, 0xFF04, &one, &ln, err, sizeof err) == 0 && ln == 54);
+        free(big);
+    }
+    // no room: more BRR than all free ranges together (the swap slot 60 samples cannot move at all)
+    {
+        size_t hl;
+        uint8_t *huge = square_wav(14000, &hl);
+        memcpy(img2, img, SIZE);
+        sz2 = SIZE;
+        CHECK(audio_apply_wav(&img2, &sz2, "s03", huge, hl, -1, "mods/m/huge.wav", err, sizeof err) != 0);
+        CHECK(strstr(err, "mods/m/huge.wav") && strstr(err, "no free sound RAM") && strstr(err, "bytes are free in total"));
+        CHECK(sz2 == SIZE && !memcmp(img2, img, SIZE));
+        free(huge);
+        CHECK(audio_apply_wav(&img2, &sz2, "swap0", sq, wlen, -1, "t.wav", err, sizeof err) != 0 && strstr(err, "cannot move"));
+    }
+    memcpy(img2, img, SIZE);
+    sz2 = SIZE;
     // loop beyond end, loop not a multiple of 16, unknown name, bad wav: image unchanged
-    CHECK(audio_apply_wav(img2, SIZE, "s00", sq, wlen, 64, "t.wav", err, sizeof err) != 0 && strstr(err, "beyond"));
-    CHECK(audio_apply_wav(img2, SIZE, "s00", sq, wlen, 5, "t.wav", err, sizeof err) != 0 && strstr(err, "multiple of 16"));
-    CHECK(audio_apply_wav(img2, SIZE, "nope", sq, wlen, -1, "t.wav", err, sizeof err) != 0 && strstr(err, "unknown sample"));
-    CHECK(audio_apply_wav(img2, SIZE, "s00", sq, 10, -1, "t.wav", err, sizeof err) != 0 && strstr(err, "t.wav"));
+    CHECK(audio_apply_wav(&img2, &sz2, "s00", sq, wlen, 64, "t.wav", err, sizeof err) != 0 && strstr(err, "beyond"));
+    CHECK(audio_apply_wav(&img2, &sz2, "s00", sq, wlen, 5, "t.wav", err, sizeof err) != 0 && strstr(err, "multiple of 16"));
+    CHECK(audio_apply_wav(&img2, &sz2, "nope", sq, wlen, -1, "t.wav", err, sizeof err) != 0 && strstr(err, "unknown sample"));
+    CHECK(audio_apply_wav(&img2, &sz2, "s00", sq, 10, -1, "t.wav", err, sizeof err) != 0 && strstr(err, "t.wav"));
     CHECK(!memcmp(img2, img, SIZE));
 
     // [sample] mod section
@@ -202,7 +239,7 @@ int main(int argc, char **argv) {
     fputs("[mod]\nname = Squares\n[sample]\nfile = sq.wav\nname = s02\nloop = 16\n", f);
     fclose(f);
     memcpy(img2, orig, SIZE);
-    size_t sz = SIZE;
+    sz = SIZE;
     CHECK(mod_apply_all(mods, NULL, 0, &img2, &sz, NULL, err, sizeof err) == 0);
     CHECK(img2[dir + 10] == 0x36 && memcmp(img2, orig, SIZE) != 0);
     f = fopen(path, "wb");

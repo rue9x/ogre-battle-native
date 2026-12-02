@@ -140,6 +140,21 @@ uint8_t *lzblock_load(const uint8_t *img, size_t size, LzRef ref, size_t *off, s
     return d;
 }
 
+// Length of the raw upload chain at off (blocks and the terminator), or 0 when it runs past the image.
+static size_t chain_length(const uint8_t *img, size_t size, size_t off) {
+    size_t p = off;
+    for (;;) {
+        if (p + 4 > size) return 0;
+        size_t len = img[p] | (size_t)img[p + 1] << 8;
+        p += 4;
+        if (len == 0) return p - off;
+        p += len;
+    }
+}
+
+// Audio upload entries 4..24 are LZ blocks (songs); the others are raw chains.
+static int audio_entry_is_chain(int i) { return i < 4 || i > 24; }
+
 // End of the highest relocated block in the expansion area (or LZB_EXPANSION_START), over the master
 // table and the audio upload table.
 static size_t expansion_next(const uint8_t *img, size_t size) {
@@ -150,6 +165,7 @@ static size_t expansion_next(const uint8_t *img, size_t size) {
         if (bad != 0 || off < LZB_EXPANSION_START || off + 4 > size) continue;
         size_t csize = img[off + 2] | img[off + 3] << 8, sz = img[off] | img[off + 1] << 8;
         size_t end = off + 4 + (csize ? csize : sz);
+        if (b >= LZB_MASTER_COUNT && audio_entry_is_chain(b - LZB_MASTER_COUNT)) end = off + chain_length(img, size, off);
         if (end > next) next = end;
     }
     for (size_t r = 0; r < sizeof site_registry / sizeof *site_registry; r++) {
@@ -324,4 +340,23 @@ int lzblock_store(uint8_t **img, size_t *size, LzRef ref, const uint8_t *data, s
 int lzblock_store_raw(uint8_t **img, size_t *size, LzRef ref, const uint8_t *data, size_t len, const char *what,
                       char *err, size_t errlen) {
     return store(img, size, ref, data, len, 1, what, err, errlen);
+}
+
+int lzblock_audio_chain_store(uint8_t **img, size_t *size, int entry, const uint8_t *chain, size_t len, const char *what,
+                              char *err, size_t errlen) {
+    size_t off, at;
+    if (entry < 0 || !audio_entry_is_chain(entry) || audio_offset(*img, *size, entry, &off) != 0) {
+        seterr(err, errlen, "%s: audio upload entry %d is not an upload chain", what, entry);
+        return -1;
+    }
+    if (off >= LZB_EXPANSION_START && chain_length(*img, *size, off) >= len) {   // already moved and it fits
+        memcpy(*img + off, chain, len);
+        return 0;
+    }
+    if (expansion_place(img, size, chain, len, what, &at, err, errlen) != 0) return -1;
+    size_t q = LZB_AUDIO_TABLE + 2 * (size_t)entry, b = LZB_AUDIO_BANKS + (size_t)entry;
+    (*img)[q] = (uint8_t)at;
+    (*img)[q + 1] = (uint8_t)(0x80 | (at & 0x7FFF) >> 8);
+    (*img)[b] = (uint8_t)(((*img)[b] & 0x80) | (at >> 15));
+    return 0;
 }

@@ -1169,8 +1169,15 @@ loop = 512      ; optional: loop start in samples, a multiple of 16
 
 - The WAV may be 8- or 16-bit PCM, mono or stereo (mixed to mono). It is not resampled: the game
   plays it at the pitch of the original sample, so use the exported WAV's rate and pitch as a guide.
-- A replacement cannot be longer than `samples` in `samples.ini` (rounded up to 16). A shorter one
-  is fine. A second mod that replaces the same sample can only use the length the first left.
+- A replacement up to `samples` in `samples.ini` (rounded up to 16) is written over the original. A
+  shorter one is fine. A longer one is placed in free sound RAM and the directory entries of the
+  sample point there: sound RAM has 984 spare bytes in four ranges, the largest 588 bytes (65
+  BRR blocks, 1040 samples, about 33 ms), so a sample can grow by at most that much and all growing
+  samples of all mods share it (docs/AUDIO.md 2b). When it fits nowhere the error names the
+  `mod.ini` line, the file and how many bytes are free. A second mod that replaces the same sample
+  can use the length the first left, or move it again. The slot 60 samples `swap0`..`swap6` cannot
+  grow (they are uploaded with their own directory entry), and a song mod that is long enough to
+  reach a placed sample is refused.
 - Without `loop`, a looping sample keeps its loop start and a one-shot stays a one-shot.
 - At start the WAV is converted to the SNES sample format (BRR) and written in place.
 

@@ -37,12 +37,17 @@ int audio_write_pack(const char *pack_dir, const uint8_t *img, size_t size, char
 
 // Mods: replace sample `name` by the WAV (any rate, not resampled). loop = loop start in samples (multiple
 // of 16), or -1 to keep the original policy (a looping sample keeps its loop point, a one-shot stays
-// one-shot). The BRR must not be longer than the original. Directory loop fields of every slot using the
+// one-shot). A BRR longer than the original is added to upload chain 2 at free sound RAM (docs/AUDIO.md 2b; the
+// image may grow and move: *img); an error says how many bytes are free. Directory entries of every slot using the
 // sample are updated. label names the file in errors. On error the image is unchanged.
-int audio_apply_wav(uint8_t *img, size_t size, const char *name, const uint8_t *wav, size_t wavlen, long loop,
+int audio_apply_wav(uint8_t **img, size_t *size, const char *name, const uint8_t *wav, size_t wavlen, long loop,
                     const char *label, char *err, size_t errlen);
 
 // File offset and length of the data block that upload chain `entry` (a raw chain, not an LZ block) writes to
 // ARAM address `aram`. Returns 0, or -1 with a message.
 int audio_chain_block(const uint8_t *img, size_t size, int entry, int aram, size_t *off, size_t *len, char *err,
                       size_t errlen);
+
+// First ARAM address at or above 0x3400 that holds a replacement sample added by a mod (0x5000 when none): a song
+// loaded at 0x3400 must end before it.
+int audio_song_limit(const uint8_t *img, size_t size);

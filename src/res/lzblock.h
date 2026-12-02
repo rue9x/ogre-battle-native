@@ -90,3 +90,9 @@ int lzblock_store(uint8_t **img, size_t *size, LzRef ref, const uint8_t *data, s
 // image without unpacking it (dialogue blocks over the game's unpack buffer, res/dialogue.h).
 int lzblock_store_raw(uint8_t **img, size_t *size, LzRef ref, const uint8_t *data, size_t len, const char *what,
                       char *err, size_t errlen);
+
+// Store a raw audio upload chain (blocks and terminator, `len` bytes; audio upload entries 0-3 and 30-36) that has
+// grown: in place when it was moved before and fits, else at the next free spot of the expansion area, with the audio
+// upload table entry pointing there (OGRE-104). On error the image is unchanged.
+int lzblock_audio_chain_store(uint8_t **img, size_t *size, int entry, const uint8_t *chain, size_t len, const char *what,
+                              char *err, size_t errlen);

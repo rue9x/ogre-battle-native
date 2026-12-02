@@ -335,7 +335,12 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
             break;
         }
         if (kind == SAMPLE) {
-            rc = audio_apply_wav(*img, *size, val, text, len, loop, label, err, errlen);
+            rc = audio_apply_wav(img, size, val, text, len, loop, label, err, errlen);
+            if (rc != 0) {   // name the line of the section too
+                char msg[600];
+                snprintf(msg, sizeof msg, "%s:%d: %s", ini_path, s->line, err);
+                snprintf(err, errlen, "%s", msg);
+            }
         } else if (kind == SONG) {
             rc = strlen((char *)text) != len ? (snprintf(err, errlen, "%s: contains a NUL byte", label), -1)
                                              : music_apply_text(img, size, song, (char *)text, label, err, errlen);

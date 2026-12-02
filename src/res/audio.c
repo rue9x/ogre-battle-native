@@ -5,6 +5,7 @@
 #include <string.h>
 #include "res/brr.h"
 #include "res/fsutil.h"
+#include "res/lzblock.h"
 #include "res/wav.h"
 
 static void seterr(char *err, size_t errlen, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
@@ -18,7 +19,7 @@ static void seterr(char *err, size_t errlen, const char *fmt, ...) {
 
 #define MAX_BLOCKS 16
 typedef struct { int addr; int len; size_t off; } Blk;   // off = file offset of the data
-typedef struct { Blk b[MAX_BLOCKS]; int n; } Chain;
+typedef struct { Blk b[MAX_BLOCKS]; int n; size_t end; } Chain;   // end = file offset of the terminator
 
 static unsigned rd16(const uint8_t *p) { return p[0] | (unsigned)p[1] << 8; }
 
@@ -31,7 +32,7 @@ static int chain_load(const uint8_t *img, size_t size, int entry, Chain *c, char
     for (;;) {
         if (pos + 4 > size) { seterr(err, errlen, "upload entry %d: chain runs past the image", entry); return -1; }
         int len = (int)rd16(img + pos), addr = (int)rd16(img + pos + 2);
-        if (len == 0) return 0;
+        if (len == 0) { c->end = pos; return 0; }
         if (c->n >= MAX_BLOCKS || pos + 4 + (size_t)len > size) {
             seterr(err, errlen, "upload entry %d: malformed chain", entry);
             return -1;
@@ -238,12 +239,126 @@ done:
     return rc;
 }
 
-int audio_apply_wav(uint8_t *img, size_t size, const char *name, const uint8_t *wav, size_t wavlen, long loop,
+// Sound RAM that no upload writes and the driver does not use (docs/AUDIO.md 2b). A replacement sample longer than
+// the original goes into a block added to upload chain 2 at one of these ranges. The first range starts after the
+// longest song (0x3400 + decompressed chain length) and is computed.
+#define NFREE 4
+static void free_ranges(const uint8_t *img, size_t size, int r[NFREE][2]) {
+    int songend = 0x3400;
+    for (int i = 0; i < 20; i++) {
+        size_t dl;
+        uint8_t *d = lzblock_load(img, size, LZREF_AUDIO(4 + i), NULL, &dl, NULL, NULL, 0);
+        if (!d) continue;
+        free(d);
+        if (0x3400 + (int)dl > songend) songend = 0x3400 + (int)dl;
+    }
+    int t[NFREE][2] = { { songend, 0x5000 }, { 0xDA40, 0xDB00 }, { 0xFEF0, 0xFF00 }, { 0xFF04, 0xFFC0 } };
+    memcpy(r, t, sizeof t);
+}
+
+static int in_free(int r[NFREE][2], int addr) {
+    for (int i = 0; i < NFREE; i++)
+        if (addr >= r[i][0] && addr < r[i][1]) return 1;
+    return 0;
+}
+
+int audio_song_limit(const uint8_t *img, size_t size) {
+    Chain c;
+    int limit = 0x5000;
+    if (chain_load(img, size, 2, &c, NULL, 0) != 0) return limit;
+    for (int i = 0; i < c.n; i++)
+        if (c.b[i].addr >= 0x3400 && c.b[i].addr < limit) limit = c.b[i].addr;
+    return limit;
+}
+
+// Move the sample s (BRR data brr, blen bytes, loop block lp/16 or none) to a free range: rebuild upload chain 2 with
+// the block of the sample's previous place (if it had one) left out and the new block added, store the chain and point
+// the directory entries at the new place. On error the image is unchanged.
+static int place_sample(uint8_t **img, size_t *size, const AudioSample *s, const uint8_t *brr, size_t blen, long lp,
+                        const char *label, char *err, size_t errlen) {
+    Chain c2;
+    char e[300];
+    if (s->swap >= 0) {
+        seterr(err, errlen, "%s: sample '%s' is %zu BRR bytes, %zu bytes too long; it is a slot 60 sample that is uploaded "
+               "with its own directory entry and cannot move (at most %zu bytes)", label, s->name, blen, blen - s->bytes, s->bytes);
+        return -1;
+    }
+    if (chain_load(*img, *size, 2, &c2, e, sizeof e) != 0) { seterr(err, errlen, "%s: %s", label, e); return -1; }
+    int r[NFREE][2];
+    free_ranges(*img, *size, r);
+    // blocks that stay: everything except the extra block holding the sample's old data
+    Blk keep[MAX_BLOCKS];
+    int nk = 0;
+    for (int i = 0; i < c2.n; i++) {
+        int addr = c2.b[i].addr;
+        if (in_free(r, addr) && s->aram >= addr && s->aram < addr + c2.b[i].len) continue;
+        keep[nk++] = c2.b[i];
+    }
+    // best fit gap
+    int best = -1, bestgap = 0x10000;
+    size_t total = 0, widest = 0;
+    for (int i = 0; i < NFREE; i++) {
+        int pos = r[i][0];
+        for (;;) {
+            int next = r[i][1];   // start of the next block in this range after pos
+            for (int k = 0; k < nk; k++)
+                if (keep[k].addr >= pos && keep[k].addr < next && in_free(r, keep[k].addr)) next = keep[k].addr;
+            int gap = next - pos;
+            if (gap > 0) {
+                total += (size_t)gap;
+                if ((size_t)gap > widest) widest = (size_t)gap;
+                if ((size_t)gap >= blen && gap < bestgap) { best = pos; bestgap = gap; }
+            }
+            if (next >= r[i][1]) break;
+            for (int k = 0; k < nk; k++)
+                if (keep[k].addr == next) { pos = next + keep[k].len; break; }
+        }
+    }
+    if (best < 0) {
+        seterr(err, errlen, "%s: sample '%s' is %zu BRR bytes, %zu bytes longer than the original, and no free sound RAM holds it: "
+               "%zu bytes are free in total, the largest range is %zu bytes (docs/AUDIO.md 2b)", label, s->name, blen,
+               blen - s->bytes, total, widest);
+        return -1;
+    }
+    size_t need = 4;
+    for (int i = 0; i < nk; i++) need += 4 + (size_t)keep[i].len;
+    need += 4 + blen;
+    uint8_t *ch = malloc(need);
+    if (!ch) { seterr(err, errlen, "out of memory"); return -1; }
+    size_t p = 0;
+    for (int i = 0; i < nk; i++) {
+        ch[p] = (uint8_t)keep[i].len; ch[p + 1] = (uint8_t)(keep[i].len >> 8);
+        ch[p + 2] = (uint8_t)keep[i].addr; ch[p + 3] = (uint8_t)(keep[i].addr >> 8);
+        memcpy(ch + p + 4, *img + keep[i].off, (size_t)keep[i].len);
+        p += 4 + (size_t)keep[i].len;
+    }
+    ch[p] = (uint8_t)blen; ch[p + 1] = (uint8_t)(blen >> 8);
+    ch[p + 2] = (uint8_t)best; ch[p + 3] = (uint8_t)(best >> 8);
+    memcpy(ch + p + 4, brr, blen);
+    p += 4 + blen;
+    memcpy(ch + p, *img + c2.end, 4);   // terminator: length 0, start address of the driver
+    p += 4;
+    int rc = lzblock_audio_chain_store(img, size, 2, ch, p, label, e, sizeof e);
+    free(ch);
+    if (rc != 0) { seterr(err, errlen, "%s", e); return -1; }
+    for (int k = 0; k < s->nslots; k++) {
+        (*img)[s->dirent[k]] = (uint8_t)best;
+        (*img)[s->dirent[k] + 1] = (uint8_t)(best >> 8);
+        if (lp >= 0) {
+            unsigned la = (unsigned)best + (unsigned)(lp / 16) * 9;
+            (*img)[s->dirent[k] + 2] = (uint8_t)la;
+            (*img)[s->dirent[k] + 3] = (uint8_t)(la >> 8);
+        }
+    }
+    return 0;
+}
+
+int audio_apply_wav(uint8_t **img, size_t *size, const char *name, const uint8_t *wav, size_t wavlen, long loop,
                     const char *label, char *err, size_t errlen) {
     char e[300];
     AudioSample *v;
     int n, rc = -1;
-    if (audio_inventory(img, size, &v, &n, e, sizeof e) != 0) { seterr(err, errlen, "%s: %s", label, e); return -1; }
+    if (audio_inventory(*img, *size, &v, &n, e, sizeof e) != 0) { seterr(err, errlen, "%s: %s", label, e); return -1; }
     const AudioSample *s = NULL;
     for (int i = 0; i < n; i++)
         if (!strcmp(v[i].name, name)) s = &v[i];
@@ -254,11 +369,7 @@ int audio_apply_wav(uint8_t *img, size_t size, const char *name, const uint8_t *
     int rate;
     if (wav_read(wav, wavlen, &pcm, &ns, &rate, e, sizeof e) != 0) { seterr(err, errlen, "%s: %s", label, e); goto done; }
     size_t padded = (ns + 15) / 16 * 16;
-    if (padded > maxs) {
-        seterr(err, errlen, "%s: sample '%s' is %zu samples (%zu BRR bytes), %zu bytes too long; at most %zu samples (%zu bytes) fit",
-               label, name, ns, padded / 16 * 9, padded / 16 * 9 - s->bytes, maxs, s->bytes);
-        goto done;
-    }
+    int grow = padded > maxs;   // longer than the original: placed in free sound RAM (place_sample)
     long lp = loop >= 0 ? loop : s->loop;
     if (loop >= 0 && (loop % 16 != 0)) { seterr(err, errlen, "%s: loop %ld must be a multiple of 16", label, loop); goto done; }
     if (lp >= 0 && (size_t)lp >= padded) {
@@ -267,14 +378,18 @@ int audio_apply_wav(uint8_t *img, size_t size, const char *name, const uint8_t *
     }
     brr = brr_encode(pcm, ns, lp, &blen, e, sizeof e);
     if (!brr) { seterr(err, errlen, "%s: %s", label, e); goto done; }
+    if (grow) {
+        rc = place_sample(img, size, s, brr, blen, lp, label, err, errlen);
+        goto done;
+    }
     AMap m;
-    if (amap_for(img, size, s, &m, e, sizeof e) != 0) { seterr(err, errlen, "%s: %s", label, e); goto done; }
-    aram_scatter(img, &m, s->aram, blen, brr);
+    if (amap_for(*img, *size, s, &m, e, sizeof e) != 0) { seterr(err, errlen, "%s: %s", label, e); goto done; }
+    aram_scatter(*img, &m, s->aram, blen, brr);
     if (lp >= 0) {
         unsigned la = (unsigned)s->aram + (unsigned)(lp / 16) * 9;
         for (int k = 0; k < s->nslots; k++) {
-            img[s->dirent[k] + 2] = (uint8_t)la;
-            img[s->dirent[k] + 3] = (uint8_t)(la >> 8);
+            (*img)[s->dirent[k] + 2] = (uint8_t)la;
+            (*img)[s->dirent[k] + 3] = (uint8_t)(la >> 8);
         }
     }
     rc = 0;

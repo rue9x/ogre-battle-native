@@ -215,4 +215,8 @@ if(OGRE_TEST_INSTALL)
   add_test(NAME pitch_scale
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_pitch_check.py
                    ${CMAKE_SOURCE_DIR} $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL})
+  # A replacement sample longer than the original goes to free sound RAM (OGRE-104)
+  add_test(NAME long_sample
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_long_sample_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL})
 endif()

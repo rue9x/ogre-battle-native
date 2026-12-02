@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "res/audio.h"
 #include "res/fsutil.h"
 #include "res/lzblock.h"
 #include "res/song.h"
@@ -83,6 +84,13 @@ int music_apply_text(uint8_t **img, size_t *size, int song, const char *text, co
     uint8_t *data;
     size_t len;
     if (song_from_text(text, SONG_BASE, &data, &len, label, err, errlen) != 0) return -1;
+    int limit = audio_song_limit(*img, *size);
+    if (SONG_BASE + len + 8 > (size_t)limit) {
+        seterr(err, errlen, "%s: song %d is %zu bytes and reaches ARAM %04zX, where a replacement sample is stored (from %04X)",
+               label, song, len, SONG_BASE + len + 8, limit);
+        free(data);
+        return -1;
+    }
     uint8_t *blk = malloc(len + 8);
     if (!blk) { free(data); seterr(err, errlen, "out of memory"); return -1; }
     blk[0] = (uint8_t)len;

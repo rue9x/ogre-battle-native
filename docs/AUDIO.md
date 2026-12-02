@@ -46,11 +46,44 @@ Export (installer): `data/base/audio/samples/<name>.wav`, 16-bit mono, written a
 pitch the game plays a sample at depends on the instrument and note, not on this rate), plus `samples.ini`. Names:
 `sNN` for boot samples (NN = the lowest directory entry that uses it) and `swapK` for the samples of uploads 30+K.
 
-Import (`[sample]` mod section): the WAV is encoded to BRR and written in place. Upload chains have fixed block sizes
-and the ARAM layout is fixed, so a sample cannot grow beyond its original byte size. A sample may run from one
+Import (`[sample]` mod section): the WAV is encoded to BRR and written in place; a longer one is added to upload chain 2
+in a free range (section 2b). Upload chains have fixed block sizes, so there is no other room. A sample may run from one
 upload block into the next (`s24` at `$9ED2` crosses from id 0's `$5000` block into id 2's `$A000` block), so samples are
 read and written through a map of ARAM built from uploads 0 and 2. Directory loop fields of every
 entry that uses the sample are updated.
+
+## 2b. ARAM map and free ranges (OGRE-104)
+
+Mapped from `--dump-apu` at the title screen and in battle, the upload chains (section 1), the song sizes and the driver
+(`tools/spc700.py`). Addresses are ARAM.
+
+| Range | Content | Evidence |
+|---|---|---|
+| `0000`-`04FF` | SPC700 direct page, stack, driver variables | driver code `0500`+ addresses it; not free |
+| `0500`-`17D8` | driver code (upload 0, `0x12D9` bytes) | section 1 |
+| `1800`-`19FF` | sample directory, entries 0-44 and 64-82 (entry 60 swapped by uploads 30-36) | section 2; DSP `DIR` = `$18` |
+| `1A00`-`1D8B` | instrument and parameter tables | section 2a, 5.3 |
+| `1E00`-`3305` | sound effect block (`$1507` bytes); the ending song (upload 24, `$2ADB` bytes) overwrites `1E00`-`48DA` | 5.2 |
+| `3306`-`33FF` | unused at boot, but covered by the ending song | dump zero; upload 24 |
+| `3400`-`4DB3` | song (uploads 4-23, `$3400` + decompressed size; the longest is 6580 bytes) | section 3 |
+| **`4DB4`-`4FFF`** | **free: 588 bytes, no song reaches it** | longest song ends at `4DB3` |
+| `5000`-`DA3F` | samples (uploads 0 and 2) | section 1 |
+| **`DA40`-`DAFF`** | **free: 192 bytes, the gap between the two blocks of upload 2** | chain 2 blocks `A000`+`3A40` and `DB00`; zero in dumps |
+| `DB00`-`FEEF` | samples; slot 60's alternatives load at `E900` (uploads 30-36) and upload 3 restores the block | section 1 |
+| **`FEF0`-`FEFF`** | **free: 16 bytes after the last sample** | upload 2 block ends at `FEEF` |
+| `FF00`-`FF03` | echo buffer | driver `16DC`: `ESA` = `$FF`; the init table at `1730` sets `EDL` = 0 (4 bytes) and `FLG` = `$20` (echo writes off) |
+| **`FF04`-`FFBF`** | **free: 188 bytes** | the echo parameter commands `F5` and `F7` are skipped by driver code (`1630`, `1636`: three argument bytes dropped), so `EDL` stays 0 for every song |
+| `FFC0`-`FFFF` | IPL ROM shadow area; not used | |
+
+Free in total 984 bytes (109 BRR blocks, 1744 samples). `$3306`-`$33FF`, the zero bytes between the tables and the
+instrument ranges `$18B4`-`$1900`, `$194C`-`$1A00`, `$1B0E`-`$1C00` are zero in dumps but were not shown to be unused by the
+driver, so they are not used.
+
+Placement (mods, `[sample]`): a replacement longer than the original is encoded, a block is added to upload chain 2 (it
+is uploaded at boot; later uploads do not write these ranges, and ARAM keeps its contents between uploads) at the smallest free gap that holds it, and every directory entry of the sample gets the new start and loop
+address. Upload chain 2 is copied to the expansion area (`0x180000`+) with the extra block and the audio upload table entry
+2 points there. The first range ends before the song limit: it starts after the longest song of the current image, and a
+`[song]` mod that reaches a placed sample is refused. The original bytes of the sample stay (dead space).
 
 ## 2a. Instruments - verified
 
