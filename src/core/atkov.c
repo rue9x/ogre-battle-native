@@ -85,6 +85,50 @@ static int hook_handler_scan(void) {
     return 1;
 }
 
+// Own effect palette (OGRE-108, res/attackname.h). 04:D5C4 turns the palette number n into X = 04:DFAD + 32 * n. Then either
+// 04:D5AF (the anim_arg path: it sets the source bank $49 = 4 and copies 32 bytes) or 03:B2E2 (the effect handlers: copies the
+// 16 colours from 04:X to 7F:76A0) takes the row. For a new code with a palette, when n is the palette number of the effect
+// row of effect_from (anim_arg, 01:E0E5), both read the added row instead; the original code keeps the original row.
+static uint32_t own_palette(void) {
+    int k = attackext_find(code_now());
+    if (k < 0 || !g_attackext.has_pal[k]) return 0;
+    int x;
+    if (scan_from(0x03954B, &x) != 1) return 0;
+    uint32_t d = (cpu.x & 0xffff) - 0xDFAD;
+    if ((cpu.x & 0xffff) < 0xDFAD || d % 32 || d / 32 != peek(0x01E0E5 + (uint32_t)x)) return 0;
+    return attackext_palette_address(k);
+}
+
+static int hook_pal_copy(void) {
+    uint32_t a = own_palette();
+    if (!a) return 0;
+    cpu.a = (cpu.a & 0xff00) | (a >> 16);
+    g_wram[0x49] = (uint8_t)(a >> 16);
+    cpu.x = a & 0xffff;
+    cpu.pc = 0xD5B3;
+    return 1;
+}
+
+static int hook_pal_handler(void) {
+    uint32_t a = own_palette();
+    if (!a) return 0;
+    uint16_t w = 0;
+    for (uint32_t i = 0; i < 32; i += 2) {
+        w = (uint16_t)(peek(a + i) | (peek(a + i + 1) << 8));
+        g_wram[0x10000 + 0x76A0 + i] = (uint8_t)w;
+        g_wram[0x10000 + 0x76A0 + i + 1] = (uint8_t)(w >> 8);
+    }
+    cpu.a = w;
+    cpu.x = (cpu.x + 32) & 0xffff;
+    cpu.y = 0x20;
+    cpu.fm = 0;
+    cpu.fz = 1;
+    cpu.fc = 1;
+    cpu.fn = 0;
+    cpu.pc = 0xB2FA;
+    return 1;
+}
+
 void atkov_install(void) {
     g_base = attackname_address();
     if (!g_base) return;
@@ -93,4 +137,10 @@ void atkov_install(void) {
     hook_register(HOOK_KEY(3, 0x9273, 1, 0), hook_name_scan, "attack_name_scan");
     hook_register(HOOK_KEY(3, 0x93B3, 1, 0), hook_effect_scan, "attack_effect_scan");
     hook_register(HOOK_KEY(3, 0xAAAB, 1, 0), hook_handler_scan, "attack_handler_scan");
+    for (int i = 0; i < g_attackext.n; i++)
+        if (g_attackext.has_pal[i]) {
+            hook_register(HOOK_KEY(4, 0xD5AF, 1, 0), hook_pal_copy, "attack_palette");
+            hook_register(HOOK_KEY(3, 0xB2E2, 1, 0), hook_pal_handler, "attack_palette_handler");
+            break;
+        }
 }

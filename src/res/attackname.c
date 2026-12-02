@@ -5,6 +5,7 @@
 #include "res/lzblock.h"
 
 int g_attackname_extra;
+int g_attackpal_extra;
 uint32_t g_attackname_len;
 
 AttackExt g_attackext;
@@ -12,6 +13,7 @@ AttackExt g_attackext;
 void attackname_reset(void) {
     memset(&g_attackext, 0, sizeof g_attackext);
     g_attackname_extra = 0;
+    g_attackpal_extra = 0;
     g_attackname_len = 0;
 }
 
@@ -87,10 +89,35 @@ static int num(const char *s, int *v) {
     return 0;
 }
 
+static int hex1(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+// 16 colours "#RRGGBB" separated by spaces -> BGR555 (channel >> 3, as the COL_COLOR cells of the table schemas).
+static int parse_palette(char *cell, uint16_t out[16], const char *label, int lineno, char *err, size_t errlen) {
+    int n = 0;
+    for (char *t = strtok(cell, " "); t; t = strtok(NULL, " "), n++) {
+        unsigned ch[3] = {0, 0, 0};
+        int ok = strlen(t) == 7 && t[0] == '#';
+        for (int j = 0; ok && j < 3; j++) {
+            int h1 = hex1(t[1 + 2 * j]), h2 = hex1(t[2 + 2 * j]);
+            if (h1 < 0 || h2 < 0) ok = 0;
+            else ch[j] = (unsigned)(h1 * 16 + h2) >> 3;
+        }
+        if (!ok) { snprintf(err, errlen, "%s:%d: palette colour '%s' is not a colour (expected #RRGGBB)", label, lineno, t); return -1; }
+        if (n < 16) out[n] = (uint16_t)(ch[0] | (ch[1] << 5) | (ch[2] << 10));
+    }
+    if (n != 16) { snprintf(err, errlen, "%s:%d: palette has %d colours, expected 16", label, lineno, n); return -1; }
+    return 0;
+}
+
 int attackext_parse(const uint8_t *img, size_t size, const char *text, const char *label, char *err, size_t errlen) {
     char *buf = strdup(text);
     if (!buf) { snprintf(err, errlen, "out of memory"); return -1; }
-    int cc = -1, cn = -1, cf = -1, ncol = 0, lineno = 0, rc = 0;
+    int cc = -1, cn = -1, cf = -1, cp = -1, ncol = 0, lineno = 0, rc = 0;
     char *pos = buf;
     while (*pos && rc == 0) {
         char *line = pos, *nl = strchr(pos, '\n');
@@ -116,7 +143,8 @@ int attackext_parse(const uint8_t *img, size_t size, const char *text, const cha
                 if (!strcmp(cell[k], "code")) cc = k;
                 else if (!strcmp(cell[k], "name")) cn = k;
                 else if (!strcmp(cell[k], "effect_from")) cf = k;
-                else { snprintf(err, errlen, "%s:%d: unknown column '%s' (code, name, effect_from)", label, lineno, cell[k]); rc = -1; }
+                else if (!strcmp(cell[k], "palette")) cp = k;
+                else { snprintf(err, errlen, "%s:%d: unknown column '%s' (code, name, effect_from, palette)", label, lineno, cell[k]); rc = -1; }
             }
             if (rc == 0 && (cc < 0 || cn < 0 || cf < 0)) { snprintf(err, errlen, "%s:%d: the header needs the columns code, name and effect_from", label, lineno); rc = -1; }
             continue;
@@ -137,7 +165,12 @@ int attackext_parse(const uint8_t *img, size_t size, const char *text, const cha
             snprintf(err, errlen, "%s:%d: effect_from %d is not in the attack effect list", label, lineno, from); rc = -1; break;
         }
         if (g_attackext.n >= ATTACKEXT_MAX) { snprintf(err, errlen, "%s:%d: more than %d new attack codes", label, lineno, ATTACKEXT_MAX); rc = -1; break; }
+        uint16_t pal[16];
+        int hp = cp >= 0 && cell[cp][0];
+        if (hp && parse_palette(cell[cp], pal, label, lineno, err, errlen) != 0) { rc = -1; break; }
         int i = g_attackext.n++;
+        g_attackext.has_pal[i] = (uint8_t)hp;
+        if (hp) memcpy(g_attackext.pal[i], pal, sizeof pal);
         g_attackext.code[i] = (uint8_t)code;
         g_attackext.from[i] = (uint8_t)from;
         strcpy(g_attackext.name[i], cell[cn]);
@@ -176,5 +209,25 @@ int attackext_finalize(uint8_t **img, size_t *size, char *err, size_t errlen) {
     if (k < 0) return -1;
     g_attackname_extra = k + 1;
     g_attackname_len = (uint32_t)len;
+    uint8_t pb[ATTACKEXT_MAX * 32];
+    size_t pl = 0;
+    for (int i = 0; i < g_attackext.n; i++) {
+        if (!g_attackext.has_pal[i]) continue;
+        for (int c = 0; c < 16; c++) { pb[pl++] = (uint8_t)g_attackext.pal[i][c]; pb[pl++] = (uint8_t)(g_attackext.pal[i][c] >> 8); }
+    }
+    if (pl) {
+        k = lzblock_extra_add_raw(img, size, pb, pl, "attacks palettes", err, errlen);
+        if (k < 0) return -1;
+        g_attackpal_extra = k + 1;
+    }
     return 0;
+}
+
+uint32_t attackext_palette_address(int k) {
+    size_t off;
+    if (k < 0 || k >= g_attackext.n || !g_attackext.has_pal[k] || !g_attackpal_extra ||
+        lzblock_extra_offset(g_attackpal_extra - 1, &off) != 0) return 0;
+    for (int i = 0; i < k; i++) off += g_attackext.has_pal[i] ? 32 : 0;
+    off += 4;
+    return ((uint32_t)(off >> 15) << 16) | 0x8000u | (uint32_t)(off & 0x7FFF);
 }

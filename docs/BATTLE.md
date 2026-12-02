@@ -104,6 +104,12 @@ call `04:D5C4` right before; the number is an immediate in the handler, so `pal_
 the handler, not by a table. A mod that needs another palette per spell should change `effect_handler`. Verified
 (code); the palette of each handler was not listed.
 
+Palette selection, decoded (OGRE-108): every load goes through `04:D5C4` (A = number n, X = `04:DFAD + 32 * n`). The anim_arg
+path (`04:D5AC`, number from `anim_arg` or the palette script `$1D02`) then sets `$49` = 4 at `04:D5AF` and copies 32 bytes; the
+7 handlers call `04:D5C4` through `JSR $1199` and `03:B2E2` reads `04:X` into `7F:76A0`. ICECLOUD loads n = 4 on both paths
+(`--trace-call 04:D5C4`, A = 4 from `04:D5AE` and from the handler at `03:B113`). A new attack code with a palette
+(`[attacks]`, MODDING.md) serves its own row at `04:D5AF` and `03:B2E2` when n is the `anim_arg` of its `effect_from` row.
+
 Other code lists seen (not exported): `03:AA20` 13 codes (`03:A8B9`) with a byte per code at `03:AA2E` -> `$1D0B`;
 `03:A593` code list (`03:A5AD`, handler `03:A671`); `03:937E` list (digits, `S T , - M`: a text/number list for the
 FF branch of the name lookup); `01:E3F3[class]` timer (`03:A89F`); `01:E1xx` tables read at `03:93D3`, `03:94F5`.

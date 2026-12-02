@@ -84,6 +84,30 @@ int main(void) {
     CHECK(bad(img, size, "code\tname\teffect_from\n255\tX\t65\n", "a.tsv:2: code '255' is not a number in 1..254"));
     CHECK(bad(img, size, "code\tname\n200\tX\n", "a.tsv:1: the header needs the columns"));
     CHECK(bad(img, size, "code\tname\teffect_from\n200\tX\n", "a.tsv:2: 2 cells, the header has 3"));
+
+    // own effect palette (OGRE-108): 16 colours "#RRGGBB" in the palette column, stored in a second added block
+    {
+        const char *c16 = "#000000 #080808 #101010 #181818 #202020 #282828 #303030 #383838 #404040 #484848 #505050 #585858 #606060 #686868 #707070 #FFFFFF";
+        char tsv[400];
+        free(img);
+        img = make_image(size = 0x100000);
+        lzblock_extra_reset();
+        attackname_reset();
+        snprintf(tsv, sizeof tsv, "code\tname\teffect_from\tpalette\n200\tA\t65\t\n201\tB\t66\t%s\n", c16);
+        CHECK(attackext_parse(img, size, tsv, "a.tsv", err, sizeof err) == 0);
+        CHECK(!g_attackext.has_pal[0] && g_attackext.has_pal[1] && g_attackext.pal[1][0] == 0 && g_attackext.pal[1][1] == 0x0421 &&
+              g_attackext.pal[1][15] == 0x7FFF);
+        CHECK(attackext_finalize(&img, &size, err, sizeof err) == 0 && g_attackpal_extra != 0);
+        uint32_t pa = attackext_palette_address(1);
+        size_t po = (size_t)(pa >> 16) << 15 | (pa & 0x7FFF);
+        CHECK(attackext_palette_address(0) == 0 && pa != 0 && img[po + 2] == 0x21 && img[po + 3] == 0x04 && img[po + 30] == 0xFF && img[po + 31] == 0x7F);
+        snprintf(tsv, sizeof tsv, "code\tname\teffect_from\tpalette\n200\tA\t65\t%s\n", "#000000 #080808");
+        CHECK(bad(img, size, tsv, "a.tsv:2: palette has 2 colours, expected 16"));
+        snprintf(tsv, sizeof tsv, "code\tname\teffect_from\tpalette\n200\tA\t65\t%s #000000\n", c16);
+        CHECK(bad(img, size, tsv, "a.tsv:2: palette has 17 colours, expected 16"));
+        snprintf(tsv, sizeof tsv, "code\tname\teffect_from\tpalette\n200\tA\t65\t#GG0000 %s\n", c16 + 8);
+        CHECK(bad(img, size, tsv, "a.tsv:2: palette colour '#GG0000' is not a colour"));
+    }
     free(img);
     return g_failures != 0;
 }

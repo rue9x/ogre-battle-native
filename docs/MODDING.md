@@ -422,14 +422,19 @@ file = attacks.tsv
 | `code` | the new attack code 1..254 (decimal), the `attack_front` / `attack_back` value of a class. It must not be in the `attack_names` list or the `attack_effect` list |
 | `name` | the battle name, 1..10 bytes (the width of the box) |
 | `effect_from` | an original code of the `attack_effect` list whose effect the new code plays: its effect row (`kind`, `anim_arg`, `anim_flags`) and, if the code has one, its `effect_handler` |
+| `palette` | optional: 16 colours `#RRGGBB`, space separated (the colours c0..c15 of a `pal_effect` row, BG2 palette 3). Empty or no column: the effect keeps the palette of `effect_from` |
 
 The first line names the columns; `#` lines and blank lines are skipped. Errors name file and line: a code an original
 attack uses, a code defined twice, an `effect_from` that is not in the effect list, a name that is empty or longer than 10
-bytes. At most 32 new codes. Damage, element, magic or physical and the targets follow the bits of the code (BATTLE.md
+bytes, a palette with other than 16 colours or a value that is not `#RRGGBB`. At most 32 new codes. Damage, element, magic or physical and the targets follow the bits of the code (BATTLE.md
 section 1), so pick a code whose bits match `effect_from` (103 for 102). The names are stored behind the 54 originals in
 the added area (as for long attack names) and three engine hooks (`03:9273` name scan, `03:93B3` effect scan, `03:AAAB`
 handler scan) read them; they are only installed when a mod has `[attacks]`. Example: `examples/mods/new-attack`
-(code 103, ICE FANG, plays ICECLOUD). A new effect handler, animation, graphics or palette is not possible.
+(code 103, ICE FANG, plays ICECLOUD in red and orange). The rows of the palettes are stored in a second added block and two
+more hooks (`04:D5AF`, `03:B2E2`, only installed when a row has a palette) copy them instead of the `pal_effect` row, only
+for a new code with a palette and only when the palette number loaded is the `anim_arg` of the `effect_from` row; the
+original code keeps the original row (docs/GRAPHICS.md 3.6). Limit: an effect handler that loads another palette number than
+`anim_arg` of its row keeps that colour set. A new effect handler, animation or graphics is not possible.
 
 ### attack_names (54 rows)
 
