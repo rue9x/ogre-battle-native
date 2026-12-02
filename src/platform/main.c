@@ -175,9 +175,9 @@ int main(int argc, char **argv) {
                                            0x89, 0xA4, 0x00, 0x06, 0x00, 0x09, 0x88, 0x00};
             unsigned x, y, st, sel;
             if (sscanf(argv[++i], "%u,%u,%x,%x", &x, &y, &st, &sel) == 4) {
-                g_place34.enabled = 1; g_place34.x = (uint8_t)x; g_place34.y = (uint8_t)y;
-                memcpy(g_place34.label, lake, sizeof lake); g_place34.label_len = sizeof lake;
-                g_place34.state_addr = st; g_place34.select_addr = sel;
+                g_place[0].enabled = 1; g_place[0].x = (uint8_t)x; g_place[0].y = (uint8_t)y;
+                memcpy(g_place[0].label, lake, sizeof lake); g_place[0].label_len = sizeof lake;
+                g_place[0].state_addr = st; g_place[0].select_addr = sel;
             }
         }
         else if (!strcmp(argv[i], "--trace-lz")) do_trace_lz = 1;

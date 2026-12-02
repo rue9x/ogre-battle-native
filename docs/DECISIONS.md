@@ -86,6 +86,8 @@ when no place is enabled.
 windows, clear flag and unlock rule, and the active flag holds the index + 1. The first keeps object 32; the second is object 34 (above), started
 through `g_place34.on_select`. The cost of a third is another world-map object plus a place hook; the maximum is `STAGEEXT_MAX`.
 
+**Amended (OGRE-109): three new stages.** The place hooks of `place34.c` are per place (`g_place[PLACE_MAX]`, object 34 + i, label frame `$80` + i, label window `01:6000 + $80 * i`), not copied: each hook loops over the enabled places. Stage 32 is object 35. Its two bytes are the last free event-flag bytes, `7E:8F26` (clear flag) and `7E:8F27` (marker state); `7E:8F28` on is the palette mirror. They are free because the per-stage bytes of ids 30 and 31 end at `8F25` and nothing else uses `8F26..8F27` (event flags `0x21E`, `0x21F`, saved with the game). Original stages store their flags where they did, so no move was needed. A fourth stage has no free bytes there.
+
 **The story of the stage (OGRE-71):** the same alias serves more of the per-stage tables, each through a shadow row of the base stage and
 a window: the dialogue block pointer (`00:FEB3`), the script pointers and lists (`07:8782`, `07:87BE`, `07:84AE`, `07:87FA`), the town list
 (`05:D227`) with names in bank 09, the shop rows (`07:CACA`), the music type (`05:D443`) and one row of `scene_music`. The scripts, the

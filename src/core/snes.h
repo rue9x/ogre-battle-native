@@ -50,18 +50,20 @@ void stageov_install(void);         // after the mods are applied
 void stageov_mem_init(void);        // at the end of mem_init
 int stageov_try(uint32_t a, uint8_t *out);
 
-// World-map place object 34 (OGRE-105, src/core/place34.c). Set up before place34_install; `enabled` = 0 leaves the map as it is.
-#define PLACE34_FRAME 0x80              // label frame of object 34 (the original uses frames 1..52)
-#define PLACE34_LABEL_BASE 0x6000u      // the label list is read from here in bank 01 (unmapped on the cartridge)
+// World-map place objects 34 and 35 (OGRE-105, OGRE-109, src/core/place34.c). Set up before place34_install; `enabled` = 0 leaves the map as it is.
+#define PLACE_MAX 2                     // places: object 34 + i, stage number 31 + i
+#define PLACE_FRAME 0x80                // label frame of place i is PLACE_FRAME + i (the original uses frames 1..52)
+#define PLACE_LABEL_BASE 0x6000u        // the label list of place i is read from here + 0x80 * i in bank 01 (unmapped on the cartridge)
+#define PLACE_LABEL_SIZE 0x80u
 typedef struct {
     int enabled;
     uint8_t x, y;                       // position of the place on the scroll (like a row of the `locations` table)
-    uint8_t label[128];                  // label list, format of docs/CAMPAIGN.md section 3
+    uint8_t label[PLACE_LABEL_SIZE];    // label list, format of docs/CAMPAIGN.md section 3
     int label_len;
     uint32_t state_addr;                // WRAM byte holding the marker state: 0 hidden, 1 selectable, 2 cleared
     uint32_t select_addr;               // WRAM byte counted up when the place is selected (0 = none)
 } Place34;
-extern Place34 g_place34;
+extern Place34 g_place[PLACE_MAX];
 void place34_install(void);
 int place34_try(uint32_t a, uint8_t *out);
 // Ending selection rules (src/core/endov.c): replaces the selector 05:B932 when a mod has [endings].

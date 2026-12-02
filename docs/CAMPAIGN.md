@@ -72,7 +72,7 @@ Table `locations` (`x`, `y`, row = stage + 1).
 - verified (game): stage 0 = (240,104). A mod that moves it to (120,90) moves the location marker on the scroll (screenshot, section 6). The marker is drawn at screen x = x - 40, y about y + 5; the cursor still starts at its old place.
 - `$0441,Y` = `$20` is the initial screen x (rewritten by the scroll loop). The object slots are decoded in 3.1.
 
-### 3.1 The object slots and object 34 (OGRE-105)
+### 3.1 The object slots and objects 34 and 35 (OGRE-105, OGRE-109)
 
 The scroll's objects live in arrays indexed by object number, 48 slots (0..47) each: byte arrays of 48 entries at `$0320 + 0x30 * k`, word
 arrays at `$0440` and `$04A0` (96 bytes each). Grade: verified (game, a dump of the world map) unless marked code.
@@ -98,24 +98,24 @@ The three fixed-bound loops, with X = object, Y = 2 * object:
 - `04:B55A..B58A` scroll, objects 3..32: screen x = (`$03B0,X` bit 0, `$0440,Y`) minus the scroll word `$80`; type = `$42` when it is in `$28..$D7`, else 0 (hidden).
 - `04:B620..B67A` markers (not an object loop but the same shape): per stage 28..0 the state `7F:7000 + stage` (0 hidden, 1 selectable, 2 cleared) sets frame, `$0350` etc. of object stage + 3.
 
-**Object 34** is the 35th object: slot 34 is unused on the map (all arrays are 0 there). It is served by native hooks (`src/core/place34.c`, `Place34` in
+**Object 34** is the 35th object: slot 34 is unused on the map (all arrays are 0 there). **Object 35** (OGRE-109) is the same with slot 35, label frame `$81`, state byte `7F:7020` and label window `01:6080`: the hooks loop over the places (`g_place[PLACE_MAX]`, place i = object 34 + i). It is served by native hooks (`src/core/place34.c`, `Place34` in
 `src/core/snes.h`; nothing is written to the image; with no place enabled no hook is registered and the map is the original). The hooks run
-right after each loop and do for object 34 what the loop does for the others:
+right after each loop and do for each place what the loop does for the others (the table names object 34; object 35 is the same with its own slot):
 
 | Hook | Does |
 |---|---|
 | `04:83B8` (after the set-up loop) | clears slot 34 of the 12 byte arrays, type `$42`, x, `$0441` = `$20`, y |
-| `04:B557` (after the selection loop) | the same test as the loop (6 pixels); a hit sets `$0412` to `PLACE34_FRAME` = `$80` |
+| `04:B557` (after the selection loop) | the same test as the loop (6 pixels); a hit sets `$0412` to `PLACE_FRAME` + i = `$80` (object 34), `$81` (object 35) |
 | `04:B58C` (after the scroll loop) | screen x and visibility like the loop; rebuilds the marker when the state changed, so the marker follows the flag live |
-| `04:B67D` (after the marker loop) | `7F:701F` = state (stage 31 of the array, never read by the original) and the marker like `04:B622..B67A` |
-| `04:AC14` (A on a label frame) | `PLACE34_FRAME`: counts the selection and returns (RTS, like "no label"); other frames go to the earlier hook or the original |
-| `01:81BD` (an object is drawn) | the label frame `$80`: reads the list pointer from the place's own list in a window at `01:6000` instead of the frame table (the table has frames 1..52; frames 42..44 and 50..52 are used by the original, so the new frame is far above them) |
+| `04:B67D` (after the marker loop) | `7F:701F` / `7F:7020` = state (stages 31, 32 of the array, never read by the original) and the marker like `04:B622..B67A` |
+| `04:AC14` (A on a label frame) | `PLACE_FRAME` + i: counts the selection and returns (RTS, like "no label"); other frames go to the earlier hook or the original |
+| `01:81BD` (an object is drawn) | a label frame `$80` + i: reads the list pointer from the place's own list in a window at `01:6000` + `$80` * i instead of the frame table (the table has frames 1..52; frames 42..44 and 50..52 are used by the original, so the new frame is far above them) |
 
 The draw order needs no entry: `$0770` already holds 0..`$2F`, so slot 34 is drawn like the others. The slot arrays other than the ones above
 are not touched for object 34. The label list format is the one of section 4 (`00 X Y`, pieces `89 tile16 dx dy`, last piece `09 tile16`).
 Test: in game `place34` (`tests/run_place34_check.py`, option `--test-place34 X,Y,STATE,SELECT`: object 34 at (X, Y), label "LAKE", marker state from
 the WRAM byte STATE, selections counted in SELECT): hidden at state 0, marker and label at 1 (screenshot), A counted without starting a stage,
-cleared marker at 2, off-screen hidden, no option = empty slot, recompiled and interpreted hashes equal. The second new stage uses it (OGRE-86, section 7).
+cleared marker at 2, off-screen hidden, no option = empty slot, recompiled and interpreted hashes equal. The second and third new stages use it (OGRE-86, OGRE-109, section 7).
 
 ### Stage link table (what clearing a stage makes selectable) - verified (game)
 
@@ -310,7 +310,7 @@ at Peace", closing line "And so the kingdom was born, and the hero walked away."
 
 ## 7. Adding a stage (OGRE-68)
 
-A mod can add up to two stages, ids 30 and 31, with the `[new_stage]` section (docs/MODDING.md "New stages", example
+A mod can add up to three stages, ids 30, 31 and 32, with the `[new_stage]` section (docs/MODDING.md "New stages", example
 `examples/mods/new-stage`). Why this way and not by growing the tables: docs/DECISIONS.md D6. Grades as above.
 
 ### 7.1 Survey: where the stage number is used
@@ -341,26 +341,27 @@ Stages are numbered 0..29 in `$15FC`. Everything below is indexed by it.
 Consequences: no table is indexed by a stage count that can be raised, and the flag array is full. A real stage number 30 would need a
 hook at each of the loader's 12 reads, the map and graphics records, the title card, 12 flag sites and the save packing.
 
-**Two stages (OGRE-86).** The overlay is per stage: `g_stageext[0]` is id 30 and `g_stageext[1]` is id 31, each with its own shadow rows,
-windows, flags and unlock rule. `[new_stage]` takes `id = 30` (default) or `id = 31`; ids are used in order (31 needs 30), a duplicate id,
-an id above 31 or a bad `base` is an error naming the file and line. The base stages may be the same. What differs per stage:
+**Three stages (OGRE-86, OGRE-109).** The overlay is per stage: `g_stageext[0]` is id 30, `g_stageext[1]` id 31 and `g_stageext[2]` id 32, each with its own shadow rows,
+windows, flags and unlock rule. `[new_stage]` takes `id = 30` (default), `31` or `32`; ids are used in order (31 needs 30, 32 needs 31), a duplicate id,
+an id above 32 or a bad `base` is an error naming the file and line. The base stages may be the same. What differs per stage:
 
-| | id 30 | id 31 |
-|---|---|---|
-| place on the world map | object 32 (the hidden location of stage 29), rows 30 of `locations` / `location_labels` | object 34 (`place34`): `x`, `y` and `label` are required in the stage file; the label list is served at `01:6000` |
-| label frame | 40 | `$80` (`PLACE34_FRAME`), A starts stage 31 (the hook of `stageov.c` at `04:AC14` handles it before `place34`'s) |
-| `$15FC` for the cursor routine `04:ABAC` | 29 | 31 (object 34 = stage 31 + 3) |
-| clear flag of the stage | `7E:8F20` | `7E:8F24` (event flag `0x21C`) |
-| marker state | `7F:701D` | `7F:701F` (written by the original marker loop for 30; for 31 by `place34` from `7E:8F25`, event flag `0x21D`) |
-| active flag `7E:8F1F` | 1 | 2 |
+| | id 30 | id 31 | id 32 |
+|---|---|---|---|
+| place on the world map | object 32 (the hidden location of stage 29), rows 30 of `locations` / `location_labels` | object 34 (`place34`): `x`, `y` and `label` are required in the stage file; the label list is served at `01:6000` | object 35 (`place34`), same rules, label at `01:6080` |
+| label frame | 40 | `$80` (`PLACE_FRAME`), A starts stage 31 (the hook of `stageov.c` at `04:AC14` handles it before `place34`'s) | `$81`, A starts stage 32 |
+| `$15FC` for the cursor routine `04:ABAC` | 29 | 31 (object 34 = stage 31 + 3) | 32 (object 35) |
+| clear flag of the stage | `7E:8F20` | `7E:8F24` (event flag `0x21C`) | `7E:8F26` (event flag `0x21E`) |
+| marker state | `7F:701D` | `7F:701F` (written by the original marker loop for 30; for 31 by `place34` from `7E:8F25`, event flag `0x21D`) | `7F:7020` (by `place34` from `7E:8F27`, event flag `0x21F`) |
+| active flag `7E:8F1F` | 1 | 2 | 3 |
 
 The active flag, the "saved base flag" `7E:8F21`, the opening and cursor bytes are shared: only one new stage is played at a time (the
 cursor byte holds the index + 1 of the stage the cursor goes to). Windows (`6000..7FFF`) are served from the active stage's data.
-Test: in game `new_stages` (`tests/run_new_stages_check.py`), unit `stageext` (ids, duplicates, gap, label).
+**Flag bytes of stage 32 (OGRE-109).** Stage 32 takes `7E:8F26` (clear flag) and `7E:8F27` (marker state). They are free: the event flags `0x21E` and `0x21F` are not used by the game or the overlay, and the next byte, `7E:8F28`, starts the palette mirror, which the test checks is unchanged. The flags of the original stages are not moved. A fourth stage would need new flag bytes elsewhere.
+Test: in game `new_stages` (`tests/run_new_stages_check.py`: three stages unlock, are selected, load and are cleared), unit `stageext` (ids, duplicates, gap, id 33, label).
 
 ### 7.2 What a new stage is
 
-A new stage (id 30 or 31) is a **copy of a base stage** (`base`, 0..29): while it is played `$15FC` is the base stage, so the stage loader,
+A new stage (id 30, 31 or 32) is a **copy of a base stage** (`base`, 0..29): while it is played `$15FC` is the base stage, so the stage loader,
 the towns, music, scripts, rules and the clear test all read the base stage's tables. A mod replaces:
 
 | Part | How | Grade |

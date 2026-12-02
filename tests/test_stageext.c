@@ -303,8 +303,21 @@ int main(void) {
           stageext_window(&g_stageext[1], 0x11, g_stageext[1].name_ptr, &nv) && nv == 'B');
     CHECK(stageext_load(dir, "mods/t/c.ini", s31, 31, "mods/t/mod.ini:15", err, sizeof err) != 0 && strstr(err, "mod.ini:15") &&
           strstr(err, "id 31 is already defined") && strstr(err, "mod.ini:9"));
-    CHECK(stageext_load(dir, "mods/t/c.ini", s31, 32, "mods/t/mod.ini:15", err, sizeof err) != 0 && strstr(err, "mod.ini:15") &&
-          strstr(err, "id 32 is not allowed") && strstr(err, "30..31"));
+    CHECK(stageext_load(dir, "mods/t/c.ini", s31, 33, "mods/t/mod.ini:15", err, sizeof err) != 0 && strstr(err, "mod.ini:15") &&
+          strstr(err, "id 33 is not allowed") && strstr(err, "30..32"));
+    // OGRE-109: the third new stage, id 32, with its own place
+    const char *w3 = "mods/t/mod.ini:15";
+    const char *s32 = "[stage]\nbase = 3\nname = C\ntitle = Three\nx = 100\ny = 60\nlabel = @39 A6:6 80:6 A4:6 88\n";
+    CHECK(stageext_load(dir, "mods/t/c.ini", s32, 32, w3, err, sizeof err) == 0 && g_stageext[2].defined && g_stageext[2].id == 32);
+    CHECK(stageext_finalize_all(NULL, NULL, err, sizeof err) == 0 && g_stageext[2].labelbin_len > 3);
+    CHECK(stageext_window(&g_stageext[2], 0x11, g_stageext[2].name_ptr, &nv) && nv == 'C');
+    CHECK(stageext_load(dir, "mods/t/c.ini", s32, 32, "mods/t/mod.ini:21", err, sizeof err) != 0 && strstr(err, "mod.ini:21") &&
+          strstr(err, "id 32 is already defined") && strstr(err, "mod.ini:15"));
+    stageext_reset();
+    CHECK(stageext_load(dir, "mods/t/a.ini", s30, 30, w1, err, sizeof err) == 0 && stageext_load(dir, "mods/t/c.ini", s32, 32, w3, err, sizeof err) == 0);
+    CHECK(stageext_finalize_all(NULL, NULL, err, sizeof err) != 0 && strstr(err, "mod.ini:15") && strstr(err, "needs id 31"));   // a gap: 32 without 31
+    stageext_reset();
+    CHECK(stageext_load(dir, "mods/t/a.ini", s30, 30, w1, err, sizeof err) == 0 && stageext_load(dir, "mods/t/b.ini", s31, 31, w2, err, sizeof err) == 0);
     CHECK(stageext_load(dir, "mods/t/c.ini", s31, 29, "mods/t/mod.ini:15", err, sizeof err) != 0 && strstr(err, "id 29"));
     stageext_reset();
     CHECK(stageext_load(dir, "mods/t/b.ini", s31, 31, w2, err, sizeof err) == 0);       // a gap: 31 without 30

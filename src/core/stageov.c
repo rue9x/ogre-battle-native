@@ -47,16 +47,18 @@ int g_stageov_on;
 #define RET_OPEN_2 0x7FF2u
 #define RET_OPEN_3 0x7FF4u
 
-// The new stage being played: 0 or 1 (the active flag holds index + 1). The first stage stands in while none is active.
+// The new stage being played: 0..STAGEEXT_MAX-1 (the active flag holds index + 1). The first stage stands in while none is active.
 static int cur_idx(void) {
     uint8_t a = g_wram[STAGEEXT_FLAG_ACTIVE];
     return a >= 1 && a <= STAGEEXT_MAX ? a - 1 : 0;
 }
 static inline const StageExt *sx(void) { return &g_stageext[cur_idx()]; }
-static const uint32_t cleared_flag[STAGEEXT_MAX] = { STAGEEXT_FLAG_CLEARED, STAGEEXT_FLAG_CLEARED2 };
+static const uint32_t cleared_flag[STAGEEXT_MAX] = { STAGEEXT_FLAG_CLEARED, STAGEEXT_FLAG_CLEARED2, STAGEEXT_FLAG_CLEARED3 };
+// The marker state byte of the places (stage index 1 and 2 are the places of objects 34 and 35; index 0 uses the state array).
+static const uint32_t state_flag[STAGEEXT_MAX] = { 0, STAGEEXT_FLAG_STATE2, STAGEEXT_FLAG_STATE3 };
 // The stage number the world map gives to the object of each stage (object = stage + 3): 29 is the hidden location of
-// the original (object 32), 31 is the engine's object 34.
-static const uint8_t virtual_stage[STAGEEXT_MAX] = { NEW_STAGE_VIRTUAL, 31 };
+// the original (object 32), 31 and 32 are the engine's objects 34 and 35.
+static const uint8_t virtual_stage[STAGEEXT_MAX] = { NEW_STAGE_VIRTUAL, 31, 32 };
 
 // Start new stage idx in place of its base stage: the original code at 04:AC1A goes on to start the base stage.
 static int start_stage(int idx) {
@@ -74,10 +76,11 @@ static int start_stage(int idx) {
     return 1;
 }
 
-// 04:AC14 (m1 x0): A = $0412, the label frame of the location under the cursor. 11 + stage is the frame. The second new
-// stage's place (object 34) has the frame PLACE34_FRAME.
+// 04:AC14 (m1 x0): A = $0412, the label frame of the location under the cursor. 11 + stage is the frame. The place of new
+// stage index k >= 1 (object 33 + k) has the frame PLACE_FRAME + k - 1.
 static int hk_start(void) {
-    if (g_stageext[1].defined && (uint8_t)cpu.a == PLACE34_FRAME) return start_stage(1);
+    int k = (uint8_t)cpu.a - PLACE_FRAME + 1;
+    if (k >= 1 && k < STAGEEXT_MAX && g_stageext[k].defined) return start_stage(k);
     if ((uint8_t)(cpu.a - STAGE_FRAME_BASE) != NEW_STAGE_VIRTUAL) return 0;
     return start_stage(0);
 }
@@ -129,10 +132,10 @@ static uint8_t place_state(int idx) {
 }
 
 // 04:B620 (m1 x1): `LDX #$1C` of the loop that sets the marker of each stage from the state array. Set the state of the
-// new stage's object first and start the loop one stage higher. The second stage's place is object 34, whose marker is
-// built by place34 from the byte STAGEEXT_FLAG_STATE2.
+// new stage's object first and start the loop one stage higher. The other stages' places are objects 34 and 35, whose markers
+// are built by place34 from the bytes STAGEEXT_FLAG_STATE2 and STAGEEXT_FLAG_STATE3.
 static int hk_states(void) {
-    g_wram[STAGEEXT_FLAG_STATE2] = place_state(1);
+    for (int k = 1; k < STAGEEXT_MAX; k++) g_wram[state_flag[k]] = place_state(k);
     g_wram[STATE_ARRAY + NEW_STAGE_VIRTUAL] = place_state(0);
     cpu.x = NEW_STAGE_VIRTUAL;
     cpu.pc = 0xB622;                    // LDA long,X $7F7000
@@ -224,15 +227,17 @@ void stageov_install(void) {
     }
     hook_register(HOOK_KEY(5, 0x83A8, 1, 0), hk_towns_load, "new_stage_towns_load");
     hook_register(HOOK_KEY(5, 0x83EF, 1, 0), hk_towns_save, "new_stage_towns_save");
-    if (g_stageext[1].defined) {        // the second stage's place: object 34 (place34), selected through its own frame
-        const StageExt *x = &g_stageext[1];
-        g_place34.enabled = 1;
-        g_place34.x = (uint8_t)x->x;
-        g_place34.y = (uint8_t)x->y;
-        memcpy(g_place34.label, x->labelbin, (size_t)x->labelbin_len);
-        g_place34.label_len = x->labelbin_len;
-        g_place34.state_addr = STAGEEXT_FLAG_STATE2;
-        g_place34.select_addr = 0;
+    for (int k = 1; k < STAGEEXT_MAX; k++) {    // the places of the other stages: objects 34, 35 (place34), selected through their own frames
+        const StageExt *x = &g_stageext[k];
+        if (!x->defined) continue;
+        Place34 *p = &g_place[k - 1];
+        p->enabled = 1;
+        p->x = (uint8_t)x->x;
+        p->y = (uint8_t)x->y;
+        memcpy(p->label, x->labelbin, (size_t)x->labelbin_len);
+        p->label_len = x->labelbin_len;
+        p->state_addr = state_flag[k];
+        p->select_addr = 0;
     }
 }
 
