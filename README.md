@@ -111,6 +111,7 @@ into controller presses:
 | Screen | Game routine | Module |
 |---|---|---|
 | Title: New Game / Continue | `05:B1F8` | `src/game/title_screen.c` |
+| Before the title: publisher text (click ends the hold), copyright text, logo and castle scenes, story scroll (a click ends them like a pressed button) | `10:96EB`, `07:8166`, `05:B17F`, `07:E0E9` | `src/game/title_screen.c` |
 | Save-slot list (DATA LOAD) | `04:B905` | `src/game/save_slots.c` |
 | Name entry grid | `04:EA8F` | `src/game/name_entry.c` |
 | Text windows: dialogue choices (Tarot questions, yes/no, unit lists, battle plan and Tarot lists, shop item lists, ...) | `00:E8C7` | `src/game/text_engine.c` |
