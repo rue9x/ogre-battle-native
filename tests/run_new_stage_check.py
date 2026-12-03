@@ -251,11 +251,14 @@ check(w2[0x1723] == 1 and w2[0x1724] == 0, "the base stage's own flag is back ($
 check(w2[OBJ_STATE] == 2, "the new stage's marker shows cleared (7F:701D = 2)")
 check(w2[0x412] == 40 and w2[0x15FC] == 1, "the world-map cursor sits on the new stage (label frame %d), $15FC is the base again" % w2[0x412])
 srm = open(os.path.join(usr, "ogre.srm"), "rb").read() if os.path.exists(os.path.join(usr, "ogre.srm")) else b""
-check(len(srm) == 8192 and srm[0xA5B] & 1 == 1 and srm[0xA5D] == 0xC0, "the Data Save has the overlay's active flag and both stage flags")
+side = open(os.path.join(usr, "ogre.srm.mods")).read() if os.path.exists(os.path.join(usr, "ogre.srm.mods")) else ""
+check(len(srm) == 8192 and srm[0xA5D] == 0xC0 and "slot 0 new_stage.played 1\n" in side,
+      "the Data Save has both stage flags in the slot and the played number in the sidecar (OGRE-129; %r, A5D %02X)" % (side, srm[0xA5D] if srm else 0))
 # Continue: title, Continue, slot 1
 load_user = os.path.join(tmp, "user_load")
 os.makedirs(load_user)
 shutil.copy(os.path.join(usr, "ogre.srm"), os.path.join(load_user, "ogre.srm"))
+shutil.copy(os.path.join(usr, "ogre.srm.mods"), os.path.join(load_user, "ogre.srm.mods"))
 out = os.path.join(tmp, "load")
 os.makedirs(out)
 script = os.path.join(out, "script")

@@ -12,13 +12,19 @@
 // The clear flag of the base stage ($1723 + base) is swapped while the new stage is played: the new stage's own flag is
 // put there at the start and taken out again when the world map opens, so the title card ("SCENE n" the first time),
 // the stage-clear code and the event opcodes see the new stage's own state. The overlay keeps its state in the event flags
-// 0x217..0x21F (7E:8F1F..8F27), which are saved with the game (stageext.h).
+// 0x217..0x21F (7E:8F1F..8F27) while the game runs (stageext.h). They do not go into ogre.srm: the game's save routine packs
+// them into the slot, so the engine takes them out for the length of the save and keeps them in the sidecar file instead
+// (src/res/modsave.h, OGRE-129), and puts them back when the slot is loaded.
 //
 //   04:AC14  world map, the cursor rests on a location and A is pressed: A = label frame; frame 40 is the location of
 //            object 32 (stage 29's hidden location, the new stage's): start the new stage (the original code goes on to
 //            start the base stage)
 //   04:B5AA  the world map opens: take the new stage out of the base stage's flag
 //   04:ABAC  the world map puts the cursor on a location: the new stage's own location after the new stage
+//   00:8146  the game saves slot A: write the state to the sidecar entries of the slot, keep the flag bytes out of the slot
+//   00:81D2  the slot data is copied: put the flag bytes back
+//   00:8202 / 00:827A  the game loads slot A: after the load, the flag bytes come from the sidecar entries of the slot (a slot with
+//            no entries keeps what the load gave: a save made before the sidecar has the flags in the slot)
 //   04:B620  the stage markers are drawn: set the state of object 32 (0 hidden, 1 selectable, 2 cleared) from the
 //            unlock rule and let the original loop treat it like the markers of stages 0..28
 //
@@ -33,6 +39,7 @@
 #include <string.h>
 #include "cpu.h"
 #include "hooks.h"
+#include "res/modsave.h"
 #include "res/stageext.h"
 #include "snes.h"
 
@@ -211,6 +218,56 @@ static int hk_towns_save(void) {
     return 1;
 }
 
+// Save and load of the game's slots (00:8146 saves slot A, 00:8202 loads it; the slot data is copied by the loop that ends at 00:81D2
+// and 00:827A). The flag bytes are the nine bytes of FLAG_BYTES; the sidecar keys are named after the stage ids.
+#define KEY_PLAYED "new_stage.played"
+static const uint32_t flag_bytes[9] = { STAGEEXT_FLAG_PLAYED0, STAGEEXT_FLAG_PLAYED1, STAGEEXT_FLAG_PLAYED2, STAGEEXT_FLAG_CLEARED, STAGEEXT_FLAG_CLEARED2,
+                                        STAGEEXT_FLAG_CLEARED3, STAGEEXT_FLAG_CLEARED4, STAGEEXT_FLAG_CLEARED5, STAGEEXT_FLAG_CLEARED6 };
+static uint8_t save_stash[9];
+static int save_stashed;
+static int load_slot = -1;
+
+static void cleared_key(char *k, size_t n, int idx) { snprintf(k, n, "new_stage.%d.cleared", STAGEEXT_ID + idx); }
+
+static int hk_save_begin(void) {
+    int slot = (uint8_t)cpu.a;
+    if (slot >= MODSAVE_SLOTS) return 0;
+    char key[MODSAVE_KEY];
+    modsave_put(slot, KEY_PLAYED, played());
+    for (int i = 0; i < STAGEEXT_MAX; i++) {
+        cleared_key(key, sizeof key, i);
+        modsave_put(slot, key, g_wram[cleared_flag[i]] & 1);
+    }
+    for (int i = 0; i < 9; i++) { save_stash[i] = g_wram[flag_bytes[i]]; g_wram[flag_bytes[i]] = 0; }
+    save_stashed = 1;
+    return 0;
+}
+
+static int hk_save_end(void) {
+    if (!save_stashed) return 0;
+    save_stashed = 0;
+    for (int i = 0; i < 9; i++) g_wram[flag_bytes[i]] = save_stash[i];
+    return 0;
+}
+
+static int hk_load_begin(void) {
+    load_slot = (uint8_t)cpu.a < MODSAVE_SLOTS ? (uint8_t)cpu.a : -1;
+    return 0;
+}
+
+static int hk_load_end(void) {
+    int n, slot = load_slot;
+    load_slot = -1;
+    if (slot < 0 || !modsave_get(slot, KEY_PLAYED, &n)) return 0;
+    char key[MODSAVE_KEY];
+    set_played(n >= 0 && n <= STAGEEXT_MAX ? n : 0);
+    for (int i = 0; i < STAGEEXT_MAX; i++) {
+        cleared_key(key, sizeof key, i);
+        g_wram[cleared_flag[i]] = modsave_get(slot, key, &n) && n == 1;
+    }
+    return 0;
+}
+
 static void reg_all(uint32_t bank, uint32_t addr, HookFn fn, const char *name) {
     for (int m = 0; m < 2; m++)
         for (int x = 0; x < 2; x++) hook_register(HOOK_KEY(bank, addr, m, x), fn, name);
@@ -235,6 +292,10 @@ void stageov_install(void) {
         reg_all(5, RET_OPEN_2, hk_open_2, "new_stage_opening_2");
         reg_all(5, RET_OPEN_3, hk_open_3, "new_stage_opening_3");
     }
+    reg_all(0, 0x8146, hk_save_begin, "new_stage_save_begin");
+    reg_all(0, 0x81D2, hk_save_end, "new_stage_save_end");
+    reg_all(0, 0x8202, hk_load_begin, "new_stage_load_begin");
+    reg_all(0, 0x827A, hk_load_end, "new_stage_load_end");
     hook_register(HOOK_KEY(5, 0x83A8, 1, 0), hk_towns_load, "new_stage_towns_load");
     hook_register(HOOK_KEY(5, 0x83EF, 1, 0), hk_towns_save, "new_stage_towns_save");
     for (int k = 1; k < STAGEEXT_MAX; k++) {    // the places of the other stages: objects 34..37 (place34), selected through their own frames

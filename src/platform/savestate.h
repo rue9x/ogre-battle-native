@@ -2,7 +2,8 @@
 #pragma once
 #include <stdint.h>
 
-// Load <user>/ogre.srm into SRAM (unless disabled). When disabled, sram_save() does nothing.
+// Load <user>/ogre.srm into SRAM and its sidecar <user>/ogre.srm.mods into g_modsave (src/res/modsave.h; unless disabled). When disabled,
+// sram_save() does nothing. sram_save() writes the sidecar only when a mod keeps state in it (or the file was there).
 void sram_init(int disabled);
 void sram_save(void);
 uint32_t sram_sum(void);   // detects changes so SRAM is only written when it differs

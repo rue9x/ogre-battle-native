@@ -232,19 +232,65 @@ def save_continue(n, route, cleared, obj, below, name):
     check(w[0x1723] == 1 and w[0x1724] == 0, "the base stage's own flag is back ($1724 = %d)" % w[0x1724])
     check(w[PALETTE_MIRROR:PALETTE_MIRROR + 32] == w0[PALETTE_MIRROR:PALETTE_MIRROR + 32], "stage %d's flags leave the palette mirror 8F28.. as it was" % n)
     srm = open(os.path.join(usr, "ogre.srm"), "rb").read() if os.path.exists(os.path.join(usr, "ogre.srm")) else b""
-    check(len(srm) == 8192 and (srm[0xA5B] & 1) == (n - 29) & 1, "the Data Save has bit 0 of the played stage number %d (the save comes before the map takes the stage out; bytes %s)" % (n - 29, srm[0xA58:0xA5E].hex()))
+    side = open(os.path.join(usr, "ogre.srm.mods")).read() if os.path.exists(os.path.join(usr, "ogre.srm.mods")) else ""
+    # OGRE-129: the flags are not in the slot (the nine event flag bits 0x217..0x21F are the original's zeros), they are in the sidecar
+    check(len(srm) == 8192 and not any(flag_bit(srm, f) for f in range(0x217, 0x220)), "the Data Save has no new-stage flag bit in the slot (bytes %s)" % srm[0xA58:0xA5E].hex())
+    check(side.startswith("ogre-mods 1\n") and ("slot 0 new_stage.played %d\n" % (n - 29)) in side, "the sidecar has the played stage number %d for slot 0 (%r)" % (n - 29, side[:120]))
     load_user = os.path.join(tmp, "user_load%d" % n)
     os.makedirs(load_user)
     shutil.copy(os.path.join(usr, "ogre.srm"), os.path.join(load_user, "ogre.srm"))
-    out = os.path.join(tmp, "load%d" % n)
+    shutil.copy(os.path.join(usr, "ogre.srm.mods"), os.path.join(load_user, "ogre.srm.mods"))
+    continue_checks(load_user, "sidecar", n, cleared, obj, below, "Continue from the save")
+    # migration: a save made before the sidecar has the flags in the slot (bits of 7E:8F1F..8F27) and no sidecar file
+    legacy = os.path.join(tmp, "user_legacy%d" % n)
+    os.makedirs(legacy)
+    p_n = n - 29
+    bits = {0x8F1F: p_n & 1, 0x8F27: p_n >> 1 & 1, 0x8F23: p_n >> 2 & 1}
+    for line in side.split("\n"):
+        f = line.split()
+        if len(f) == 4 and f[2].startswith("new_stage.") and f[2].endswith(".cleared"):
+            bits[(CLEARED1, CLEARED2, CLEARED3, CLEARED4, CLEARED5, CLEARED6)[int(f[2].split(".")[1]) - 30]] = int(f[3])
+    old = bytearray(srm)
+    for addr, v in bits.items():
+        set_flag_bit(old, addr - 0x8D08, v)
+    old[2 + 0xAA7:2 + 0xAA9] = (sum(old[4:2 + 0xAA7]) & 0xFFFF).to_bytes(2, "little")
+    open(os.path.join(legacy, "ogre.srm"), "wb").write(old)
+    continue_checks(legacy, "legacy", n, cleared, obj, below, "Continue from a save made before the sidecar")
+    # no sidecar, no legacy bits: nothing is cleared
+    none = os.path.join(tmp, "user_none%d" % n)
+    os.makedirs(none)
+    clean = bytearray(srm)
+    for f in range(0x217, 0x220):
+        set_flag_bit(clean, f, 0)
+    open(os.path.join(none, "ogre.srm"), "wb").write(clean)
+    w = continue_wram(none, "none%d" % n)
+    check(w[cleared] == 0 and played(w) == 0, "Continue with no sidecar and no flags: stage %d is not cleared" % n)
+
+
+def flag_bit(srm, f):
+    return srm[2 + 0xA17 + (f >> 3)] >> (7 - (f & 7)) & 1
+
+
+def set_flag_bit(srm, f, v):
+    i = 2 + 0xA17 + (f >> 3)       # the packing (00:819D) shifts the first flag of a byte in first: it ends up in bit 7
+    srm[i] = (srm[i] & ~(0x80 >> (f & 7)) | v << (7 - (f & 7))) & 0xFF
+
+
+def continue_wram(user, name):
+    out = os.path.join(tmp, "load_" + name)
     os.makedirs(out)
     script = os.path.join(out, "script")
     open(script, "w").write("1200 1230 START\n")
-    subprocess.run([exe, "--data", inst, "--user", load_user, "--headless", "4500", "--script", script, "--click", "1750:147,130",
+    subprocess.run([exe, "--data", inst, "--user", user, "--headless", "4500", "--script", script, "--click", "1750:147,130",
                     "--click", "2000:200,130", "--dump-wram", os.path.join(out, "wram")], capture_output=True, text=True, timeout=600)
-    w = open(os.path.join(out, "wram"), "rb").read()
-    check(w[cleared] == 1 and played(w) == 0 and not any(w[c] for c in others), "Continue from the save: stage %d is cleared (%04X), the others are not" % (n, cleared))
-    check(w[0x1724] == 0 and w[obj] == 2 and w[below] == 1, "Continue from the save: the world map shows stage %d cleared (%d, %d)" % (n, w[obj], w[below]))
+    return open(os.path.join(out, "wram"), "rb").read()
+
+
+def continue_checks(user, name, n, cleared, obj, below, what):
+    w = continue_wram(user, "%s%d" % (name, n))
+    others = [c for c in (CLEARED1, CLEARED2, CLEARED3, CLEARED4, CLEARED5, CLEARED6) if c != cleared]
+    check(w[cleared] == 1 and played(w) == 0 and not any(w[c] for c in others), "%s: stage %d is cleared (%04X), the others are not" % (what, n, cleared))
+    check(w[0x1724] == 0 and w[obj] == 2 and w[below] == 1, "%s: the world map shows stage %d cleared (%d, %d)" % (what, n, w[obj], w[below]))
 
 
 save_continue(33, ROUTE4, CLEARED4, OBJ4, OBJ3, "fourth")

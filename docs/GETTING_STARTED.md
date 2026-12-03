@@ -52,6 +52,7 @@ Quick check without a window: `./ogre --headless 300`.
 | What | Where |
 |---|---|
 | In-game saves | `user/ogre.srm` (the same format as emulator `.srm` files; copy one in to import it) |
+| State a mod keeps with a save (new-stage progress) | `user/ogre.srm.mods` (a small text file; copy it with `ogre.srm`, a save without it simply shows no such progress; it is only written once a mod uses it) |
 | Save state (F5 / F7) | `user/ogre.state` |
 | Screenshots (F12) | `user/` |
 

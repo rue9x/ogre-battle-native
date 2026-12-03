@@ -1274,6 +1274,8 @@ each one and runs 300 frames headless.
 
 ## Limits
 
+**Saves.** The game's own save (`user/ogre.srm`) keeps the original layout, so it stays compatible with emulator saves. The state a mod adds that must survive a save (so far the clear flags of the new stages and the number of the stage being played) goes into a sidecar file next to it, `user/ogre.srm.mods` (OGRE-129): a text file, first line `ogre-mods 1`, then lines `slot N name value` (N = 0..2 is the game's save slot, `name` for example `new_stage.30.cleared`). It is written when the game saves a slot and read when the game loads it. Without mods nothing is written; an `.srm` from an emulator loads as it is. Copy the `.mods` file together with the `.srm`: a save loaded without it has no new-stage progress. The file is keyed by slot only, so an `.srm` taken from elsewhere next to an old `.mods` file shows the old progress. A save made before the sidecar existed (progress inside the `.srm`) loads with the same progress; the next save moves it into the sidecar. The number of saved bits no longer limits how many stages a mod can add.
+
 Tables have the sizes of the original game. Items (ids 201..254, see "New items"), template classes (ids 126..254, see "New classes") and six stages (ids 30 to 33, see "New stages") can be added.
 Many event opcodes are not named yet. Songs, instruments and instrument samples are. Only the palettes listed under "Palettes" can be edited. Stage dialogue can be edited, but not
 added to beyond the size limit above. Graphics can be replaced but keep their size, except that new battle sprite sheets (16) and map sprites (10) can be added for new classes (see "New unit art") and 48 portrait busts (see "New portrait busts"). Both are tracked in
