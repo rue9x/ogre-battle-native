@@ -132,7 +132,21 @@ Decoded (stage: targets): 0:1, 1:2, 2:3 4, 3:6, 4:5 6, 5:6, 6:7, 7:8 9, 8:11 12,
 (`cN` = conditional on flag N.) Stages 24, 27 and 28 point at themselves (no further stage).
 
 - verified (game): with `$1723` = 1 (stage 0 cleared) `7F:7000` = `02 01 00 ...`; changing entry 1 of the table to `0x82` gives `02 00 01 ...`, and the scroll shows the stage-2 marker instead of the stage-1 marker (screenshots).
-- Which flags `$1741..$1747` are set by: one writer found, `05:8C44` (`STA $001741,X` with X from `A - $C1`) after `05:BA49` finds a unit in the army (`LDA #7`); it sits in the town-event code. The real trigger (a town event, a recruit, an item) is unverified. These are most likely the unlock of the secret stages 25-28.
+- The seven flags have one writer, `05:8C44` (`STA $001741,X`, X = object code - `$C1`), in the map-object handler `05:8B35` (entered from `05:8B26`, which finds the object under a unit through `00:BB18`). The handler reads the object code `$1C9D,X` (per stage a byte list at `05:D1EB + 2 * stage`, ended by `FE`, one byte per hidden map object). Codes `$C1..$C7` are **Chaos Gates**: when a unit reaches the object, the flag `$1741 + (code - $C1)` is set to 1, the object is marked found (`$1C76`) and message 115 ("You found a Chaos Gate.") is shown, but only if item 7 (BRUNHILD) is in the army (`$157E` slots or the `7E:F5BC` list, `05:BA49` with `A = 7`); without it the handler leaves silently, and the gate can be tried again. Cleared at new game by `05:8397`; saved with the clear flags (section 6, Save data). A code of `$E1` or more would write past `$1747` (none exists). Codes `$C0` and `$E0` are other hidden objects (message 8, "buried treasure"), not flags.
+
+| Flag | Writer | Condition | Meaning | Gated link row | Evidence |
+|---|---|---|---|---|---|
+| `$1741` | `05:8C44` | code `$C1`, item 7 | Chaos Gate of stage 10 (object 0) found | 10 -> 26 | handler and link: game; object place: code read (`05:D1EB` list) |
+| `$1742` | `05:8C44` | code `$C2`, item 7 | Chaos Gate of stage 11 (object 2) | 11 -> 25 | same |
+| `$1743` | `05:8C44` | code `$C3`, item 7 | Chaos Gate of stage 12 (object 1) | 12 -> 26 | same |
+| `$1744` | `05:8C44` | code `$C4`, item 7 | Chaos Gate of stage 15 (object 0) | 15 -> 28 | same |
+| `$1745` | `05:8C44` | code `$C5`, item 7 | Chaos Gate of stage 17 (object 9) | 17 -> 27 | same |
+| `$1746` | `05:8C44` | code `$C6`, item 7 | Chaos Gate of stage 25 (object 4) | 25 -> 26 | same |
+| `$1747` | `05:8C44` | code `$C7`, item 7 | Chaos Gate of stage 26 (object 5) | 26 -> 25 | same |
+
+  So the conditional links are the way to the secret stages 25..28: each is open only after the Chaos Gate of the source stage was found with BRUNHILD. The link row's source stage must also be cleared (`$1723 + stage`).
+- verified (game, `tests/run_cond_flags_check.py`, CTest `cond_flags`): with object 0 of the stage-0 state set to each code `$C1..$C7`, a visit (`--call 05:8B26` with the object's position) sets exactly that flag with item 7 in `$157E` or in the `7E:F5BC` list, sets nothing without it, and a plain town code sets nothing; with the source stage's flag set, `04:B5AA` makes the conditional target 1 (hidden, 0, when the flag is clear). Which stage holds each gate object is a code read (the lists at `05:D1EB`); the test does not load those stages.
+- A mod that edits `stage_links` can use a conditional entry only if some object of a source stage carries the matching code `$C1 + N` (the object list is not a mod table); the flags cannot be set by events (the event opcodes 20-23 only read the stage flags).
 - Table `stage_links` exposes the 40 raw bytes (`entry`). Keep bit 7 on the last entry of each list.
 
 ### The stage flag `$1723 + stage` - code read
@@ -297,7 +311,7 @@ at Peace", closing line "And so the kingdom was born, and the hero walked away."
 
 ## 5. Open items
 
-1. Who writes the seven flags `$1741..$1747` and what each means.
+1. (done, section 3) The seven flags `$1741..$1747`: Chaos Gates found with item 7 (BRUNHILD).
 2. Scene number source ("SCENE n").
 3. (done, section 4) Ending selector and the endings' scripts. Open: the credits text, `$0EFE/$0EFF`, `$F620`.
 4. (done) The per-location label sprites: table `location_labels`. Open: the labels of frames 42-44 and 50-52, and a way to add glyphs.

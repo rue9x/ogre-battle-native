@@ -95,6 +95,14 @@ if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE})
 endif()
 
+# The seven conditional stage flags $1741..$1747 (OGRE-112, docs/CAMPAIGN.md 3): the map-object handler sets them
+# (only with item 7), and the stage link table then offers the conditional targets.
+if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
+  add_test(NAME cond_flags
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_cond_flags_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE})
+endif()
+
 # Event scripts in game (docs/EVENTS.md): an edited script runs, and every conditional opcode branches as named.
 if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
   add_test(NAME event_scripts
