@@ -384,7 +384,7 @@ keeps the old colours, because the game copies the palette to WRAM when the map 
 `ogre --trace-lz` (README) logs each run of the LZ decoder `00:9893` with the image offset of the block it reads and, for the 82 blocks
 of 3.11, its name: `lz frame N src OFFSET tilemap_NNN`. It is off in a normal run and does not change the run (`--hash` is the same). The
 table below is what the trace saw; test `tilemap_screens` (`tests/run_tilemap_screens_check.py`) checks the first battle, six effect
-blocks and the cold boot against it and fails when a block is not read on its screen.
+blocks, the cold boot and the idle title (`tilemap_023`) against it and fails when a block is not read on its screen.
 
 States traced: the first battle of `ogre.state` (stage map to battle, 2000 frames, with every attack code 1..255 held in `$F93A`
 from frame 1300, one run per code, the way `run_new_attacks_check.py` does), the new game from a cold boot to the world-map scroll
@@ -423,7 +423,7 @@ nothing is guessed for it. `tilemap_000..018` (3.11 said "floors of the other st
 | `tilemap_020` | New game: tarot card questions (the card frame), read once per card |
 | `tilemap_021` | Battle: whole screen layout (desk backdrop, panels, text boxes), read at the start of the battle |
 | `tilemap_022` | Battle: effect of an enemy attack in the stage 29 battle and in the stage 0 boss battle (a black hole on the floor; the attack code was not identified), loaded by the routine at `03:C737` after the effect animation of the attack before it |
-| `tilemap_023` | not read in traced states. Its only loader is `01:F2E2` (`LDX #$B547`), used when the byte `01:F0F9[$20]` is 0 (otherwise the screen takes a block from a pointer table at `01:FB50`); the screen that calls it was not found. States tried: shops, equip, sell, X menu, unit status and info page, formation, Change Class (stage 29 army route), Recruit list (`02:880D`), stage 0 start to clear |
+| `tilemap_023` | the last page (page 27) of the title attract demo: leave the title screen idle (no pad input, no START) for about 24300 frames from a cold boot; read at frame 24302 (`lz frame 24302 src 0C3547 tilemap_023`). Caller chain: the title menu `05:AD12` (called at `00:8072`) returns 2 after the idle time, `00:808E` runs `JSL 06:BD97`, whose loop `06:BE1A` calls `01:F263` (`JSR $1199` inline pointer at `06:BE2C`) once per page with A = `$1783` = 0..27 (about 330 frames per page, first call at frame 15205). `01:F263` sets `$20` = A * 5 and reads `01:F0F9[$20]`, a table of 28 records of 5 bytes (`01:F0F9 + 5 * page`): page 27 is the only record with first byte 0, so `01:F2D8` falls through to `LDX #$B547` at `01:F2E2` (with `$49` = `$18`: ROM `18:B547`, image offset `0C3547`); the other 27 pages index the pointer table at `01:FB50` by `01:E357[byte]` instead. Test `tilemap_screens` case 5 runs the idle title and checks that the block is read after frame 24000 |
 | `tilemap_024` | World-map scroll (the map of Zeteginea with the menu box), read when it opens |
 | `tilemap_025` | New game: the fortune teller (Warren) scene before the tarot questions |
 | `tilemap_026` | Battle: whole screen layout in place of `tilemap_021` when `$F925` is 20 or more (loaded at `04:8762`, with other palette writes; `$F925` = 20, 21 and 25 poked before the first battle all read it and not `tilemap_021`). Which battle has such a floor id was not traced (`04:8596..85AB` sets 20 or 21 from a unit class in `$081E`: `$5A`, `$52`, `$55`, when `$F925` is 25) |
@@ -483,7 +483,7 @@ nothing is guessed for it. `tilemap_000..018` (3.11 said "floors of the other st
 | `tilemap_080` | Battle: effect animation of MISSLE (code 116) |
 | `tilemap_081` | not read in traced states: none of the 67 attack codes with an effect row (`attack_effect.tsv`) reads it in the first battle, and no other screen reached loads it; most likely not used by the original game |
 
-Not read in traced states: 9 of the 82 blocks (`tilemap_023`, `032`, `035`, `041`, `048`, `058`, `063`, `072`, `081`); 29 before OGRE-99.
+Not read in traced states: 8 of the 82 blocks (`tilemap_032`, `035`, `041`, `048`, `058`, `063`, `072`, `081`); 29 before OGRE-99, 9 before OGRE-130 (`tilemap_023`: last page of the idle title attract demo).
 
 ## 3.13 Battle unit palettes: which OBJ slot a unit gets (OGRE-103) - traced in game
 

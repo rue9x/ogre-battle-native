@@ -13,6 +13,8 @@ says it reads, and that a block of another screen is not read:
  3. a cold boot, the new game: the fortune teller scene (tilemap_025), the tarot card questions (tilemap_020) and the world-map
     scroll (tilemap_024) in this order. Pad script as in tools/late_states.py.
  4. the floor of the battle follows $F925 (OGRE-99): 0, 5, 18 read tilemap_000, 005, 018; 20 reads the layout tilemap_026
+ 5. the title screen left idle (OGRE-130): after the attract demo of 06:BD97 has shown its 28 pages (01:F263 with A = 0..27, about
+    330 frames each from frame 15200), page 27 reads tilemap_023
 """
 import os, re, subprocess, sys, tempfile
 
@@ -87,7 +89,13 @@ for fl in (0, 5, 18):
 got = blocks(900, "ogre.state", floor=20)
 check("tilemap_026" in got and "tilemap_021" not in got, "$F925 = 20: the battle layout is tilemap_026, not tilemap_021: %s" % sorted(got))
 
-# 5. the trace is off in a normal run and does not change the run
+# 5. the title left idle: the attract demo (05:AD12 returns 2 after about 14000 idle frames; 00:808E calls 06:BD97) shows 28 pages through
+#    01:F263; the record of page 27 in 01:F0F9 has the flag 0, so 01:F2E2 loads tilemap_023 there (frame 24302), on no other page
+idle = blocks(24500)
+check("tilemap_023" in idle and idle["tilemap_023"] > 24000, "the title left idle reads tilemap_023 on the last attract page: %s" % idle.get("tilemap_023"))
+check("tilemap_021" not in idle and "tilemap_019" not in idle, "the idle title does not read the battle blocks")
+
+# 6. the trace is off in a normal run and does not change the run
 def hashes(*extra):
     r = subprocess.run([exe, "--data", inst, "--user", os.path.join(tmp, "uh"), "--no-sram", "--no-mods", "--headless", "900", "--load-state",
                         os.path.join(sdir, "ogre.state"), "--auto-dismiss", "--hash"] + list(extra), capture_output=True, text=True, timeout=900)
