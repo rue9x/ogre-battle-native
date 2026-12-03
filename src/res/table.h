@@ -41,6 +41,8 @@ typedef struct TableColumn {
     int count;             // number of entries
     uint32_t stride;       // numeric only: bytes from one entry to the next (0 = packed). Several
                            // columns with the same stride describe an array of records.
+    int upload;            // numeric only, optional: the cell is an audio upload id (OGRE-113): a mod may name the ids of
+                           // the game's songs and the added song, 2 also allows 255 (keep the running song)
     int shift, width;      // COL_BITS only: lowest bit and number of bits (shift + width <= 16)
     const uint32_t *offsets; // numeric only, optional: start of the record for each id (count
                              // entries); the entry is at offsets[id - 1] + offset. For record

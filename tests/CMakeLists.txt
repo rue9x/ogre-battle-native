@@ -236,6 +236,13 @@ if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE})
 endif()
 
+# The added song, upload id 37 (OGRE-113, docs/AUDIO.md 1): the title screen plays it, an original song is unchanged. Needs an install.
+if(OGRE_TEST_INSTALL)
+  add_test(NAME new_song
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_new_song_check.py
+                   ${CMAKE_SOURCE_DIR} $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL})
+endif()
+
 # World-map place object 34 (OGRE-105, docs/CAMPAIGN.md 3.1): shown, scrolled, selected and marked by native hooks, enabled by the
 # test option --test-place34, from a cold boot. Needs an install. With OGRE_TEST_RECOMP it also compares hashes with --interp.
 if(OGRE_TEST_INSTALL)

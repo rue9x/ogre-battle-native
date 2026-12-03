@@ -1,4 +1,5 @@
 #include "res/table.h"
+#include "res/music.h"
 #include "res/textcodec.h"
 #include <ctype.h>
 #include <stdarg.h>
@@ -679,6 +680,11 @@ int table_encode(const TableSchema *s, const char *text, const char *fname, uint
                 if (v < lo || v > hi) {
                     seterr(err, errlen, "%s:%d: column '%s': %ld is out of range %ld..%ld", fname, lineno, c->name,
                            v, lo, hi);
+                    goto done;
+                }
+                if (c->upload && !(c->upload == 2 && v == 255) && v > music_upload_limit()) {
+                    seterr(err, errlen, "%s:%d: column '%s': upload id %ld does not exist (the songs are uploads 4..23, the ending 24%s)",
+                           fname, lineno, c->name, v, music_upload_limit() >= MUSIC_NEW_UPLOAD ? ", the added song 37" : "; a [song] 33 section adds upload 37");
                     goto done;
                 }
                 uint8_t *p = img + col_addr(c, id);

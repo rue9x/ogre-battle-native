@@ -28,6 +28,13 @@ Source formats:
 | 25-29 | `00:8000` | - | unused (dummy pointers) |
 | 30-36 | `08:8000` .. `08:CCB9` (`0x40000` ..) | chain | `4@18F0` (directory entry 60), a sample `@E900`, `6@1DF8` (instrument parameters): 7 alternative samples for slot 60 |
 
+Added song (OGRE-113): a mod's `[song]` 33 has upload id 37, past the table. The table has 37 entries and other data
+follows, so nothing is written there; the hook `music_upload` (`core/musicov.c`) at `0C:806D`, the block of `0C:8062` after the
+compare with `$D3`, serves id 37: it stores `$D3` and Y = 37, writes the bank (`$49`) and address (`$00`/`$01`) of the added LZ block in
+the 2 MB area, as the LZ branch (bank bit 7) does for ids 4-24, and goes on at `0C:8096`. Other ids run the original code. `0C:8023`
+only reads raw chains (no LZ branch), so it is not hooked: the game starts songs through `0C:8062`. Without a mod song no hook is
+registered. Test `new_song` (the title screen plays it, sound RAM `$3400`+ equals the listing assembled as song 0).
+
 The meaning of the `$1900`-`$1D8C` tables and the instrument parameter format are not decoded.
 
 ## 2. Samples - verified

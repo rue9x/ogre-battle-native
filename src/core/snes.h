@@ -37,6 +37,7 @@ void mem_update_speed(void);
 // g_rptr entry so data reads reach mmio_read -> itemov_try; fetches keep using g_fptr.
 extern int g_itemov_on;
 void atkov_install(void);           // after the mods are applied and g_rom is set
+void musicov_install(void);        // the added song (OGRE-113)
 void itemov_install(void);          // after the mods are applied and g_rom is set
 void itemov_mem_init(void);         // at the end of mem_init
 int itemov_try(uint32_t a, uint8_t *out);

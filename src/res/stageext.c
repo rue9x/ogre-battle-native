@@ -1,4 +1,5 @@
 #include "res/stageext.h"
+#include "res/music.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -502,6 +503,11 @@ int stageext_load(const char *dir, const char *label, const char *text, int id, 
         b = a ? strtok_r(NULL, " \t,", &sv) : NULL;
         if (!b || strtok_r(NULL, " \t,", &sv) || parse_int(a, 0, 255, &up) != 0 || parse_int(b, 0, 255, &hd) != 0) {
             seterr(err, errlen, "%s:%d: music must be two numbers 0..255: the upload id (song + 4, 255 keeps the running song) and the head", label, s->line);
+            goto done;
+        }
+        if (up != 255 && up > music_upload_limit()) {
+            seterr(err, errlen, "%s:%d: music upload id %ld does not exist (the songs are uploads 4..23, the ending 24%s)", label, s->line, up,
+                   music_upload_limit() >= MUSIC_NEW_UPLOAD ? ", the added song 37" : "; a [song] 33 section adds upload 37");
             goto done;
         }
         x.has_music = 1;

@@ -370,6 +370,34 @@ static void test_mod(const char *argv0) {
     WRITE("s.txt", "lists A\nA:\n  end\n  bogus\n");
     WRITE("mod.ini", "[song]\nfile = s.txt\nsong = 7\n");
     CHECK(mod_apply_all(root, NULL, 0, &img, &size, NULL, err, sizeof err) == -1 && strstr(err, "s.txt:4:") && strstr(err, "unknown command"));
+    // the added song (OGRE-113): song 33 = upload id 37; 20..32 and 34 are errors; table rows may name 37 only with it
+    WRITE("s.txt", "lists A\nA:\n  end\n");
+    music_reset();
+    CHECK(music_new_address() == 0 && music_upload_limit() == 36);
+    WRITE("mod.ini", "[mod]\nname = Song\n[song]\nfile = s.txt\nsong = 33\n");
+    CHECK(mod_apply_all(root, NULL, 0, &img, &size, NULL, err, sizeof err) == 0);
+    uint32_t addr = music_new_address();
+    CHECK(addr != 0 && music_upload_limit() == 37 && size > 0x180000u - 1);
+    size_t aoff = ((size_t)(addr >> 16) << 15) | (addr & 0x7FFF);
+    CHECK(aoff >= 0x180000u && aoff < size);
+    WRITE("mod.ini", "[song]\nfile = s.txt\nsong = 21\n");
+    CHECK(mod_apply_all(root, NULL, 0, &img, &size, NULL, err, sizeof err) == -1 && strstr(err, "mod.ini:1:") && strstr(err, "33"));
+    CHECK(music_new_address() == 0 && music_upload_limit() == 36);   // a new mod run starts without the song
+    WRITE("mod.ini", "[song]\nfile = s.txt\nsong = 34\n");
+    CHECK(mod_apply_all(root, NULL, 0, &img, &size, NULL, err, sizeof err) == -1 && strstr(err, "mod.ini:1:"));
+    {
+        static const TableColumn cols[] = { { .name = "upload", .kind = COL_U8, .offset = 0x100, .count = 3, .upload = 2 } };
+        static const TableSchema sch = { "ups", 3, cols, 1 };
+        const TableSchema *sp = &sch;
+        WRITE("t.tsv", "id\tupload\n1\t4\n2\t255\n3\t37\n");
+        WRITE("mod.ini", "[mod]\nname = T\n[table]\nfile = t.tsv\nschema = ups\n");
+        CHECK(mod_apply_all(root, &sp, 1, &img, &size, NULL, err, sizeof err) == -1 && strstr(err, "t.tsv:4:") && strstr(err, "upload id 37"));
+        WRITE("mod.ini", "[mod]\nname = T\n[table]\nfile = t.tsv\nschema = ups\n[song]\nfile = s.txt\nsong = 33\n");   // the song comes after the table
+        CHECK(mod_apply_all(root, &sp, 1, &img, &size, NULL, err, sizeof err) == 0 && img[0x102] == 37 && img[0x101] == 255);
+        WRITE("t.tsv", "id\tupload\n1\t38\n");
+        CHECK(mod_apply_all(root, &sp, 1, &img, &size, NULL, err, sizeof err) == -1 && strstr(err, "t.tsv:2:"));
+    }
+    music_reset();
     fs_rmtree(root);
     free(img);
 }

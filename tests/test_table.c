@@ -335,6 +335,8 @@ int main(void) {
         size_t big = 0x180000;
         uint8_t *im = malloc(big), *im2 = malloc(big);
         for (size_t i = 0; i < big; i++) im[i] = (uint8_t)(i * 2654435761u >> 13);
+        for (int i = 0; i < 24; i++) im[0xE629 + 2 * i] = (uint8_t)(4 + i % 20);       // upload ids must exist (OGRE-113)
+        for (int i = 0; i < 26; i++) im[0x2AB26 + 2 * i] = i % 5 ? (uint8_t)(4 + i) : 255;
         for (int k = 0; k < 4; k++) {
             const TableSchema *m = schema_find(names[k]);
             CHECK(m && m->rows == rows[k]);

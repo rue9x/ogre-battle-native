@@ -567,7 +567,7 @@ id	type
 1	2
 ```
 
-Ids stay inside a song that exists (uploads 4-23) and a head the song has; nothing checks that.
+Upload ids above 36 (the game's table has 37 entries) are an error, except 37 with an added song (see "Songs"); the head the song has is not checked.
 
 ### sfx_instruments (66 rows) and sfx_request (37 rows)
 
@@ -1153,6 +1153,14 @@ Exported files assemble back to the original bytes. A song may grow up to 7168 b
 longer fits in its old place it is moved to the 2 MB area automatically. Instrument numbers refer
 to the `instruments` table.
 
+**An added song.** `song = 33` adds a song instead of replacing one (`song` 20..32 and above 33 are errors). It has the
+upload id 37, the first free id after the game's 37 (song number + 4 holds for the 20 songs only). The listing format and
+the size limit are the same; the block goes to the 2 MB area and the game's loader serves it for id 37 (a native hook, only
+present when a mod adds the song). `scene_music` and `music_menu` rows (`upload` 37), and a new stage's `music = 37 <head>`,
+play it; all original songs play as before. An upload id above 36 is an error naming the file and line unless the same mod
+(any section order) has `[song]` with `song = 33`; the added song must come from the same mod as the rows that name it.
+Only one added song exists. It must fit before the sound RAM a placed sample uses (see AUDIO.md 2b). Example: `new-song`.
+
 ### Sound effects
 
 The installer exports every sound effect as one file, `data/base/audio/sfx.txt`, in the song listing format
@@ -1250,6 +1258,7 @@ below 65536 (a u16), and note that the DSP value of the highest notes must stay 
 - `own-backdrop`: `[tilemap]` replacement of the battle screen layout (`tilemap_021`) and the first battle's floor (`tilemap_019`); `gen.py` writes the cells.
 - `own-intro-tiles`: `[graphics]` replacement at the block's size; `gen.py` draws the PNG.
 - `little-tune`: `[song]` with an original tune in the listing format.
+- `new-song`: `[song]` 33 adds a song with upload id 37; `scene_music` row 2 plays it at the title screen.
 
 - `sfx-retune`: `[sfx]` with effect 68 (menu confirm) a fifth higher; `gen.py` reads your install's `sfx.txt`.
 

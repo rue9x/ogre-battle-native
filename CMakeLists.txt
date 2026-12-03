@@ -54,7 +54,7 @@ target_include_directories(ogre_res PUBLIC src)
 
 # --- ogre_engine: the emulated machine, the interpreter, native UI hooks.
 add_library(ogre_engine STATIC
-  src/core/runtime.c src/core/snes.c src/core/dma.c src/core/hooks.c src/core/itemov.c src/core/classov.c src/core/stageov.c src/core/place34.c src/core/endov.c src/core/atkov.c
+  src/core/runtime.c src/core/snes.c src/core/dma.c src/core/hooks.c src/core/itemov.c src/core/classov.c src/core/stageov.c src/core/place34.c src/core/endov.c src/core/atkov.c src/core/musicov.c
   src/video/ppu.c src/audio/apu.c
   src/ui/ui.c
   src/game/text_engine.c src/game/world_map.c src/game/scroll_map.c src/game/tarot_deck.c src/game/widget_menu.c src/game/prompts.c src/game/battle_menu.c

@@ -226,6 +226,11 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
     Ini ini;
     if (ini_load(&ini, path_buf, err, errlen) != 0) return -1;
     int rc = 0;
+    for (int i = 0; i < ini.nsections; i++) {   // the added song counts for the tables and stages of the whole mod
+        const char *sv = !strcmp(ini.sections[i].name, "song") ? ini_get(&ini.sections[i], "song") : NULL;
+        int sn;
+        if (sv && parse_int(sv, &sn) == 0 && sn == MUSIC_NEW_SONG) music_declare_new();
+    }
     for (int i = 0; i < ini.nsections && rc == 0; i++) {
         const IniSection *s = &ini.sections[i];
         if (!strcmp(s->name, "mod") || !*s->name) continue;
@@ -268,8 +273,9 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
             break;
         }
         int song = 0;
-        if (kind == SONG && (parse_int(val, &song) != 0 || song < 0 || song >= MUSIC_COUNT)) {
-            snprintf(err, errlen, "%s:%d: song must be a number in 0..%d", ini_path, s->line, MUSIC_COUNT - 1);
+        if (kind == SONG && (parse_int(val, &song) != 0 || (song < 0 || (song >= MUSIC_COUNT && song != MUSIC_NEW_SONG)))) {
+            snprintf(err, errlen, "%s:%d: song must be a number in 0..%d, or %d for the added song (upload id %d)", ini_path,
+                     s->line, MUSIC_COUNT - 1, MUSIC_NEW_SONG, MUSIC_NEW_UPLOAD);
             rc = -1;
             break;
         }
@@ -482,6 +488,7 @@ int mod_apply_all_report(const char *mods_dir, const TableSchema *const *schemas
     itemext_reset();
     classext_reset();
     attackname_reset();
+    music_reset();
     sprites_reset();
     stageext_reset();
     endrules_reset();
@@ -531,6 +538,7 @@ int mod_apply_all(const char *mods_dir, const TableSchema *const *schemas, int n
     itemext_reset();
     classext_reset();
     attackname_reset();
+    music_reset();
     sprites_reset();
     stageext_reset();
     endrules_reset();

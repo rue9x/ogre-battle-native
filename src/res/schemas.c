@@ -591,12 +591,12 @@ static const TableSchema spell_level_schema = { "spell_level", 20, spell_level_c
 // list of that song; upload id 0xFF in scene_music = keep the current song (head is then used on it).
 // music_menu: the 24 entries of the MUSIC MODE screen (04:E8F9, 01:E629, file 0xE629), in menu order.
 static const TableColumn music_menu_cols[] = {
-    REC("upload", 0xE629, 24, 2), REC("head", 0xE62A, 24, 2),
+    { .name = "upload", .kind = COL_U8, .offset = 0xE629, .count = 24, .stride = 2, .upload = 1 }, REC("head", 0xE62A, 24, 2),
 };
 static const TableSchema music_menu_schema = { "music_menu", 24, music_menu_cols, 2 };
 // scene_music: the in-game song table (05:AAAB, 05:AB26, file 0x2AB26), 26 entries selected by index (see AUDIO.md).
 static const TableColumn scene_music_cols[] = {
-    REC("upload", 0x2AB26, 26, 2), REC("head", 0x2AB27, 26, 2),
+    { .name = "upload", .kind = COL_U8, .offset = 0x2AB26, .count = 26, .stride = 2, .upload = 2 }, REC("head", 0x2AB27, 26, 2),
 };
 static const TableSchema scene_music_schema = { "scene_music", 26, scene_music_cols, 2 };
 // stage_music_type: per stage 0..29 the music type 0..6 (05:AA5C reads 05:D443 + stage).
