@@ -27,4 +27,5 @@ uint32_t state_hash(void);                      // FNV hash of WRAM + framebuffe
 
 // osd.c
 void osd_show(const char *text);
+void osd_clear(void);
 void osd_draw(uint32_t *px);

@@ -6,6 +6,7 @@
 #include "cpu.h"
 #include "platform.h"
 #include "res/png.h"
+#include "pacing.h"
 #include "paths.h"
 #include "res/fsutil.h"
 #include "savestate.h"
@@ -70,6 +71,8 @@ int frontend_run(const Options *o) {
     double frame_t = (double)freq / 60.0988;
     double next = (double)SDL_GetPerformanceCounter();
     int running = 1, fast = 0, fullscreen = 0;
+    Pacing pace = {0};
+    int was_paused = 0;
     uint32_t frame = 0;
     while (running) {
         SDL_Event ev;
@@ -97,7 +100,14 @@ int frontend_run(const Options *o) {
             } else if (ev.type == SDL_MOUSEMOTION) {
                 // logical-size rendering gives us SNES screen coordinates directly
                 ui_mouse_move(ev.motion.x, ev.motion.y);
-            } else if (ev.type == SDL_MOUSEBUTTONDOWN &&
+            } else if (ev.type == SDL_KEYDOWN && !ev.key.repeat && ev.key.keysym.sym == SDLK_p) {
+                pace_toggle_pause(&pace);
+            } else if (ev.type == SDL_MOUSEBUTTONUP && (ev.button.button == SDL_BUTTON_X1 || ev.button.button == SDL_BUTTON_X2)) {
+                pace_mouse_button(&pace, ev.button.button, 0);
+            } else if (ev.type == SDL_MOUSEBUTTONDOWN && (ev.button.button == SDL_BUTTON_X1 || ev.button.button == SDL_BUTTON_X2)) {
+                // back side button held = fast-forward, forward side button click = pause
+                pace_mouse_button(&pace, ev.button.button, 1);
+            } else if (ev.type == SDL_MOUSEBUTTONDOWN && !pace.paused &&
                        (ev.button.button == SDL_BUTTON_LEFT || ev.button.button == SDL_BUTTON_RIGHT ||
                         ev.button.button == SDL_BUTTON_MIDDLE)) {
                 ui_mouse_move(ev.button.x, ev.button.y);
@@ -107,7 +117,7 @@ int frontend_run(const Options *o) {
                                                                        : UI_CLICK_LEFT);
             } else if (ev.type == SDL_MOUSEWHEEL) {
                 int steps = ev.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -ev.wheel.y : ev.wheel.y;
-                if (steps) ui_mouse_wheel(steps);
+                if (steps && !pace.paused) ui_mouse_wheel(steps);
             } else if (ev.type == SDL_CONTROLLERDEVICEADDED) {
                 pad_open(pads, ev.cdevice.which);
             } else if (ev.type == SDL_CONTROLLERDEVICEREMOVED) {
@@ -174,15 +184,26 @@ int frontend_run(const Options *o) {
         }
         if ((j & 0x0c00) == 0x0c00) j &= ~0x0c00;
         if ((j & 0x0300) == 0x0300) j &= ~0x0300;
-        g_joy[0] = j;
-        run_frame();
-        ui_end_frame();
-        frame++;
-        int16_t abuf[4096];
-        int n = apu_take_samples(abuf, 2048);
-        if (adev && !fast) {
-            if (SDL_GetQueuedAudioSize(adev) < 32000 * 4 / 8) SDL_QueueAudio(adev, abuf, n * 4);
+        fast = pace_fast(&pace, fast);
+        if (pace.paused != was_paused) {
+            was_paused = pace.paused;
+            if (adev) {
+                SDL_PauseAudioDevice(adev, pace.paused);
+                if (pace.paused) SDL_ClearQueuedAudio(adev);
+            }
+            if (!pace.paused) osd_clear();
         }
+        if (pace_runs_frame(&pace)) {
+            g_joy[0] = j;
+            run_frame();
+            ui_end_frame();
+            frame++;
+            int16_t abuf[4096];
+            int n = apu_take_samples(abuf, 2048);
+            if (adev && !fast) {
+                if (SDL_GetQueuedAudioSize(adev) < 32000 * 4 / 8) SDL_QueueAudio(adev, abuf, n * 4);
+            }
+        } else osd_show("PAUSED");   // refreshed each turn; drawn on the shown copy only, never in game state
         void *pix; int pitch;
         SDL_LockTexture(tex, NULL, &pix, &pitch);
         static uint32_t shown[256 * 224];
@@ -194,7 +215,7 @@ int frontend_run(const Options *o) {
         SDL_RenderClear(ren);
         SDL_RenderCopy(ren, tex, NULL, NULL);
         SDL_RenderPresent(ren);
-        if ((frame % 120) == 0) {
+        if (pace_runs_frame(&pace) && (frame % 120) == 0) {
             uint32_t s = sram_sum();
             if (s != last_sram) { sram_save(); last_sram = s; }
         }

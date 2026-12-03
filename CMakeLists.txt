@@ -70,7 +70,7 @@ endif()
 # --- ogre: the game.
 add_executable(ogre
   src/platform/main.c src/platform/frontend.c src/platform/headless.c src/platform/savestate.c
-  src/platform/paths.c src/platform/osd.c)
+  src/platform/paths.c src/platform/osd.c src/platform/pacing.c)
 target_link_libraries(ogre PRIVATE ogre_engine ogre_res)
 if(TARGET SDL2::SDL2)
   target_link_libraries(ogre PRIVATE SDL2::SDL2)

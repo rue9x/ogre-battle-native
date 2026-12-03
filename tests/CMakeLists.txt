@@ -5,6 +5,10 @@ foreach(t test_ini test_crc32 test_pack test_rom test_table test_text test_mod t
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
 
+# Fast-forward / pause state from the mouse side buttons (no SDL).
+add_executable(test_pacing test_pacing.c ${CMAKE_SOURCE_DIR}/src/platform/pacing.c)
+add_test(NAME test_pacing COMMAND test_pacing)
+
 # The item overlay in the memory map needs the engine (no SDL).
 add_executable(test_itemov test_itemov.c)
 target_link_libraries(test_itemov PRIVATE ogre_engine ogre_res m)

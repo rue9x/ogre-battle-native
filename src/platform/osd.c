@@ -35,6 +35,8 @@ void osd_show(const char *text) {
     msg_frames = 120;
 }
 
+void osd_clear(void) { msg_frames = 0; }
+
 static const uint8_t *glyph(char c) {
     if (c >= 'a' && c <= 'z') c -= 32;
     if (c >= 'A' && c <= 'Z') return FONT[c - 'A'];

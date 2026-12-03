@@ -81,9 +81,10 @@ Details: [MODDING.md](MODDING.md).
 
 Mouse: move to point (the world map cursor follows, hovering selects menu options), left click
 activates, right click cancels (on the map: opens the map menu), middle click shows info, wheel
-changes amounts. The keyboard and pad keep working with the mouse.
+changes amounts. Side buttons: hold the back button (mouse4) for fast-forward, click the forward
+button (mouse5) to pause or resume. The keyboard and pad keep working with the mouse.
 
-Other keys: F5 / F7 save / load state, Tab fast-forward, F11 fullscreen, F12 screenshot, Esc quit.
+Other keys: F5 / F7 save / load state, Tab fast-forward, P pause, F11 fullscreen, F12 screenshot, Esc quit.
 Pad shortcuts: Guide+RB / Guide+LB save / load state, Guide+Start fullscreen, hold right-stick
 click for fast-forward.
 

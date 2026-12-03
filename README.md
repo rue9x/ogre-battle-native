@@ -151,7 +151,8 @@ Screens not covered yet still work with the
 keyboard or pad. Per-screen coverage and gaps: [docs/UI.md](docs/UI.md).
 
 - **F5 / F7, or Guide+RB / Guide+LB:** save / load state (`user/ogre.state`)
-- **Tab, or hold right-stick click:** fast-forward
+- **Tab, hold right-stick click, or hold the mouse back side button (mouse4):** fast-forward
+- **P, or click the mouse forward side button (mouse5):** pause / resume (audio stops, "PAUSED" shows)
 - **F11, or Guide+Start:** fullscreen
 - **F12:** screenshot
 - **Esc:** quit
