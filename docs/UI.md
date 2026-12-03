@@ -109,6 +109,17 @@ the game stores `$126D = $FF` for B (`00:DE4B`, from `$AA` bit 7) and ADD CHARAC
 
 Not covered (open): CHANGE LEADER, ERASE CHARACTER, USE / DISPOSE ITEM, a game where the unit is not deployed ("OUT").
 
+## Opening the battle command bar by mouse
+
+In a fight the wait state `03:86F4` turns a new A press (`$A9` bit 7) into the request "open the bar": when `$0420` is 0 it
+stores 2 there and sound `$66` in `$D6`, then counts the wait timer `$07A2` down (`03:8706`). The bar's own state (`03:CA03`)
+builds the icons once it sees `$0420`. A right click with no bar open writes that same request (`battle_menu.c`,
+hook at `03:86F4`); the icons then take hover and click as before, and a right click with the bar open closes it. Only
+the A press window of `03:86F4` is used, so a right click at any other time is left alone. CTest `battle_menu_mouse`
+(`ogre.state`, the stage-0 fight, `--auto-dismiss`): the open bar and the Tarot card list after a click on the first icon
+have the same screenshot and the same frame hashes as the pad (A, A), apart from the frames of the input itself; with no
+input there is no bar.
+
 ## Notes
 
 - The tarot card pick needs one more click than the pad path expects between the pick and the reveal; this is the

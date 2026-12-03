@@ -120,7 +120,7 @@ into controller presses:
 | Tarot card pick (fan of 16 cards) | `04:F4A6` | `src/game/tarot_deck.c` |
 | World map: cursor follows the pointer, click commands (select unit, choose destination, ...), edge scrolling | `00:B1E0`, `00:AF87`, `00:B590` | `src/game/world_map.c` |
 | Map widget menus (unit commands, X menu, army screen icon bars) | `02:ED39` | `src/game/widget_menu.c` |
-| Battle command bar (Tarot card / attack plan / retreat) | `03:CB02` | `src/game/battle_menu.c` |
+| Battle command bar (Tarot card / attack plan / retreat); right click in a fight opens it | `03:CB02`, `03:86F4` | `src/game/battle_menu.c` |
 | Stage map menus (edit units / options / save, save submenu, save slots) | `04:AD5A`, `04:B169`, `04:B30B` | `src/game/icon_rows.c` |
 | Music Mode (hidden sound test: click plays, wheel changes the line, right click stops) | `04:E8D9` | `src/game/music_mode.c` |
 | Edit Units: pick a unit panel (after VIEW STATUS and other unit commands; also the panels of the 2nd and 3rd column in ADD CHARACTER) | `02:AF09` | `src/game/unit_picker.c` |

@@ -103,6 +103,13 @@ if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE})
 endif()
 
+# Right click opens the battle command bar in a fight (OGRE-118, docs/UI.md): same frames as the A press.
+if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
+  add_test(NAME battle_menu_mouse
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_battle_menu_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE})
+endif()
+
 # The ending slots $0EFE/$0EFF, $F620 and 05:C75D (OGRE-116, docs/CAMPAIGN.md 4.1, 4.5).
 if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
   add_test(NAME ending_slots
