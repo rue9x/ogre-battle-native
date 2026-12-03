@@ -208,8 +208,18 @@ score and a few units and items. Grades: **verified (game)** = seen running (hea
 
 1. The stage-clear test `05:9E4A` (called from the per-unit loop at `05:9087`) calls `05:9E27`: the stage is not over when
    `$0EFE` is not `$FF` and `$095E & $81 == $80`, or `$0EFF` is not `$FF` and `$095F & $81 == $80`. Otherwise
-   `05:A4D5` runs. verified (code). Forced with `$0EFE/$0EFF = $FF`: `05:A4D5` ran. verified (game). What the two slots are
-   (the enemy leader / boss units) is a guess.
+   `05:A4D5` runs. verified (code). Forced with `$0EFE/$0EFF = $FF`: `05:A4D5` ran. verified (game).
+   `$0EFE` / `$0EFF` are entries 30 and 31 of a byte array at `$0EE0` (`$0EE0 + 30`, `+ 31`: derived from the addresses, the array base is not seen in code; the same index 30 / 31 reaches
+   `$081E` / `$081F` and `$095E` / `$095F`, `05:9E27`, `03:8FD0`, `03:C918`): they hold the unit slot of the two boss
+   entities (`$FF` = no such entity). In stage 0 `$0EFE` = `$64` (unit slot 100) and `$0EFF` = `$FF`. verified (game, WRAM dump
+   at frame 20000 of the cold-boot route). The flag byte of each entity is `$095E` / `$095F`: bit 7 set and bit 0 clear =
+   in play (the stage goes on), bit 0 set = gone (`03:8FD0` ORs the two bytes and skips on bit 0; `03:C918` tests bit 0 of
+   `$095E`). The stage is over when no present entity is in play: all 16 combinations of (present, in play) for the two
+   entities verified (game), `--call 05:9E27` (CTest `ending_slots`). Writer of `$0EFE`: the entity-list builder `03:EBBC`
+   stores the unit slot (`03:EBE2`, `STA $000E81,X` in 5-byte rows) and `03:EEE9..EF10` reads the rows (the five bytes ANDed,
+   `$FF` = free row); the boss slots are read by `05:9E27` and `05:B8C3` (the second call of the flow, before `05:B8D6`).
+   verified (code). What the bytes mean beyond "boss entity slot / state flag" (who sets bit 0, which entity is 30 or 31 in
+   other stages) is not traced.
 2. `05:A4D5` sets the stage flag `$1723 + stage` and shows the results (army figures, Goth). At `05:A524` the stage `$15FC`
    is tested: **24 (`$18`) or 29 (`$1D`)** set `$76 = $62` and call `05:C776`; every other stage goes on to the world map.
    verified (code); verified (game) for stage 24 (`05:C776` entered) and for 29 (number 12 below).
@@ -236,7 +246,7 @@ Inputs, all in WRAM unless noted:
 | `$157C` | Chaos Frame (reputation), 0..100 | see `docs/EVENTS.md` opcode 09 |
 | `$0C1A` | alignment of the Lord (unit slot 0), 0..100 | written with the unit stats at `03:ECDB..` (cha `7E:F42C`, ali `$0C1A`, luk `7E:F490`) and changed by event opcode `0B`; the name is a code read |
 | `$F42C` | charisma of the Lord (slot 0) | the `>= $32` test at `05:B9C3`; the name is a code read |
-| `$F620` | the Lord's sprite-sheet flag (0 or not; picks sheet 37 / 38; event opcodes `32/33`) | the `BNE` at `05:B978` / `05:B984`; what the two values mean (Lord / Lady?) is a guess |
+| `$F620` | the Lord's sex, chosen at the tarot question "Please tell me your sex" (Male = 0, Female = 1): picks the Lord's sprite sheet (class sprite `$26` -> `$27` when non-zero; event opcodes `32/33`) | writer `04:EFAC` (`STA $7EF620` from the menu result `$1271`; first answer gives 0 verified (game)); readers `02:95A1`, `02:F9D4` (sprite sheet), `05:B974`, `05:B980` (the selector), `05:C50A`, `05:C519`, `05:CF68`, `03:8367`, `03:8573`, `03:895F`, `03:C6BF`, `03:DFE9`, `03:E39D`, `02:C288` (by the `LDA $7EF620` scan; the last group is not read one by one). The second answer (Female = 1) is read from the menu code, not run |
 | class ids | `$07BA`, 100 unit slots; `05:BA05` finds a unit whose **class id** is X | the "characters" of the event opcodes `2C/2D` are class ids (the named units are the classes 102..122, row ids of `classes.tsv`) |
 
 `score = (number of the 15 key items held) + $0C1A + $157C`, an 8-bit add (`CLC / ADC`, no clamp).
@@ -269,8 +279,12 @@ verified (game); the pages of number 6 seen in screenshots.
 - Title card `say 1`, then the pages of the script on the night-blue map backdrop, busts through the usual picture opcodes.
   `{VAR 00}` is the Lord's name. verified (game, number 6).
 - After `scene_begin` (`05:C6DF`) the backdrop changes (sunset castle in the shots) and the closing lines ("And thus a new kingdom was
-  born ...") are shown. `05:C75D` reads the number (0 for n < 7, 1 for 7, 8, 12, 2 for 9, 10, 11); what `05:C6F3` does with the
-  result is **not traced** (guess: the epilogue picture / palette variant).
+  born ...") are shown. `05:C75D` (called only from `05:C6F3`, inside the script opcode `scene_begin` at `05:C6DF`) reads the ending number `$1668` and
+  returns a variant: 0 for n < 7, 1 for 7, 8, 12, 2 for 9, 10, 11. verified (game, all 13 numbers with `--call 05:C75D`, CTest
+  `ending_slots`). `scene_begin` passes it to `05:C984`, which stores it in `$08` and at `05:C9FF` picks a 96-byte block of
+  colours at `0A:FE8F + 96 * variant` (3 blocks, `ASL` x5 plus x6 of the variant) for the epilogue picture, so the variant
+  is a palette choice. verified (code); that the three blocks are palettes is a guess from the size and the call that
+  follows (`00:A0EC`).
 - `credits` (`56`) calls `05:C832`: a test of `00:FFF0` (`$FE` would restart through `00:8000`; the ROM has `$FF`), then the credits
   scene: `05:AA7F` with A = `$17` (= `scene_music` 23 = upload 24, the ending song, `docs/AUDIO.md` 3a; the call is verified
   (game), that the song plays is a guess), LZ blocks `2F:8C74` (512 bytes, a palette) to `7F:0000`, `2F:8D84` (11648 bytes) to
@@ -303,7 +317,6 @@ result shows the "hero leaves" scene). No export changed, so an unchanged instal
 
 ### 4.5 Open
 
-- The meaning of `$0EFE/$0EFF` and `$F620`, and the use of `05:C75D`.
 - The Japanese staff lines and the logo of the credits (tile graphics, not exported as text); how the game leaves the credits.
 - Whether stage 24 (title "The Black God") is the normal last story stage: it is the stage whose clear starts the ending.
 
@@ -314,7 +327,7 @@ result shows the "hero leaves" scene). No export changed, so an unchanged instal
 the script runs with its own `$20/$21`); items are written into `$157E`, class ids into `$07BA` slots 90.., and `$157C`, `$0C1A`,
 `$F42C`, `$F620` are held. `tests/run_ending_check.py` runs the 13 cases and compares the script `05:C132` runs
 (`--trace-call`), three times: the original selector, the exported default rules as a mod (the native hook), and a mod
-with the top band at score 250 (the first case, score 125, gives number 8 instead of 6); CTest registers it when `OGRE_TEST_INSTALL` and `OGRE_TEST_STATE` are set. Screenshots (scratch only): title
+with the top band at score 250 (the first case, score 125, gives number 8 instead of 6); CTest registers it when `OGRE_TEST_INSTALL` and `OGRE_TEST_STATE` are set. `tests/run_ending_slots_check.py` (CTest `ending_slots`, OGRE-116) checks `$0EFE/$0EFF` / `05:9E27`, `05:C75D` and the cold-boot values of `$F620` and the stage-0 boss slot. Screenshots (scratch only): title
 card and bust pages of number 6, the sunset epilogue, the credits, and the same pages with `ending-twist` (title "A Kingdom
 at Peace", closing line "And so the kingdom was born, and the hero walked away.", number 8 showing the number-6 scene).
 
@@ -322,7 +335,7 @@ at Peace", closing line "And so the kingdom was born, and the hero walked away."
 
 1. (done, section 3) The seven flags `$1741..$1747`: Chaos Gates found with item 7 (BRUNHILD).
 2. (done, section 2.1) Scene number source ("SCENE n").
-3. (done, section 4) Ending selector and the endings' scripts. Open: the credits text, `$0EFE/$0EFF`, `$F620`.
+3. (done, section 4) Ending selector and the endings' scripts. Open: the credits text; of `$0EFE/$0EFF` only who sets bit 0 of `$095E/$095F` and which entity is 30 / 31 in other stages (section 4.1).
 4. (done) The per-location label sprites: table `location_labels`. Open: the labels of frames 42-44 and 50-52, and a way to add glyphs.
 5. The event opcodes 20/21/22/23 use the same `$1723 + stage` flags (see `docs/EVENTS.md`).
 

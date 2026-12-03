@@ -103,6 +103,13 @@ if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE})
 endif()
 
+# The ending slots $0EFE/$0EFF, $F620 and 05:C75D (OGRE-116, docs/CAMPAIGN.md 4.1, 4.5).
+if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
+  add_test(NAME ending_slots
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_ending_slots_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE})
+endif()
+
 # The scene number "SCENE n" before a stage (OGRE-114, docs/CAMPAIGN.md 2.1): 1 + the count of stage flags set.
 if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
   add_test(NAME scene_number
