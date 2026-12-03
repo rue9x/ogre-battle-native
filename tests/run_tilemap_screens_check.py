@@ -10,6 +10,7 @@ says it reads, and that a block of another screen is not read:
  2. the same battle with the attack code $F93A held at a value from frame 1300: the effect animation of that attack reads its block
     (ICECLOUD 102 -> tilemap_073, HEALING 160 -> tilemap_029, NITEMARE 44 -> tilemap_051, BOLT 40 -> tilemap_027, FIREBALL 32 ->
     tilemap_068, METEOR 109 -> tilemap_031) and not the block of another attack
+ 2b. the same with $F934 = $FF (player side): codes 33, 176 -> tilemap_032, 97 -> 035, 37 -> 041, 172 -> 048, 164 -> 058, 113 -> 063
  3. a cold boot, the new game: the fortune teller scene (tilemap_025), the tarot card questions (tilemap_020) and the world-map
     scroll (tilemap_024) in this order. Pad script as in tools/late_states.py.
  4. the floor of the battle follows $F925 (OGRE-99): 0, 5, 18 read tilemap_000, 005, 018; 20 reads the layout tilemap_026
@@ -30,7 +31,7 @@ def check(ok, msg):
     fail += not ok
 
 
-def blocks(frames, state=None, script=None, hold=None, floor=None):
+def blocks(frames, state=None, script=None, hold=None, floor=None, player=False):
     """{block name: first frame it is read} for a headless run; with hold, only reads from frame 1300 on count (the unit's own first
     attack, ICECLOUD, is read at about frame 956)."""
     global n
@@ -43,6 +44,8 @@ def blocks(frames, state=None, script=None, hold=None, floor=None):
         a += ["--script", script]
     if hold is not None:
         a += ["--hold16", "1300-%d:F93A=%d" % (frames, hold)]
+    if player:   # $F934 = $FF: the player unit attacks (the first battle runs the enemy side)
+        a += ["--hold16", "1300-%d:F934=255" % frames]
     if floor is not None:
         a += ["--poke16", "726:F925=%d" % floor]
     r = subprocess.run(a, capture_output=True, text=True, timeout=900)
@@ -68,6 +71,14 @@ for code, name, blk in EFFECTS:
 for code, name, blk in EFFECTS:
     others = {b for c, _, b in EFFECTS if c != code}
     check(not (got[code] & others), "attack %d %s does not read the block of another attack" % (code, name))
+
+# 2b. effect blocks that only the player side reaches (OGRE-131; tools/tilemap_callers.py finds them in the ROM: the effect kind of the
+#     attack with $F934 = $FF, where the first battle runs the enemy side, so the traces before saw 033 / 034 / 040 / 049 / 059 / 062)
+PLAYER = [(33, "tilemap_032"), (176, "tilemap_032"), (97, "tilemap_035"), (37, "tilemap_041"), (172, "tilemap_048"), (164, "tilemap_058"),
+          (113, "tilemap_063")]
+for code, blk in PLAYER:
+    g = set(blocks(2000, "ogre.state", hold=code, player=True))
+    check(blk in g, "attack %d on the player side reads %s (effect blocks read: %s)" % (code, blk, sorted(g)))
 
 # 3. cold boot: fortune teller, tarot questions, world-map scroll
 script = os.path.join(tmp, "boot.script")

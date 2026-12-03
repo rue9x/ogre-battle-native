@@ -64,6 +64,12 @@ add_test(NAME installer_gui
          COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_installer_gui.py
                  $<TARGET_FILE:ogre-install> "${OGRE_TEST_ROM}")
 
+# Which ROM code can load the tilemap blocks no traced screen reached (static scan, OGRE-131); skips without a ROM
+if(OGRE_TEST_ROM)
+  add_test(NAME tilemap_callers
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/tilemap_callers.py "${OGRE_TEST_ROM}")
+endif()
+
 # Stage 0 cleared by mouse only, from a cold boot (OGRE-66; tools/stage_route.py): needs an install, no save state.
 if(OGRE_TEST_INSTALL)
   add_test(NAME stage_clear_mouse

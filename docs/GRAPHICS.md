@@ -395,8 +395,8 @@ Music Mode, the ending, the credits and the final screen read no tilemap block.
 
 The master blocks `tilemap_027..081` are battle effect animation layouts: each attack code with an effect plays one block, and several
 codes can play the same block. The attack name is the one in `tables/attack_names.tsv`; "no name" codes are attack codes that table does
-not list. A block marked "not read in traced states" may be read by a screen that no trace state reaches (or may not be used at all);
-nothing is guessed for it. `tilemap_000..018` (3.11 said "floors of the other stages by position") are floors chosen by the battle floor id `$F925`, not by the stage number (the stage 0, 19 and 29 battles all read `tilemap_019`; poking `$15FC` changes nothing).
+not list. The 8 blocks that no traced state read were settled from the ROM code (OGRE-131, `tools/tilemap_callers.py ROM`, CTest `tilemap_callers`): six are
+player-side effects (the traced battle runs the enemy side, which reads the next effect kind), two have no caller. `tilemap_000..018` (3.11 said "floors of the other stages by position") are floors chosen by the battle floor id `$F925`, not by the stage number (the stage 0, 19 and 29 battles all read `tilemap_019`; poking `$15FC` changes nothing).
 
 | Block | Read by (screen) |
 | --- | --- |
@@ -432,23 +432,23 @@ nothing is guessed for it. `tilemap_000..018` (3.11 said "floors of the other st
 | `tilemap_029` | Battle: effect animation of BLIZZARD (code 38), HEALING (code 160), HEALING+ (code 162), CHARM (code 167) |
 | `tilemap_030` | Battle: effect animation of THUNDER (code 104) |
 | `tilemap_031` | Battle: effect animation of METEOR (code 109) |
-| `tilemap_032` | not read in traced states: none of the 67 attack codes with an effect row (`attack_effect.tsv`) reads it in the first battle, and no other screen reached loads it; most likely not used by the original game |
+| `tilemap_032` | Battle: effect animation of codes 33 and 176 (`$F934` = `$FF`, the player attacks; effect kind ids 8 and 36, record byte 4 = 5), loaded by the effect loader `03:93B8..03:9457` through `00:FC28` (`03:948B`, master entry 72 + record byte 4). Seen in game with `$F934` = `$FF` held with the attack code (test `tilemap_screens`); the enemy side reads the next kind (flag bit 7 of `01:E128`), another block. Found by `tools/tilemap_callers.py` |
 | `tilemap_033` | Battle: effect animation of KATON (code 33), LUNGE (code 175), BLAST (code 176) |
 | `tilemap_034` | Battle: effect animation of KATON (code 97), SUITON (code 101), GALE (code 144) |
-| `tilemap_035` | not read in traced states: none of the 67 attack codes with an effect row (`attack_effect.tsv`) reads it in the first battle, and no other screen reached loads it; most likely not used by the original game |
+| `tilemap_035` | Battle: effect animation of codes 97, 101 and 144 on the player side (effect kind ids 10, 12 and 71, record byte 4 = 8), loaded by the effect loader `03:93B8..03:9457` through `00:FC28` (`03:948B`, master entry 72 + record byte 4). Seen in game with `$F934` = `$FF` held with the attack code (test `tilemap_screens`); the enemy side reads the next kind (flag bit 7 of `01:E128`), another block. Found by `tools/tilemap_callers.py` |
 | `tilemap_036` | Battle: effect animation of PHANTOM (code 108) |
 | `tilemap_037` | Battle: effect animation of attack code 177 (no name) |
 | `tilemap_038` | Battle: effect animation of CHARM (code 168), attack code 178 (no name) |
 | `tilemap_039` | Battle: effect animation of ICESTORM (code 100) |
 | `tilemap_040` | Battle: effect animation of SUITON (code 37) |
-| `tilemap_041` | not read in traced states: none of the 67 attack codes with an effect row (`attack_effect.tsv`) reads it in the first battle, and no other screen reached loads it; most likely not used by the original game |
+| `tilemap_041` | Battle: effect animation of code 37 on the player side (effect kind id 23, record byte 4 = 14), loaded by the effect loader `03:93B8..03:9457` through `00:FC28` (`03:948B`, master entry 72 + record byte 4). Seen in game with `$F934` = `$FF` held with the attack code (test `tilemap_screens`); the enemy side reads the next kind (flag bit 7 of `01:E128`), another block. Found by `tools/tilemap_callers.py` |
 | `tilemap_042` | Battle: effect animation of INFERNO (code 65) |
 | `tilemap_043` | Battle: effect animation of BANISH (code 52) |
 | `tilemap_044` | Battle: effect animation of IKAZUCHI (code 105) |
 | `tilemap_045` | Battle: effect animation of IKAZUCHI (code 41) |
 | `tilemap_046` | Battle: effect animation of ICEFIELD (code 36) |
 | `tilemap_047` | Battle: effect animation of JIHAD (code 117) |
-| `tilemap_048` | not read in traced states: none of the 67 attack codes with an effect row (`attack_effect.tsv`) reads it in the first battle, and no other screen reached loads it; most likely not used by the original game |
+| `tilemap_048` | Battle: effect animation of code 172 on the player side (effect kind id 34, record byte 4 = 21), loaded by the effect loader `03:93B8..03:9457` through `00:FC28` (`03:948B`, master entry 72 + record byte 4). Seen in game with `$F934` = `$FF` held with the attack code (test `tilemap_screens`); the enemy side reads the next kind (flag bit 7 of `01:E128`), another block. Found by `tools/tilemap_callers.py` |
 | `tilemap_049` | Battle: effect animation of BLADE (code 172) |
 | `tilemap_050` | Battle: effect animation of PUMPKIN (code 169) |
 | `tilemap_051` | Battle: effect animation of NITEMARE (code 44) |
@@ -458,12 +458,12 @@ nothing is guessed for it. `tilemap_000..018` (3.11 said "floors of the other st
 | `tilemap_055` | Battle: effect animation of TORNADO (code 48) |
 | `tilemap_056` | Battle: effect animation of STARLITE (code 118), attack code 180 (no name) |
 | `tilemap_057` | Battle: effect animation of attack code 181 (no name) |
-| `tilemap_058` | not read in traced states: none of the 67 attack codes with an effect row (`attack_effect.tsv`) reads it in the first battle, and no other screen reached loads it; most likely not used by the original game |
+| `tilemap_058` | Battle: effect animation of code 164 on the player side (effect kind id 50, record byte 4 = 31), loaded by the effect loader `03:93B8..03:9457` through `00:FC28` (`03:948B`, master entry 72 + record byte 4). Seen in game with `$F934` = `$FF` held with the attack code (test `tilemap_screens`); the enemy side reads the next kind (flag bit 7 of `01:E128`), another block. Found by `tools/tilemap_callers.py` |
 | `tilemap_059` | Battle: effect animation of DEATH (code 164) |
 | `tilemap_060` | Battle: effect animation of MAELSTOM (code 145) |
 | `tilemap_061` | Battle: effect animation of attack code 182 (no name) |
 | `tilemap_062` | Battle: effect animation of GALE (code 113) |
-| `tilemap_063` | not read in traced states: none of the 67 attack codes with an effect row (`attack_effect.tsv`) reads it in the first battle, and no other screen reached loads it; most likely not used by the original game |
+| `tilemap_063` | Battle: effect animation of code 113 on the player side (effect kind id 55, record byte 4 = 36), loaded by the effect loader `03:93B8..03:9457` through `00:FC28` (`03:948B`, master entry 72 + record byte 4). Seen in game with `$F934` = `$FF` held with the attack code (test `tilemap_screens`); the enemy side reads the next kind (flag bit 7 of `01:E128`), another block. Found by `tools/tilemap_callers.py` |
 | `tilemap_064` | Battle: effect animation of FIRE (code 66), IAINUKI (code 173) |
 | `tilemap_065` | Battle: effect animation of COLD (code 69) |
 | `tilemap_066` | Battle: effect animation of KISS (code 161) |
@@ -472,7 +472,7 @@ nothing is guessed for it. `tilemap_000..018` (3.11 said "floors of the other st
 | `tilemap_069` | Battle: effect animation of ROT (code 77) |
 | `tilemap_070` | Battle: effect animation of EVILDEAD (code 110) |
 | `tilemap_071` | Battle: effect animation of THUNDER (code 73) |
-| `tilemap_072` | not read in traced states: none of the 67 attack codes with an effect row (`attack_effect.tsv`) reads it in the first battle, and no other screen reached loads it; most likely not used by the original game |
+| `tilemap_072` | no caller in the ROM (OGRE-131, `tools/tilemap_callers.py`, a static scan of the ROM): it is master entry 117, and the six code sites that read the master table (`01:F2FA`, `01:F5D1`, `03:8974`, `03:DFFE`: the class sheet byte `01:E357[class]`, 1..49 and 75 only; `03:948B`, `03:9418`: effect record byte 4 and 6) cannot select it: no effect record has byte 4 = 45, no 3-byte pointer or address immediate to it exists outside the master table. Not used by the original game; the test `tilemap_callers` fails if that changes |
 | `tilemap_073` | Battle: effect animation of ICECLOUD (code 102), STUN (code 166) |
 | `tilemap_074` | Battle: effect animation of FIREWALL (code 96) in the stage 29 battle; the first battle reads `tilemap_075` for the same code, which of the two is read was not traced |
 | `tilemap_075` | Battle: effect animation of FIREWALL (code 96) |
@@ -481,7 +481,7 @@ nothing is guessed for it. `tilemap_000..018` (3.11 said "floors of the other st
 | `tilemap_078` | Battle: effect animation of attack code 192 (no name) |
 | `tilemap_079` | Battle: effect animation of attack code 185 (no name), attack code 186 (no name), attack code 187 (no name), attack code 188 (no name), attack code 189 (no name), attack code 190 (no name), attack code 191 (no name) |
 | `tilemap_080` | Battle: effect animation of MISSLE (code 116) |
-| `tilemap_081` | not read in traced states: none of the 67 attack codes with an effect row (`attack_effect.tsv`) reads it in the first battle, and no other screen reached loads it; most likely not used by the original game |
+| `tilemap_081` | no caller in the ROM (OGRE-131, `tools/tilemap_callers.py`, a static scan of the ROM): it is master entry 126, and the six code sites that read the master table (`01:F2FA`, `01:F5D1`, `03:8974`, `03:DFFE`: the class sheet byte `01:E357[class]`, 1..49 and 75 only; `03:948B`, `03:9418`: effect record byte 4 and 6) cannot select it: no effect record has byte 4 = 54, no 3-byte pointer or address immediate to it exists outside the master table. Not used by the original game; the test `tilemap_callers` fails if that changes |
 
 Not read in traced states: 8 of the 82 blocks (`tilemap_032`, `035`, `041`, `048`, `058`, `063`, `072`, `081`); 29 before OGRE-99, 9 before OGRE-130 (`tilemap_023`: last page of the idle title attract demo).
 
