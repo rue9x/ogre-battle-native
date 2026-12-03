@@ -56,24 +56,21 @@ int g_stageov_on;
 
 static int cursor_hint;                 // index + 1 of the stage the cursor goes to, from the map opening until the cursor is placed
 // The new stage being played: 0..STAGEEXT_MAX-1 (see played). The first stage stands in while none is active.
-// The played stage is a 3 bit number (0 = none, else index + 1) in bit 0 of three saved bytes (stageext.h); bit 1 of the third is the opening mark.
-static int played(void) {
-    return (g_wram[STAGEEXT_FLAG_PLAYED0] & 1) | (g_wram[STAGEEXT_FLAG_PLAYED1] & 1) << 1 | (g_wram[STAGEEXT_FLAG_PLAYED2] & 1) << 2;
-}
+// The played stage number (0 = none, else index + 1) is a byte of its own (stageext.h); the opening mark is bit 1 of another.
+static int played(void) { return g_wram[STAGEEXT_FLAG_PLAYED]; }
 static void set_played(int n) {         // also clears the opening mark
-    g_wram[STAGEEXT_FLAG_PLAYED0] = (uint8_t)(n & 1);
-    g_wram[STAGEEXT_FLAG_PLAYED1] = (uint8_t)(n >> 1 & 1);
-    g_wram[STAGEEXT_FLAG_PLAYED2] = (uint8_t)(n >> 2 & 1);
+    g_wram[STAGEEXT_FLAG_PLAYED] = (uint8_t)n;
+    g_wram[STAGEEXT_FLAG_OPENING] = 0;
 }
 static int cur_idx(void) {
     int n = played();
     return n >= 1 && n <= STAGEEXT_MAX ? n - 1 : 0;
 }
 static inline const StageExt *sx(void) { return &g_stageext[cur_idx()]; }
-static const uint32_t cleared_flag[STAGEEXT_MAX] = { STAGEEXT_FLAG_CLEARED, STAGEEXT_FLAG_CLEARED2, STAGEEXT_FLAG_CLEARED3, STAGEEXT_FLAG_CLEARED4, STAGEEXT_FLAG_CLEARED5, STAGEEXT_FLAG_CLEARED6 };
+static const uint32_t cleared_flag[STAGEEXT_MAX] = { STAGEEXT_FLAG_CLEARED, STAGEEXT_FLAG_CLEARED2, STAGEEXT_FLAG_CLEARED3, STAGEEXT_FLAG_CLEARED4, STAGEEXT_FLAG_CLEARED5, STAGEEXT_FLAG_CLEARED6, STAGEEXT_FLAG_CLEARED7 };
 // The stage number the world map gives to the object of each stage (object = stage + 3): 29 is the hidden location of
-// the original (object 32), 31..35 are the engine's objects 34..38.
-static const uint8_t virtual_stage[STAGEEXT_MAX] = { NEW_STAGE_VIRTUAL, 31, 32, 33, 34, 35 };
+// the original (object 32), 31..36 are the engine's objects 34..39.
+static const uint8_t virtual_stage[STAGEEXT_MAX] = { NEW_STAGE_VIRTUAL, 31, 32, 33, 34, 35, 36 };
 // The marker state of each stage is 7F:7000 + its stage number (derived from the flags at each marker build, never saved).
 #define STATE_ADDR(k) (STATE_ARRAY + virtual_stage[k])
 
@@ -164,8 +161,8 @@ static int hk_states(void) {
 // JSR, so the chain runs in bank 05 (PB and DB) and each step returns to a pseudo address that is hooked below; the last one
 // restores the registers and goes on at 00:AC21, which then runs as it is.
 static int hk_opening(void) {
-    if (!played() || (g_wram[STAGEEXT_FLAG_PLAYED2] & 2) || !sx()->has_events || !sx()->ev.has_opening || !ppu_screen_on()) return 0;
-    g_wram[STAGEEXT_FLAG_PLAYED2] |= 2;
+    if (!played() || (g_wram[STAGEEXT_FLAG_OPENING] & 2) || !sx()->has_events || !sx()->ev.has_opening || !ppu_screen_on()) return 0;
+    g_wram[STAGEEXT_FLAG_OPENING] |= 2;
     // the registers go on the game's stack (below the return addresses), so a save state taken in the middle keeps them
     push16(cpu.a); push16(cpu.x); push16(cpu.y);
     push8(get_p()); push8(cpu.db); push8(cpu.pb);
@@ -221,8 +218,8 @@ static int hk_towns_save(void) {
 // Save and load of the game's slots (00:8146 saves slot A, 00:8202 loads it; the slot data is copied by the loop that ends at 00:81D2
 // and 00:827A). The flag bytes are the nine bytes of FLAG_BYTES; the sidecar keys are named after the stage ids.
 #define KEY_PLAYED "new_stage.played"
-static const uint32_t flag_bytes[9] = { STAGEEXT_FLAG_PLAYED0, STAGEEXT_FLAG_PLAYED1, STAGEEXT_FLAG_PLAYED2, STAGEEXT_FLAG_CLEARED, STAGEEXT_FLAG_CLEARED2,
-                                        STAGEEXT_FLAG_CLEARED3, STAGEEXT_FLAG_CLEARED4, STAGEEXT_FLAG_CLEARED5, STAGEEXT_FLAG_CLEARED6 };
+static const uint32_t flag_bytes[9] = { STAGEEXT_FLAG_PLAYED, STAGEEXT_FLAG_OPENING, STAGEEXT_FLAG_CLEARED, STAGEEXT_FLAG_CLEARED2,
+                                        STAGEEXT_FLAG_CLEARED3, STAGEEXT_FLAG_CLEARED4, STAGEEXT_FLAG_CLEARED5, STAGEEXT_FLAG_CLEARED6, STAGEEXT_FLAG_CLEARED7 };
 static uint8_t save_stash[9];
 static int save_stashed;
 static int load_slot = -1;
@@ -258,7 +255,12 @@ static int hk_load_begin(void) {
 static int hk_load_end(void) {
     int n, slot = load_slot;
     load_slot = -1;
-    if (slot < 0 || !modsave_get(slot, KEY_PLAYED, &n)) return 0;
+    if (slot < 0) return 0;
+    if (!modsave_get(slot, KEY_PLAYED, &n)) {   // a save made before the sidecar: the slot gave bit 0 of each byte; the played number was spread over three
+        set_played((g_wram[STAGEEXT_FLAG_PLAYED] & 1) | (g_wram[STAGEEXT_FLAG_CLEARED7] & 1) << 1 | (g_wram[STAGEEXT_FLAG_OPENING] & 1) << 2);
+        g_wram[STAGEEXT_FLAG_CLEARED7] = 0;
+        return 0;
+    }
     char key[MODSAVE_KEY];
     set_played(n >= 0 && n <= STAGEEXT_MAX ? n : 0);
     for (int i = 0; i < STAGEEXT_MAX; i++) {

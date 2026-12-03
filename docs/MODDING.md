@@ -652,7 +652,7 @@ the original colours; a palette mod does not change the PNGs.
 
 ## New stages
 
-A mod can add up to six stages, ids 30..35, with a `[new_stage]` section each (example: `examples/mods/new-stage`; why and how it works:
+A mod can add up to seven stages, ids 30..36, with a `[new_stage]` section each (example: `examples/mods/new-stage`; why and how it works:
 docs/DECISIONS.md D6 and docs/CAMPAIGN.md "Adding a stage"). The stage plays as a copy of a **base stage**: everything the mod
 does not replace (towns, shops, encounters, music, scripts, rules, tile set and terrain) is read from the base stage. The section
 names a stage file, a small INI file inside the mod directory:
@@ -688,10 +688,10 @@ tiles_from = 5            ; the map's tile set and terrain table of stage 5 (0..
 ```
 
 Every key except `base` is optional: a part that is not given is the base stage's. Paths stay inside the mod directory. Errors name
-the file and key. `[new_stage]` also takes `id = 30` (the default), `31`, `32`, `33`, `34` or `35`. Ids are used in order (31 needs 30, and so on), and each id can be defined once
-(by all mods together): a duplicate id, an id above 35, a gap or a bad `base` is an error that names `mod.ini:LINE` or the stage file.
-The mod check lists the stages as `new id 30`, `new id 31`, `new id 32`, `new id 33`, `new id 34` and `new id 35`. The second to sixth stage (ids 31..35) take the place that the engine draws as world-map
-objects 34..38: its stage file must give `x`, `y` and `label` (at most 128 bytes, about 25 letters), and `label` is not part of the block of
+the file and key. `[new_stage]` also takes `id = 30` (the default), `31`, `32`, `33`, `34`, `35` or `36`. Ids are used in order (31 needs 30, and so on), and each id can be defined once
+(by all mods together): a duplicate id, an id above 36, a gap or a bad `base` is an error that names `mod.ini:LINE` or the stage file.
+The mod check lists the stages as `new id 30`, `new id 31`, `new id 32`, `new id 33`, `new id 34`, `new id 35` and `new id 36`. The second to seventh stage (ids 31..36) take the place that the engine draws as world-map
+objects 34..39: its stage file must give `x`, `y` and `label` (at most 128 bytes, about 25 letters), and `label` is not part of the block of
 `location_labels`. Everything else (name, title, map, roster, unlock rule, story, rules) works as for stage 30, and each stage has its own
 unlock link (`unlock_after`) and clear flag. `examples/mods/new-stage/mod.ini` has the `[new_stage] id = 31` section as a comment; the in-game test `new_stages` plays all five stages.
 
@@ -750,7 +750,7 @@ unlock link (`unlock_after`) and clear flag. `examples/mods/new-stage/mod.ini` h
   - The world-map cursor returns to the new stage's own location after the stage.
 - **Example.** `examples/mods/new-stage` has an opening (three lines), a boss meeting, a line after the battle, a headquarters visit and a
   town visit, its own seven town records (names, people, shop 1 with other goods) and the song of upload 9. The text is the mod's own.
-- **Limits.** Six new stages (ids 30..35). Its scene number on the card ("SCENE n") is the game's own count. The mod ships map and roster files
+- **Limits.** Seven new stages (ids 30..36). Its scene number on the card ("SCENE n") is the game's own count. The mod ships map and roster files
   that are derived from the game: generate them from the user's install (see `gen.py` of the example), never store game data.
 
 ## Stage dialogue
@@ -1276,7 +1276,7 @@ each one and runs 300 frames headless.
 
 **Saves.** The game's own save (`user/ogre.srm`) keeps the original layout, so it stays compatible with emulator saves. The state a mod adds that must survive a save (so far the clear flags of the new stages and the number of the stage being played) goes into a sidecar file next to it, `user/ogre.srm.mods` (OGRE-129): a text file, first line `ogre-mods 1`, then lines `slot N name value` (N = 0..2 is the game's save slot, `name` for example `new_stage.30.cleared`). It is written when the game saves a slot and read when the game loads it. Without mods nothing is written; an `.srm` from an emulator loads as it is. Copy the `.mods` file together with the `.srm`: a save loaded without it has no new-stage progress. The file is keyed by slot only, so an `.srm` taken from elsewhere next to an old `.mods` file shows the old progress. A save made before the sidecar existed (progress inside the `.srm`) loads with the same progress; the next save moves it into the sidecar. The number of saved bits no longer limits how many stages a mod can add.
 
-Tables have the sizes of the original game. Items (ids 201..254, see "New items"), template classes (ids 126..254, see "New classes") and six stages (ids 30 to 33, see "New stages") can be added.
-Many event opcodes are not named yet. Songs, instruments and instrument samples are. Only the palettes listed under "Palettes" can be edited. Stage dialogue can be edited, but not
+Tables have the sizes of the original game. Items (ids 201..254, see "New items"), template classes (ids 126..254, see "New classes") and seven stages (ids 30 to 36, see "New stages") can be added.
+Every event opcode has a name (see EVENTS.md). Songs, instruments and instrument samples are. Only the palettes listed under "Palettes" can be edited. Stage dialogue can be edited, but not
 added to beyond the size limit above. Graphics can be replaced but keep their size, except that new battle sprite sheets (16) and map sprites (10) can be added for new classes (see "New unit art") and 48 portrait busts (see "New portrait busts"). Both are tracked in
 [ROADMAP.md](ROADMAP.md) (Milestone 4).

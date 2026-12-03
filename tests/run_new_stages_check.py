@@ -114,24 +114,37 @@ y = 152
 label = @39 A6:6 80:6 A4:6 88
 units = units6.tsv
 """)
-open(os.path.join(mod, "mod.ini"), "a").write("\n[new_stage]\nid = 31\nfile = stage2.ini\n\n[new_stage]\nid = 32\nfile = stage3.ini\n\n[new_stage]\nid = 33\nfile = stage4.ini\n\n[new_stage]\nid = 34\nfile = stage5.ini\n\n[new_stage]\nid = 35\nfile = stage6.ini\n")
+rows[1][rows[0].index("class")] = "30"
+open(os.path.join(mod, "units7.tsv"), "w").write("\n".join("\t".join(r) for r in rows) + "\n")
+open(os.path.join(mod, "stage7.ini"), "w").write("""[stage]
+base = 1
+name = The Last Camp
+title = Embers
+unlock_after = 0
+x = 208
+y = 56
+label = @39 A6:6 80:6 A4:6 88
+units = units7.tsv
+""")
+open(os.path.join(mod, "mod.ini"), "a").write("\n[new_stage]\nid = 31\nfile = stage2.ini\n\n[new_stage]\nid = 32\nfile = stage3.ini\n\n[new_stage]\nid = 33\nfile = stage4.ini\n\n[new_stage]\nid = 34\nfile = stage5.ini\n\n[new_stage]\nid = 35\nfile = stage6.ini\n\n[new_stage]\nid = 36\nfile = stage7.ini\n")
 
 STATES = 0x10000 + 0x7000
-OBJ1, OBJ2, OBJ3, OBJ4, OBJ5, OBJ6 = STATES + 29, STATES + 31, STATES + 32, STATES + 33, STATES + 34, STATES + 35
-PLAYED = (0x8F1F, 0x8F27, 0x8F23)   # the played stage number (0 none, else index + 1), bit 0 of each byte (the game saves bit 0 of each flag byte)
-CLEARED1, CLEARED2, CLEARED3, CLEARED4, CLEARED5, CLEARED6 = 0x8F20, 0x8F24, 0x8F26, 0x8F25, 0x8F22, 0x8F21
+OBJ1, OBJ2, OBJ3, OBJ4, OBJ5, OBJ6, OBJ7 = STATES + 29, STATES + 31, STATES + 32, STATES + 33, STATES + 34, STATES + 35, STATES + 36
+PLAYED = 0x8F1F   # the played stage number (0 none, else index + 1), a whole byte (OGRE-128); a save made before it spread it over bit 0 of 8F1F, 8F27, 8F23
+CLEARED1, CLEARED2, CLEARED3, CLEARED4, CLEARED5, CLEARED6, CLEARED7 = 0x8F20, 0x8F24, 0x8F26, 0x8F25, 0x8F22, 0x8F21, 0x8F27
 PALETTE_MIRROR = 0x8F28
 ROUTE1 = ["7300 7303 B", "8000 8003 B", "8100 8112 LEFT", "8120 8140 DOWN", "8250 8253 A"]
 ROUTE2 = ["7300 7303 B", "8000 8003 B", "8100 8116 LEFT", "8120 8128 UP", "8250 8253 A"]
 ROUTE3 = ["7300 7303 B", "8000 8003 B", "8100 8116 LEFT", "8250 8253 A"]   # no vertical move: the cursor rests at y 108 (the test is y - 4), the third place is at y 104
 ROUTE5 = ["7300 7303 B", "8000 8003 B", "8100 8116 LEFT", "8120 8136 DOWN", "8250 8253 A"]   # cursor y 140, the fifth place is at y 136
 ROUTE6 = ["7300 7303 B", "8000 8003 B", "8100 8116 LEFT", "8120 8140 DOWN", "8250 8253 A"]   # cursor y 153, the sixth place is at y 152
+ROUTE7 = ["7300 7303 B", "8000 8003 B", "8100 8116 LEFT", "8120 8140 UP", "8250 8253 A"]   # the seventh place is at y 56
 ROUTE4 = ["7300 7303 B", "8000 8003 B", "8100 8116 LEFT", "8120 8128 DOWN", "8250 8253 A"]   # cursor y 108 + 16 = 124, the fourth place is at y 120
 MASH = ["%d %d A" % (f, f + 3) for f in range(9500, 12000, 60)]
 
 
 def played(w):
-    return (w[PLAYED[0]] & 1) | (w[PLAYED[1]] & 1) << 1 | (w[PLAYED[2]] & 1) << 2
+    return w[PLAYED]
 
 
 def idx(w):
@@ -197,6 +210,13 @@ w, err = run("started6", 9200, ROUTE6, flags=["--poke16", "7250:1723=1", "--auto
 check(w[0x15FC] == 1 and idx(w) == 5, "the sixth stage starts: base stage seen, index 5 ($15FC = %d, index %d)" % (w[0x15FC], idx(w)))
 check(w[0x7BA + 100] == 29, "unit slot 100 has the class of the sixth stage's roster (%d)" % w[0x7BA + 100])
 
+w, err = run("visible7", 8245, ROUTE7[:-1], flags=["--poke16", "7250:1723=1"])
+check(w[0x412] == 0x85, "the cursor over the seventh place shows label frame $85 ($0412 = %d)" % w[0x412])
+
+w, err = run("started7", 9200, ROUTE7, flags=["--poke16", "7250:1723=1", "--auto-dismiss"])
+check(w[0x15FC] == 1 and idx(w) == 6, "the seventh stage starts: base stage seen, index 6 ($15FC = %d, index %d)" % (w[0x15FC], idx(w)))
+check(w[0x7BA + 100] == 30, "unit slot 100 has the class of the seventh stage's roster (%d)" % w[0x7BA + 100])
+
 w, err = run("started1", 9200, ROUTE1, flags=["--poke16", "7250:1723=1", "--auto-dismiss"])
 check(idx(w) == 0 and w[0x7BA + 100] == 24, "the first stage still starts with its own roster (played %d, class %d)" % (played(w), w[0x7BA + 100]))
 
@@ -225,7 +245,7 @@ def save_continue(n, route, cleared, obj, below, name):
     os.makedirs(usr)
     w, err = run("cleared%d" % n, 23000, route, extra=["19200 19203 A", "19500 19503 A", "21000 21003 B", "21600 21603 B"], sram=True, user=usr,
                  flags=["--poke16", "7250:1723=1", "--auto-dismiss", "--hold16", "8700-16000:EFE=65535", "--trace-call", "05:A4D5"])
-    others = [c for c in (CLEARED1, CLEARED2, CLEARED3, CLEARED4, CLEARED5, CLEARED6) if c != cleared]
+    others = [c for c in (CLEARED1, CLEARED2, CLEARED3, CLEARED4, CLEARED5, CLEARED6, CLEARED7) if c != cleared]
     check("05:A4D5" in err, "the stage clear ran (stage %d)" % n)
     check(played(w) == 0 and w[cleared] == 1 and not any(w[c] for c in others), "the world map took stage %d out: cleared (%04X), the others not" % (n, cleared))
     check(w[obj] == 2 and w[below] == 1, "marker states: stage %d cleared, the one before selectable (%d, %d)" % (n, w[obj], w[below]))
@@ -241,21 +261,22 @@ def save_continue(n, route, cleared, obj, below, name):
     shutil.copy(os.path.join(usr, "ogre.srm"), os.path.join(load_user, "ogre.srm"))
     shutil.copy(os.path.join(usr, "ogre.srm.mods"), os.path.join(load_user, "ogre.srm.mods"))
     continue_checks(load_user, "sidecar", n, cleared, obj, below, "Continue from the save")
-    # migration: a save made before the sidecar has the flags in the slot (bits of 7E:8F1F..8F27) and no sidecar file
-    legacy = os.path.join(tmp, "user_legacy%d" % n)
-    os.makedirs(legacy)
-    p_n = n - 29
-    bits = {0x8F1F: p_n & 1, 0x8F27: p_n >> 1 & 1, 0x8F23: p_n >> 2 & 1}
-    for line in side.split("\n"):
-        f = line.split()
-        if len(f) == 4 and f[2].startswith("new_stage.") and f[2].endswith(".cleared"):
-            bits[(CLEARED1, CLEARED2, CLEARED3, CLEARED4, CLEARED5, CLEARED6)[int(f[2].split(".")[1]) - 30]] = int(f[3])
-    old = bytearray(srm)
-    for addr, v in bits.items():
-        set_flag_bit(old, addr - 0x8D08, v)
-    old[2 + 0xAA7:2 + 0xAA9] = (sum(old[4:2 + 0xAA7]) & 0xFFFF).to_bytes(2, "little")
-    open(os.path.join(legacy, "ogre.srm"), "wb").write(old)
-    continue_checks(legacy, "legacy", n, cleared, obj, below, "Continue from a save made before the sidecar")
+    if n < 36:   # stage 36 has no bit in the slot: it never existed before the sidecar
+        # migration: a save made before the sidecar has the flags in the slot (bits of 7E:8F1F..8F27) and no sidecar file
+        legacy = os.path.join(tmp, "user_legacy%d" % n)
+        os.makedirs(legacy)
+        p_n = n - 29
+        bits = {0x8F1F: p_n & 1, 0x8F27: p_n >> 1 & 1, 0x8F23: p_n >> 2 & 1}
+        for line in side.split("\n"):
+            f = line.split()
+            if len(f) == 4 and f[2].startswith("new_stage.") and f[2].endswith(".cleared") and f[2] != "new_stage.36.cleared":
+                bits[(CLEARED1, CLEARED2, CLEARED3, CLEARED4, CLEARED5, CLEARED6)[int(f[2].split(".")[1]) - 30]] = int(f[3])
+        old = bytearray(srm)
+        for addr, v in bits.items():
+            set_flag_bit(old, addr - 0x8D08, v)
+        old[2 + 0xAA7:2 + 0xAA9] = (sum(old[4:2 + 0xAA7]) & 0xFFFF).to_bytes(2, "little")
+        open(os.path.join(legacy, "ogre.srm"), "wb").write(old)
+        continue_checks(legacy, "legacy", n, cleared, obj, below, "Continue from a save made before the sidecar")
     # no sidecar, no legacy bits: nothing is cleared
     none = os.path.join(tmp, "user_none%d" % n)
     os.makedirs(none)
@@ -288,7 +309,7 @@ def continue_wram(user, name):
 
 def continue_checks(user, name, n, cleared, obj, below, what):
     w = continue_wram(user, "%s%d" % (name, n))
-    others = [c for c in (CLEARED1, CLEARED2, CLEARED3, CLEARED4, CLEARED5, CLEARED6) if c != cleared]
+    others = [c for c in (CLEARED1, CLEARED2, CLEARED3, CLEARED4, CLEARED5, CLEARED6, CLEARED7) if c != cleared]
     check(w[cleared] == 1 and played(w) == 0 and not any(w[c] for c in others), "%s: stage %d is cleared (%04X), the others are not" % (what, n, cleared))
     check(w[0x1724] == 0 and w[obj] == 2 and w[below] == 1, "%s: the world map shows stage %d cleared (%d, %d)" % (what, n, w[obj], w[below]))
 
@@ -296,6 +317,7 @@ def continue_checks(user, name, n, cleared, obj, below, what):
 save_continue(33, ROUTE4, CLEARED4, OBJ4, OBJ3, "fourth")
 save_continue(34, ROUTE5, CLEARED5, OBJ5, OBJ4, "fifth")
 save_continue(35, ROUTE6, CLEARED6, OBJ6, OBJ5, "sixth")
+save_continue(36, ROUTE7, CLEARED7, OBJ7, OBJ6, "seventh")
 
 shutil.rmtree(tmp, ignore_errors=True)
 print("FAILED" if fail else "all checks passed")

@@ -39,7 +39,7 @@ Place34 g_place[PLACE_MAX];
 static const uint16_t byte_arrays[BYTE_ARRAYS] = {0x320, 0x350, 0x380, 0x3B0, 0x3E0, 0x410, 0x5C0, 0x5F0, 0x620, 0x650, 0x680, 0x6B0};
 
 static HookFn prev_start_m1x0, prev_start_m1x1;
-static int marker_state[PLACE_MAX] = {-1, -1, -1, -1, -1};   // the state the marker was last built for
+static int marker_state[PLACE_MAX] = {-1, -1, -1, -1, -1, -1};   // the state the marker was last built for
 
 static uint8_t *w(uint32_t a) { return g_wram + a; }
 

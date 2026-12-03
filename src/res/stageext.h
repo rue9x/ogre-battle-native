@@ -12,7 +12,7 @@
 #include "res/events.h"
 #include "res/stagemap.h"
 
-#define STAGEEXT_MAX 6                    // new stages: ids 30..35 (31..35 are world-map objects 34..38, src/core/place34.c)
+#define STAGEEXT_MAX 7                    // new stages: ids 30..36 (31..36 are world-map objects 34..39, src/core/place34.c)
 #define STAGEEXT_ID 30                    // the id of the new stage ("new id 30" in the mod check)
 #define STAGEEXT_ROW 30                   // its row in `locations` / `location_labels` (world-map object 32)
 #define STAGEEXT_TEXT_MAX 40              // bytes of the name or of the title
@@ -29,15 +29,15 @@
 #define STAGEEXT_TEXT_BASE 0x7C00u
 #define STAGEEXT_TEXT_SIZE 0x400u
 // Event flag bytes (7E:8D08 + n) the overlay keeps for itself: n = 0x217 .. 0x21F (7E:8F1F..8F27, all of them; 8F28 on is the palette
-// mirror). They are saved with the game, but the game saves only bit 0 of each flag byte, so a value above 1 does not survive a Data
-// Save (the save comes after the stage clear and before the world map takes the stage out). The played stage is therefore a 3 bit number
-// (0 = none, else index + 1) spread over bit 0 of three bytes; bit 1 of the third byte is the "opening ran" mark, which needs no saving.
-#define STAGEEXT_FLAG_PLAYED0 0x8F1Fu     // bit 0 of the played stage number (0x217); 0x8F1F = 1 is the first new stage
-#define STAGEEXT_FLAG_PLAYED1 0x8F27u     // its bit 1 (0x21F)
-#define STAGEEXT_FLAG_PLAYED2 0x8F23u     // its bit 2 (0x21B); bit 1 of this byte = the opening script ran in this visit (not saved)
+// mirror). The game's scripts do not use them. The game would pack bit 0 of each into the slot, but the engine takes them out for the
+// save and keeps them in the sidecar (OGRE-129), so a byte can hold a number.
+#define STAGEEXT_FLAG_PLAYED 0x8F1Fu      // the played stage number (0x217), a whole byte: 0 none, else index + 1 (1..7). Since the sidecar (OGRE-129) nothing of
+                                          // these bytes is saved in the slot, so a byte can hold more than one bit
+#define STAGEEXT_FLAG_OPENING 0x8F23u     // bit 1 = the opening script ran in this visit (0x21B; bit 0 was the third bit of the played number before OGRE-128)
 #define STAGEEXT_FLAG_CLEARED 0x8F20u     // 1 once the new stage was cleared
 #define STAGEEXT_FLAG_CLEARED6 0x8F21u    // the same for the sixth new stage (event flag 0x219). While a new stage is played, the clear flag byte of
                                           // that stage is idle (its flag sits in $1723 + base), so it holds the base stage's own clear flag instead (OGRE-127)
+#define STAGEEXT_FLAG_CLEARED7 0x8F27u    // the same for the seventh new stage, id 36 (event flag 0x21F): the byte that held the second bit of the played number
 #define STAGEEXT_FLAG_CLEARED5 0x8F22u    // the same for the fifth new stage (event flag 0x21A)
 #define STAGEEXT_FLAG_CLEARED2 0x8F24u    // the same for the second new stage (event flag 0x21C)
 #define STAGEEXT_FLAG_CLEARED3 0x8F26u    // the same for the third new stage (event flag 0x21E)
@@ -51,7 +51,7 @@
 
 typedef struct {
     int defined;
-    int id;                               // 30..35
+    int id;                               // 30..36
     char where[320];                      // "mods/x/mod.ini:LINE" of the [new_stage] section, for messages
     uint8_t base;                         // 0..29: the stage whose tables the new stage reads
     uint8_t name[STAGEEXT_TEXT_MAX + 1];  // text bytes without the NUL
