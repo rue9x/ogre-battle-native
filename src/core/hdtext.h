@@ -14,8 +14,8 @@ typedef struct {
 
 extern int g_hd_text;  // 1 = collect cells while rendering
 
-// Reference tiles: the 4096 byte 2bpp system font (256 tiles). A BG tile that has the same pixels as a
-// tile of an ASCII glyph (digits, A-Z, '-') is reported as that character.
-void ppu_hd_set_font(const uint8_t *font_2bpp);
+// Reference tiles: the 4096 byte 2bpp system font (256 tiles). A BG tile that has the same pixels as the
+// tile of one of `chars` (codes '!'..'Z' only; the game's code is the ASCII code) is reported as that character.
+void ppu_hd_set_font(const uint8_t *font_2bpp, const char *chars);
 // Cells of the frame rendered last (lines 1..224); valid until the next frame starts.
 int ppu_hd_cells(const HdCell **cells);

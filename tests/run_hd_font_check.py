@@ -12,6 +12,8 @@ the state is saved, and then from that state:
           screenshot at the cells it does not draw over; the HD digits cover the same area as the original ones
           (each edge of the ink bounding box within 1.5 game pixels of the original one), and the HD picture has smooth
           (not only two-colour) edges there
+  punct   punctuation of the same window ('/' of "99/ 99", ':' of "MOVE:" and of ": OK", OGRE-125): each cell shows HD ink
+          (smooth edges) within 1.5 game pixels of the original ink on every edge
   ini     hd_font = 1 in <user>/ogre.ini turns it on
 """
 import os
@@ -135,6 +137,21 @@ for y in range(0, 224 * SCALE, 3):
         tot += 1
         same += hrow[y][x] == prow[y // SCALE][x // SCALE]
 check("the rest of the picture is the original (>= 90%% of sampled pixels equal, %d%%)" % (100 * same // tot), same * 10 >= tot * 9)
+
+# punctuation (OGRE-125): cells whose ink differs from the cell's corner pixel colour
+def cell_ink(rows, scale, x0, y0):
+    bg = rows[y0 * scale][x0 * scale]
+    return bbox(rows, scale, x0, y0, x0 + 8, y0 + 8, lambda p: p != bg)
+
+for name, cx, cy in (("/", 200, 64), (":", 192, 208), (":", 128, 144)):
+    ob = cell_ink(prow, 1, cx, cy)
+    hb = cell_ink(hrow, SCALE, cx, cy)
+    check("punctuation '%s' at (%d,%d): original and HD ink found" % (name, cx, cy), ob is not None and hb is not None)
+    if ob and hb:
+        check("  HD '%s' lies where the original is: HD %s, original %s" % (name, hb, ob),
+              all(abs(a - b) <= 1.5 for a, b in zip(ob, hb)))
+        cols = set(hrow[y][x] for y in range(cy * SCALE, (cy + 8) * SCALE) for x in range(cx * SCALE, (cx + 8) * SCALE))
+        check("  HD '%s' has smooth edges (%d colours)" % (name, len(cols)), len(cols) > 4)
 
 # settings file
 with open(os.path.join(user, "ogre.ini"), "w") as f:

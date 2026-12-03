@@ -273,11 +273,9 @@ static uint64_t hd_tile_hash(const uint8_t *t) {
     for (int i = 0; i < 16; i++) h = (h ^ t[i]) * 1099511628211ull;
     return h ? h : 1;
 }
-void ppu_hd_set_font(const uint8_t *font) {
+void ppu_hd_set_font(const uint8_t *font, const char *chars) {
     memset(hd_hash, 0, sizeof hd_hash);
-    for (int c = '0'; c <= 'Z'; c++)
-        if (c <= '9' || c >= 'A') hd_hash[c] = hd_tile_hash(font + c * 16);
-    hd_hash['-'] = hd_tile_hash(font + '-' * 16);
+    for (const char *p = chars; *p; p++) hd_hash[(uint8_t)*p] = hd_tile_hash(font + (uint8_t)*p * 16);
 }
 int ppu_hd_cells(const HdCell **cells) { *cells = hd_cells; return hd_ncells; }
 
@@ -286,7 +284,7 @@ static void hd_note(int x, int y, uint16_t cw, int bpp) {
     uint8_t t[16];
     for (int k = 0; k < 16; k++) t[k] = vram[((cw << 1) + k) & 0xffff];
     uint64_t h = hd_tile_hash(t);
-    for (int c = '-'; c <= 'Z'; c++)
+    for (int c = '!'; c <= 'Z'; c++)
         if (hd_hash[c] == h) {
             HdCell *e = &hd_cells[hd_ncells++];
             e->x = (uint8_t)x; e->y = (uint8_t)y; e->ch = (uint8_t)c;

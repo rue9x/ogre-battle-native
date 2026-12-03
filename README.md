@@ -159,7 +159,7 @@ keyboard or pad. Per-screen coverage and gaps: [docs/UI.md](docs/UI.md).
 
 ### HD font (optional)
 
-`ogre --hd-font` draws the game's own text (numbers, names, command and window labels: the letters, digits and "-" of the
+`ogre --hd-font` draws the game's own text (numbers, names, command and window labels: the letters, digits and punctuation `! " % & + , - . / : = ?` of the
 system font) with a smooth, higher-resolution font at the window's output scale. It is off by default and the original look
 stays unchanged. To keep it on, put `hd_font = 1` in `user/ogre.ini` (`--no-hd-font` overrides it). Game state and
 per-frame state hashes are the same with it on or off; only the picture on screen (and screenshots, F12 and `--shot`, which

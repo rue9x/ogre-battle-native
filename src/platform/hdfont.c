@@ -13,7 +13,7 @@ int hdfont_init(const uint8_t *image, uint32_t size) {
     uint8_t *font = lz_decompress(image + FONT_OFFSET, size - FONT_OFFSET, &n, NULL, err, sizeof err);
     if (!font) return -1;
     if (n < 4096) { free(font); return -1; }
-    ppu_hd_set_font(font);
+    ppu_hd_set_font(font, hdfont_chars);
     free(font);
     g_hd_text = 1;
     return 0;
