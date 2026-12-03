@@ -53,10 +53,19 @@ The chosen pointer is stored in `$12B3` with bank 11 (text variable 0) and the c
 - First visit (stage flag `$1723+stage` = 0): "SCENE n" and the title. - verified (game): stage 0 from `worldmap.state` shows "SCENE 1 Beginning" (`$1F00` = 1, the number).
 - Stage flag set (stage played before): the stage name only. - verified (game): after `--poke16 5:1723=1`, stage 0 shows "The Castle of Warren".
 - Stage 29 always uses the name. - verified (code).
-- Where the scene number `n` comes from for later stages (stage order, or a count of cleared stages): unverified.
+- The scene number `n` is a count, see 2.1.
 
 So the "title" strings are not ending titles. The titles of stages 23-28 ("Ogre Battle", "The Black God", "The Paladin",
 "The Lost Knight", "The Dragon Rider", "Angel") are the scene titles of the late-game and secret stages. - verified (code) for the use, unverified for the story meaning.
+
+### 2.1 Where the scene number comes from (OGRE-114)
+
+- Writer: `05:B548` (`STY $1F00`), inside the card routine `05:B4FD`, run after the pointer is chosen and before the text is printed; text variable 0 (`$13B3` = `$1F00`) is what "SCENE {NUM 00}" prints. - verified (game): with a watch on every write, `$1F00` changes only in the block at `05:B547`; no other routine touches it on the way to the card.
+- Source: `05:B539` calls `00:83E1`, which counts the non-zero bytes of `$1723..$173F` (29 flags, stages 0..28) and returns the count; `INY` adds 1 and `STY $1F00` stores it. - verified (code), and verified (game) by `tests/run_scene_number_check.py`.
+- Rule: scene number = 1 + the number of stage flags already set. It is a count of stages played, not the stage number and not a table, so the same stage shows a different number when it is reached in a different order. - verified (game): stage 0 shows 1 with no flag, 4 with stages 2, 5, 9 set; stages 3, 12 and 20 with the same two flags all show 3; a flag value of 2 counts like 1; bytes `$1740+` (stages 29 and up) are not counted.
+- The number is written for every stage, also when the card then shows the stage name (flag set, or stage 29); it only matters on a first visit. - verified (code).
+- The rule is not a table, so there is no `[table]` to export.
+- New stages 30..33: the game sees the base stage (`$15FC` = base) and the flag counted is `$1723 + base`; the clear flags of new stages live at `7E:8F20..8F27`, outside the counted range. So a new stage's card shows 1 + the count of base stage flags set, and clearing a new stage does not raise the number of later cards. If the base stage was played before, the card shows the name and no number. - verified (code); not played in game here. Changing this is a follow-up item.
 
 ## 3. World map (scroll): locations and unlocks
 
@@ -312,7 +321,7 @@ at Peace", closing line "And so the kingdom was born, and the hero walked away."
 ## 5. Open items
 
 1. (done, section 3) The seven flags `$1741..$1747`: Chaos Gates found with item 7 (BRUNHILD).
-2. Scene number source ("SCENE n").
+2. (done, section 2.1) Scene number source ("SCENE n").
 3. (done, section 4) Ending selector and the endings' scripts. Open: the credits text, `$0EFE/$0EFF`, `$F620`.
 4. (done) The per-location label sprites: table `location_labels`. Open: the labels of frames 42-44 and 50-52, and a way to add glyphs.
 5. The event opcodes 20/21/22/23 use the same `$1723 + stage` flags (see `docs/EVENTS.md`).

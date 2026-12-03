@@ -103,6 +103,13 @@ if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE})
 endif()
 
+# The scene number "SCENE n" before a stage (OGRE-114, docs/CAMPAIGN.md 2.1): 1 + the count of stage flags set.
+if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
+  add_test(NAME scene_number
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_scene_number_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE})
+endif()
+
 # Event scripts in game (docs/EVENTS.md): an edited script runs, and every conditional opcode branches as named.
 if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
   add_test(NAME event_scripts
