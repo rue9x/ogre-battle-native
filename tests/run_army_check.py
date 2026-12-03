@@ -71,8 +71,23 @@ with tempfile.TemporaryDirectory() as out:
           not any(w0[0xF5BC:0xF5BC + 32]))
 
     w = at("bought")
-    check("shop: 400 Goth paid (%d)" % u24(w, 0x1578), u24(w, 0x1578) == g0 - 400)
-    check("shop: CURE (165) is in the item list", inventory(w).get(165) == 1)
+    check("shop: 1200 Goth paid for 3 (%d)" % u24(w, 0x1578), u24(w, 0x1578) == g0 - 1200)
+    check("shop: 3 CURE (165) are in the item list", inventory(w).get(165) == 3)
+
+    # the same purchase with the pad: down, down (down = more), A, A (Yes). Gold and inventory must match the wheel + click route
+    pre_buy = os.path.join(out, "pre_buy.state")
+    army_route.run(exe, inst, out, state, m["before_amount"] + 1,
+                   extra=["--save-state", "%d:%s" % (m["before_amount"], pre_buy)])
+    sp = os.path.join(out, "buy_pad.txt")
+    with open(sp, "w") as fh:
+        fh.write("80 83 DOWN\n100 103 DOWN\n120 123 A\n200 203 A\n")
+    subprocess.run([exe, "--data", inst, "--user", os.path.join(out, "user"), "--no-sram", "--no-mods", "--headless",
+                    "420", "--load-state", pre_buy, "--script", sp, "--dump-wram", os.path.join(out, "wp.bin")],
+                   capture_output=True, text=True, timeout=1200)
+    with open(os.path.join(out, "wp.bin"), "rb") as fh:
+        wp = fh.read()
+    check("shop: pad path pays the same (%d) and gets the same items" % u24(wp, 0x1578),
+          u24(wp, 0x1578) == u24(w, 0x1578) and inventory(wp) == inventory(w))
 
     w = at("equipped")
     eq = [b for b in w[0xF5BC:0xF5BC + 32] if b]
@@ -83,8 +98,8 @@ with tempfile.TemporaryDirectory() as out:
     check("equip: DURANDAL (2) replaced it, SONIC is back (x2)", eq == [2] and inv.get(2) == 1 and inv.get(1) == 2)
 
     w = at("sold")
-    check("sell: 200 Goth received (%d)" % u24(w, 0x1578), u24(w, 0x1578) == g0 - 400 + 200)
-    check("sell: CURE is gone from the item list", 165 not in inventory(w))
+    check("sell: 200 Goth received (%d)" % u24(w, 0x1578), u24(w, 0x1578) == g0 - 1200 + 200)
+    check("sell: 2 CURE are left in the item list", inventory(w).get(165) == 2)
 
     # the unit info page of a character (map unit window): opened (02:D293), it waits at 02:EC3B (the wait loop of
     # 02:EC3E) and the click closes it, so the route goes on

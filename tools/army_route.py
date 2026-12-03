@@ -18,7 +18,7 @@ After that state is saved the route is clicks only: no --script, no --auto-dismi
 The route (frames count from the loaded start state; one click per frame at most, hover first when a box has a
 choice list: `,h` only moves the pointer):
 
-  shop        the unit on the stage map -> unit window -> BUY ITEM -> CURE, amount 1, "OK?" Yes
+  shop        the unit on the stage map -> unit window -> BUY ITEM -> CURE, amount 3 (wheel), "OK?" Yes
   items       X menu (right click) -> ITEMS -> EQUIP ITEM -> SONIC, unit, character, "Are you sure?" Yes;
               again with DURANDAL: the game swaps ("A SONIC was removed, and a DURANDAL equipped")
               SELL ITEM -> CURE, amount 1, "Are you sure?" Yes
@@ -183,8 +183,11 @@ def build_route():
     r.at(180, 128, 100)           # the click closes the page
     r.at(250, 135, 117)           # BUY ITEM
     r.at(320, 128, 40)            # CURE
-    r.at(390, 66, 176)            # amount 01
-    r.at(470, 64, 190)            # "That comes to a total of 400 Goth, OK?" Yes
+    r.marks["before_amount"] = 375
+    r.at(380, 128, 100, "u")      # wheel up, pointer away from the digits: 01 -> 02
+    r.at(384, 128, 100, "u")      # 02 -> 03
+    r.at(410, 66, 176)            # amount 03 (click on it)
+    r.at(470, 64, 190)            # "That comes to a total of 1200 Goth, OK?" Yes
     r.marks["bought"] = 570
     r.at(580, 128, 100)           # "You got a CURE!" closes
     r.at(640, 128, 100, "r")      # the shop list closes: the unit window

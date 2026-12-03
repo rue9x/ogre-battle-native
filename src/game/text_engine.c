@@ -4,7 +4,8 @@
 //
 //  * Number prompt (00:DCC0 .. 00:DDA5, e.g. "How many would you like to buy?"): a two-digit
 //    amount with a cursor under one digit. Hovering a digit puts the cursor on it, the wheel
-//    changes the hovered digit by one (tens or ones, as up/down on the pad does), clicking the
+//    changes the hovered digit by one (tens or ones, as up/down on the pad does; with the pointer
+//    elsewhere it changes the digit under the cursor), clicking the
 //    number accepts it and right-click cancels. All of it runs through the prompt's own code, so
 //    the 1..max clamp and the redraw are the game's.
 //
@@ -216,9 +217,9 @@ static int number_prompt_poll(void) {
         return 1;
     }
     int hovered = ui_hovered_target();
-    int wheel = hovered >= 0 ? ui_take_wheel() : 0; // the wheel works over the digits only
+    int wheel = ui_take_wheel(); // anywhere on screen: over a digit it steps that digit, else the cursor's
     if (wheel != 0) {
-        cpu.y = hovered;
+        if (hovered >= 0) cpu.y = hovered;
         if (wheel > 9) wheel = 9; // the step is a signed byte, times 10 for the tens digit
         if (wheel < -9) wheel = -9;
         ram8_set(RAM_NUMBER_STEP, (uint8_t)wheel);

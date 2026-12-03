@@ -104,7 +104,8 @@ into controller presses:
 - **Middle click:** shows an option's info page where the game has one (the Select button, e.g.
   item descriptions in a shop).
 - **Wheel:** changes amounts, such as how many items to buy: the wheel steps the digit under the
-  pointer.
+  pointer, or the digit under the cursor when the pointer is elsewhere (anywhere on screen
+  while the amount prompt is open); a click on the number confirms.
 - Clicks that don't land on an option do nothing.
 - The keyboard and gamepad keep working alongside the mouse.
 
