@@ -18,7 +18,9 @@ typedef struct {
 static const Prompt PROMPTS[] = {
     {0x00, 0xDBB5, 0xDBED, 0xDBED, "text window: next page / close"},
     {0x02, 0x8518, 0x852A, 0x8532, "map: terrain info box"},
-    {0x00, 0xDE13, 0xDE4B, 0xDE4B, "message window: close"},
+    // 00:DE4B stores $126D = $FF when B closed it (from $AA bit 7, the new-press word), 0 for A: the caller cancels on $FF
+    // (ADD CHARACTER's "Please choose the character" goes back to the icon bar); jump past that to $DE55 with the answer set
+    {0x00, 0xDE13, 0xDE55, 0xDE55, "message window: close", 0x126D, 0x00, 0xFF},
     {0x04, 0xE97C, 0xE984, 0xE984, "new game: Warren's speech, next page"},
     // town / temple info plaque (name, population...) from the unit / town choice box: waits for A or B
     {0x05, 0xCE48, 0xCE59, 0xCE59, "town info plaque: close"},

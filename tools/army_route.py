@@ -123,6 +123,43 @@ def equip(r, t, row_y):
     return t + 640
 
 
+# ADD CHARACTER (stock to unit 2, whose Cymbal was just removed, so it has a free slot). One entry per step:
+# (frame of the step, pad button the keyboard path presses, click events (frame, x, y, kind) of the mouse path). The same
+# list drives the route, the keyboard comparison and the right-click cancel checks of tests/run_army_check.py. Frames
+# count from the first step, with the army screen's icon bar up and the pointer on REMOVE CHARACTER.
+ADD_STEPS = [
+    (0, "LEFT", [(0, 87, 117, "h")]),                        # ADD CHARACTER icon (the 2nd of the bar)
+    (20, "A", [(20, 87, 117, "")]),                          # open: the unit picker
+    (40, "DOWN", [(40, 30, 115, "h")]),                      # unit 2 (a panel of the first column)
+    (60, "A", [(60, 30, 115, "")]),                          # confirm it
+    (160, "A", [(160, 128, 100, "")]),                       # "Please choose the character you wish to add." closes
+    (220, "A", [(210, 24, 48, "h"), (220, 24, 48, "")]),     # first stock character (Cymbal) of the stock list
+    (280, "A", [(270, 104, 58, "h"), (280, 104, 58, "")]),   # the free slot of the unit panel
+    (440, "A", [(430, 64, 176, "h"), (440, 64, 176, "")]),   # "This unit will be registered. OK?" Yes
+]
+ADD_DONE = 440 + 100     # the army screen's icon bar is back
+
+
+def add_clicks(base, cancel=None):
+    """Click events of ADD CHARACTER from frame `base`; with `cancel` = step index, that step is a right click instead."""
+    out = []
+    for i, (t, _, cl) in enumerate(ADD_STEPS):
+        if cancel is not None and i == cancel:
+            return out + ["%d:128,100,r" % (base + t)]
+        out += ["%d:%d,%d%s" % (base + f, x, y, "," + k if k else "") for f, x, y, k in cl]
+    return out
+
+
+def add_script(cancel=None):
+    """Pad script lines "from to BUTTON" of the same steps; `cancel` = step index: that step presses B."""
+    out = []
+    for i, (t, key, _) in enumerate(ADD_STEPS):
+        out.append("%d %d %s" % (t, t + 2, "B" if i == cancel else key))
+        if i == cancel:
+            break
+    return out
+
+
 def build_route():
     r = Route()
     # --- shop: the first unit stands on a town that now has a shop -----------------------------------------------
@@ -176,8 +213,13 @@ def build_route():
     r.at(a + 610, 64, 176)        # "Are you sure?" Yes
     r.marks["removed"] = a + 680
     r.at(a + 690, 128, 100, "r")  # the icon bar
+    # --- ADD CHARACTER: unit 2 has a free slot now; Cymbal comes back from the stock into it ----------------------------
+    ad = a + 760
+    r.marks["before_add"] = ad - 10
+    r.clicks += add_clicks(ad)
+    r.marks["added"] = ad + ADD_DONE
     # --- FORMATION of unit 5: its five characters go to new places in the right panel, "Are you sure?" Yes ---------------
-    f = a + 820
+    f = ad + ADD_DONE + 40
     r.marks["before_formation"] = f - 10
     r.at(f, 119, 117)
     r.at(f + 50, 120, 120)        # unit 5 (a unit that is not out on the map)
@@ -210,10 +252,10 @@ def command(exe, inst, out, state, frames, extra=()):
     return cmd + list(extra)
 
 
-def run(exe, inst, out, state, frames, shots=(), traces=()):
+def run(exe, inst, out, state, frames, shots=(), traces=(), extra=()):
     """Run the route up to `frames`; returns (WRAM bytes, stderr)."""
     dump = os.path.join(out, "wram.bin")
-    extra = ["--dump-wram", dump]
+    extra = ["--dump-wram", dump] + list(extra)
     for f, name in shots:
         extra += ["--shot", "%d:%s" % (f, os.path.join(out, name))]
     for t in traces:

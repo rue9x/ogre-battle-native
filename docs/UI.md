@@ -99,9 +99,15 @@ Fixed on the way: the unit info page (`02:EC3E`, which waits for A or B) had no 
 window's character, EQUIP ITEM) stopped there; the unit picker (`unit_picker.c`) treated only widgets of kind `$F0` as unit panels,
 but the ADD CHARACTER picker numbers the panels of the 2nd and 3rd column `$FF` and `$F1`, so a click on them did nothing.
 
-Not covered (open): ADD CHARACTER (stock to a unit, the "move a character between units" action: the picker and its prompts were
-reached, a full add was not driven to the end), CHANGE LEADER, ERASE CHARACTER, USE / DISPOSE ITEM, a game where the unit is not
-deployed ("OUT").
+ADD CHARACTER (stock to a unit) is driven to the end by clicks (`ADD_STEPS` in `tools/army_route.py`, after REMOVE CHARACTER has freed
+a slot of unit 2; a full unit answers "No more characters may be added"): the icon (hover, click), the unit panel (`unit_picker.c`),
+the message "Please choose the character you wish to add." (`prompts.c`, the message window `00:DE13`), a character of the stock list,
+the free slot of the unit panel, "This unit will be registered. OK?" Yes. The CTest `army_mouse` runs the same steps with the pad from
+the same state and compares roster `$0E82..`, stock `$0F35..` and the picker's widget table; it also checks that a right click at each
+step after the unit pick leaves the same state as B. Fixed on the way: the message window close (`00:DE13`) answered a right click like A;
+the game stores `$126D = $FF` for B (`00:DE4B`, from `$AA` bit 7) and ADD CHARACTER cancels on it, so a right click now sets that answer.
+
+Not covered (open): CHANGE LEADER, ERASE CHARACTER, USE / DISPOSE ITEM, a game where the unit is not deployed ("OUT").
 
 ## Notes
 

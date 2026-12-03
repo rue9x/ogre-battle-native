@@ -12,6 +12,8 @@ checkpoint frame (the route is run up to that frame, WRAM is dumped) or by a rou
   info page a character of the map unit window opens the unit info page (02:D293), which waits at 02:EC3B / EC3E
             for a click; the click closes it
   remove    the stock list `$0F35..` grows by one
+  add       ADD CHARACTER by clicks: unit 2 gets the character back (members `$0E82..`, stock `$0F35..`), equal to the
+            same add with the pad; a right click at each of its steps leaves the same state as B
   formation the unit member order `$0E82..` changes
   class     exactly one class id of `$085A..` changes
 About 3 minutes interpreted.
@@ -97,6 +99,47 @@ with tempfile.TemporaryDirectory() as out:
     wa = at("removed")
     check("remove: the stock list grows by one (%d -> %d)" % (len(stock(wb)), len(stock(wa))),
           len(stock(wa)) == len(stock(wb)) + 1)
+
+    # ADD CHARACTER: from the state before it, the click route and the pad script must leave the same roster
+    pre = os.path.join(out, "pre_add.state")
+    army_route.run(exe, inst, out, state, m["before_add"] + 1, extra=["--save-state", "%d:%s" % (m["before_add"], pre)])
+    SETTLE = 70      # frames the army screen needs after a state load before it takes input
+
+    def from_pre(frames, clicks=(), script=()):
+        cmd = [exe, "--data", inst, "--user", os.path.join(out, "user"), "--no-sram", "--no-mods", "--headless",
+               str(frames), "--load-state", pre, "--dump-wram", os.path.join(out, "w.bin")]
+        for c in clicks:
+            cmd += ["--click", c]
+        if script:
+            sp = os.path.join(out, "pad.txt")
+            with open(sp, "w") as fh:
+                fh.write("\n".join(script) + "\n")
+            cmd += ["--script", sp]
+        subprocess.run(cmd, capture_output=True, text=True, timeout=1200)
+        with open(os.path.join(out, "w.bin"), "rb") as fh:
+            return fh.read()
+
+    def screen(w):
+        """roster, stock list and the widget table of the picker"""
+        return (bytes(w[0x0E82:0x0EA4]), bytes(w[0x0F35:0x0F60]), bytes(w[0x004A:0x004C]), bytes(w[0x0424:0x0426]),
+                bytes(w[0x0474:0x0476]), bytes(w[0x0426:0x0426 + 96]))
+
+    end = SETTLE + army_route.ADD_DONE + 20
+    w_before = from_pre(SETTLE + 10)
+    w_click = from_pre(end, army_route.add_clicks(SETTLE))
+    w_pad = from_pre(end, script=["%d %d %s" % (SETTLE + int(l.split()[0]), SETTLE + int(l.split()[1]), l.split()[2])
+                                  for l in army_route.add_script()])
+    check("add: the stock list shrinks by one (%d -> %d)" % (len(stock(w_before)), len(stock(w_click))),
+          len(stock(w_click)) == len(stock(w_before)) - 1)
+    check("add: unit 2 has one more member", w_click[0x0E83:0x0EA4] != w_before[0x0E83:0x0EA4])
+    check("add: the click route gives the same roster, stock and screen as the pad", screen(w_click) == screen(w_pad))
+    check("add: the pad run really added (not an identical no-op)", screen(w_pad) != screen(w_before))
+    for i in range(3, len(army_route.ADD_STEPS)):
+        cs = from_pre(end, army_route.add_clicks(SETTLE, cancel=i))
+        ps = from_pre(end, script=["%d %d %s" % (SETTLE + int(l.split()[0]), SETTLE + int(l.split()[1]), l.split()[2])
+                                   for l in army_route.add_script(cancel=i)])
+        check("add: right click at step %d (%s) is the same as B" % (i, army_route.ADD_STEPS[i][1]),
+              screen(cs) == screen(ps))
 
     wb = at("before_formation")
     wa = at("formed")
