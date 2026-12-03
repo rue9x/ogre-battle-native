@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include "snes.h"
 #include "cpu.h"
+#include "hdtext.h"
 
 uint32_t g_framebuf[256 * 240];
 uint8_t g_ppu_overscan;
@@ -261,6 +262,40 @@ static uint16_t direct_color(int c, int pal) {
     return r | (g << 5) | (b << 10);
 }
 
+// --- HD font: note the tiles that show a glyph of the system font (see hdtext.h)
+int g_hd_text;
+static uint64_t hd_hash[256];   // FNV-1a of the 16 bytes of each reference font tile, 0 = not an HD glyph
+static HdCell hd_cells[HD_MAX_CELLS];
+static int hd_ncells;
+
+static uint64_t hd_tile_hash(const uint8_t *t) {
+    uint64_t h = 1469598103934665603ull;
+    for (int i = 0; i < 16; i++) h = (h ^ t[i]) * 1099511628211ull;
+    return h ? h : 1;
+}
+void ppu_hd_set_font(const uint8_t *font) {
+    memset(hd_hash, 0, sizeof hd_hash);
+    for (int c = '0'; c <= 'Z'; c++)
+        if (c <= '9' || c >= 'A') hd_hash[c] = hd_tile_hash(font + c * 16);
+    hd_hash['-'] = hd_tile_hash(font + '-' * 16);
+}
+int ppu_hd_cells(const HdCell **cells) { *cells = hd_cells; return hd_ncells; }
+
+static void hd_note(int x, int y, uint16_t cw, int bpp) {
+    if (hd_ncells >= HD_MAX_CELLS) return;
+    uint8_t t[16];
+    for (int k = 0; k < 16; k++) t[k] = vram[((cw << 1) + k) & 0xffff];
+    uint64_t h = hd_tile_hash(t);
+    for (int c = '-'; c <= 'Z'; c++)
+        if (hd_hash[c] == h) {
+            HdCell *e = &hd_cells[hd_ncells++];
+            e->x = (uint8_t)x; e->y = (uint8_t)y; e->ch = (uint8_t)c;
+            for (int fy = 0; fy < 8; fy++)
+                for (int fx = 0; fx < 8; fx++) e->px[fy * 8 + fx] = (uint8_t)decode_px(cw, bpp, fx, fy);
+            return;
+        }
+}
+
 static void render_bg(int n, int bpp, int line) {
     uint16_t *col = lcol[n];
     uint8_t *pri = lpri[n], *opq = lopq[n];
@@ -325,6 +360,8 @@ static void render_bg(int n, int bpp, int line) {
             row_key = key;
             for (int k = 0; k < 8; k++) row[k] = decode_px(cw, bpp, k, fy);
         }
+        if (g_hd_text && bpp <= 4 && !hires && !big && msz == 1 && fx == 0 && fy == 0 && !(ent & 0xc000))
+            hd_note(x, line - 1, cw, bpp);
         int c = row[fx];
         if (!c) continue;
         opq[x] = 1;
@@ -523,6 +560,7 @@ int ppu_line_state(int line, int *mode, int layer, int *hofs, int *vofs) {
 }
 void ppu_render_line(int line) {
     ppu_trace_line(line);
+    if (line == 1) hd_ncells = 0;
     line_mode[line] = bgmode & 7;
     for (int n = 0; n < 4; n++) { line_hofs[line][n] = bghofs[n] & 0x3ff; line_vofs[line][n] = bgvofs[n] & 0x3ff; }
     m7l_on[line] = (bgmode & 7) == 7 && !(inidisp & 0x80);

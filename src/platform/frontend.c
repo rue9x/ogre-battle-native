@@ -8,6 +8,7 @@
 #include "res/png.h"
 #include "pacing.h"
 #include "paths.h"
+#include "hdfont.h"
 #include "res/fsutil.h"
 #include "savestate.h"
 #include "ui/ui.h"
@@ -48,6 +49,8 @@ int frontend_run(const Options *o) {
     SDL_RenderSetLogicalSize(ren, 256, 224);
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
     SDL_Texture *tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, 256, 224);
+    int hd_scale = 0;           // output scale of the HD texture (0 = no HD texture yet)
+    uint32_t *hd_buf = NULL;
     SDL_AudioSpec want = {0}, have;
     want.freq = 32000; want.format = AUDIO_S16SYS; want.channels = 2; want.samples = 512;
     SDL_AudioDeviceID adev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
@@ -86,7 +89,8 @@ int frontend_run(const Options *o) {
                 char p[1300], name[64];
                 snprintf(name, sizeof name, "ogre_shot_%06u.png", frame);
                 paths_user_file(p, sizeof p, name);
-                write_png(p, g_framebuf, 256, 224);
+                if (o->hd_font && hd_buf) write_png(p, hd_buf, 256 * hd_scale, 224 * hd_scale);
+                else write_png(p, g_framebuf, 256, 224);
                 fprintf(stderr, "screenshot -> %s\n", p);
             } else if (ev.type == SDL_KEYDOWN && !ev.key.repeat &&
                        (ev.key.keysym.sym == SDLK_F5 ||
@@ -204,14 +208,30 @@ int frontend_run(const Options *o) {
                 if (SDL_GetQueuedAudioSize(adev) < 32000 * 4 / 8) SDL_QueueAudio(adev, abuf, n * 4);
             }
         } else osd_show("PAUSED");   // refreshed each turn; drawn on the shown copy only, never in game state
-        void *pix; int pitch;
-        SDL_LockTexture(tex, NULL, &pix, &pitch);
         static uint32_t shown[256 * 224];
         memcpy(shown, g_framebuf, sizeof shown);
         ui_draw_overlay(shown);
         osd_draw(shown);
-        for (int y = 0; y < 224; y++) memcpy((uint8_t *)pix + y * pitch, shown + y * 256, 256 * 4);
-        SDL_UnlockTexture(tex);
+        if (o->hd_font) {
+            // HD font: the picture is made at the output scale (whole multiples of 256x224 of the window)
+            int ow, oh;
+            SDL_GetRendererOutputSize(ren, &ow, &oh);
+            int s = (ow + 128) / 256 < 1 ? 1 : (ow + 128) / 256 > 8 ? 8 : (ow + 128) / 256;
+            if (s != hd_scale) {
+                SDL_DestroyTexture(tex);
+                free(hd_buf);
+                hd_buf = malloc((size_t)256 * 224 * s * s * 4);
+                tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, 256 * s, 224 * s);
+                hd_scale = s;
+            }
+            hdfont_render(shown, s, hd_buf);
+            SDL_UpdateTexture(tex, NULL, hd_buf, 256 * s * 4);
+        } else {
+            void *pix; int pitch;
+            SDL_LockTexture(tex, NULL, &pix, &pitch);
+            for (int y = 0; y < 224; y++) memcpy((uint8_t *)pix + y * pitch, shown + y * 256, 256 * 4);
+            SDL_UnlockTexture(tex);
+        }
         SDL_RenderClear(ren);
         SDL_RenderCopy(ren, tex, NULL, NULL);
         SDL_RenderPresent(ren);

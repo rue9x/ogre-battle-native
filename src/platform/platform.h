@@ -6,6 +6,7 @@
 // Command-line options (see usage() in main.c). Headless-only fields are used by headless.c.
 typedef struct {
     int headless, frames, do_hash, scale, no_sram, no_mods, auto_dismiss;
+    int hd_font;   // draw game text with the HD font (--hd-font, <user>/ogre.ini); -1 = not set on the command line
     int trace_frame, oam_frame;
     FILE *wav;
     const char *dump_wram, *load_state;
@@ -29,3 +30,4 @@ uint32_t state_hash(void);                      // FNV hash of WRAM + framebuffe
 void osd_show(const char *text);
 void osd_clear(void);
 void osd_draw(uint32_t *px);
+

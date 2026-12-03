@@ -157,6 +157,16 @@ keyboard or pad. Per-screen coverage and gaps: [docs/UI.md](docs/UI.md).
 - **F12:** screenshot
 - **Esc:** quit
 
+### HD font (optional)
+
+`ogre --hd-font` draws the game's own text (numbers, names, command and window labels: the letters, digits and "-" of the
+system font) with a smooth, higher-resolution font at the window's output scale. It is off by default and the original look
+stays unchanged. To keep it on, put `hd_font = 1` in `user/ogre.ini` (`--no-hd-font` overrides it). Game state and
+per-frame state hashes are the same with it on or off; only the picture on screen (and screenshots, F12 and `--shot`, which
+are then `256*scale` wide, `--scale N`) changes. Not covered yet: the small pre-drawn labels (`Lv:`, `Str.`, `Hp.`), text on
+sprites, the story text and menu frames. Font: DejaVu Sans Bold ([licence](third_party/fonts/DejaVu-LICENSE.txt));
+`tools/gen_hdfont.py` made `src/platform/hdfont_data.c` from it. Details: [docs/GRAPHICS.md](docs/GRAPHICS.md) section 3.14.
+
 In-game saves go to `user/ogre.srm` (`--user DIR` to change). This is the same format as emulator
 `.srm` files, so existing saves can be copied in. F5/F7 states use `user/ogre.state`, and F12
 screenshots are written to `user/` too.

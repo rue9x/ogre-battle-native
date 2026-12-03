@@ -101,3 +101,16 @@ can have more towns than the base stage (up to the 20 the stage loader's arrays 
 **Cost and limits:** two new stages; the stage plays with the base stage's rules, tile set and terrain; a mod that
 wants another set of those picks another base. A new map is at most 6 windows of 8 KB of compressed blocks. See
 docs/CAMPAIGN.md "Adding a stage" for what is and is not replaceable.
+
+## D7. Optional HD font: drawn over the game's text tiles, off by default (OGRE-123)
+
+**Decision (user, 2026-12-02):** nicer graphics, mainly the font, as an opt-in; the original look stays the default.
+
+**Choice:** the PPU only *notes* where system-font glyph tiles are shown; the frontend and `--shot` draw a smooth font over those
+cells in a copy of the picture at the output scale. Emulated video, the framebuffer and every state hash stay as they are, so
+recompiled and `--interp` runs, tests and save states are unaffected. The glyph is found by comparing tile pixels with the font in
+the program image, not by a table of screens, so it works on every screen that uses the font. The glyph atlas is generated from
+DejaVu Sans Bold (free licence, shipped with the build) and committed as C data, so there is no font library at run time.
+
+**Cost and limits:** unmapped text (pre-drawn labels, sprite text, story text) keeps its pixels, so the screens mix both looks until
+more is mapped. Menu frames are a follow-up item.

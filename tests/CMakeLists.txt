@@ -85,6 +85,13 @@ if(OGRE_TEST_INSTALL)
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL})
 endif()
 
+# Optional HD font (OGRE-123): hashes unchanged, screenshot of a text window, settings file.
+if(OGRE_TEST_INSTALL)
+  add_test(NAME hd_font
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_hd_font_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL})
+endif()
+
 # Army management by mouse only (OGRE-72; tools/army_route.py): needs an install, no save state.
 if(OGRE_TEST_INSTALL)
   add_test(NAME army_mouse

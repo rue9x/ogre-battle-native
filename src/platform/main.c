@@ -13,6 +13,8 @@
 #include "res/table.h"
 #include "savestate.h"
 #include "hooks.h"
+#include "hdfont.h"
+#include "res/ini.h"
 
 // --trace-call BB:AAAA: print the registers each time the game enters that routine (reverse engineering).
 static int trace_call(void) {
@@ -80,7 +82,9 @@ static void usage(void) {
             "  --test-place34 X,Y,STATE,SELECT   (testing) enable world-map object 34 at (X,Y), label \"LAKE\", marker state from WRAM byte STATE (hex), selections counted in WRAM byte SELECT (hex)\n"
             "  --hash              print per-frame state hash (headless)\n"
             "  --cov FILE          append interpreter-fallback block keys to FILE\n"
-            "  --scale N           window scale (default 3)\n");
+            "  --hd-font           draw game text with a higher-resolution font at the output scale (also: hd_font = 1 in <user>/ogre.ini)\n"
+            "  --no-hd-font        the original text, overriding ogre.ini\n"
+            "  --scale N           window scale (default 3); also the size of --shot pictures with --hd-font\n");
 }
 
 static int has_rom_extension(const char *a) {
@@ -88,7 +92,7 @@ static int has_rom_extension(const char *a) {
     return dot && (!strcmp(dot, ".sfc") || !strcmp(dot, ".smc") || !strcmp(dot, ".SFC") || !strcmp(dot, ".SMC"));
 }
 
-static Options opt = {.scale = 3, .trace_frame = -1, .oam_frame = -1};
+static Options opt = {.scale = 3, .hd_font = -1, .trace_frame = -1, .oam_frame = -1};
 
 // --force-class SLOT=CLASS (testing): unit creation (03:EC5F, class id in the high byte of A) gives unit slot SLOT
 // the class CLASS, to make a unit of a mod's new class without a recruit record that names it.
@@ -185,6 +189,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--trace-cgram")) g_trace_cgram = 1;
         else if (!strcmp(argv[i], "--log-interp")) { extern int g_interp_log; g_interp_log = 1; }
         else if (!strcmp(argv[i], "--cov") && i + 1 < argc) g_cov_file = fopen(argv[++i], "a");
+        else if (!strcmp(argv[i], "--hd-font")) o->hd_font = 1;
+        else if (!strcmp(argv[i], "--no-hd-font")) o->hd_font = 0;
         else if (!strcmp(argv[i], "--scale") && i + 1 < argc) o->scale = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--wav") && i + 1 < argc) o->wav = fopen(argv[++i], "wb");
         else if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) { usage(); return 0; }
@@ -197,6 +203,19 @@ int main(int argc, char **argv) {
     // Build the cartridge image from the installed resource pack.
     paths_init(data_dir, user_dir);
     char err[512];
+    if (o->hd_font < 0) {   // settings file: <user>/ogre.ini, key hd_font (0 or 1)
+        char p[1300];
+        Ini ini;
+        snprintf(p, sizeof p, "%s/ogre.ini", paths_user());
+        o->hd_font = 0;
+        if (ini_load(&ini, p, err, sizeof err) == 0) {
+            for (int k = 0; k < ini.nsections; k++) {
+                const char *v = ini_get(&ini.sections[k], "hd_font");
+                if (v) o->hd_font = atoi(v) != 0;
+            }
+            ini_free(&ini);
+        }
+    }
     size_t rom_size;
     if (image_build(paths_pack(), &g_rom, &rom_size, err, sizeof err) != 0) {
         fprintf(stderr, "Game data not installed (%s): %s\n", paths_pack(), err);
@@ -231,6 +250,10 @@ int main(int argc, char **argv) {
         }
     }
     g_rom_size = (uint32_t)rom_size;
+    if (o->hd_font && hdfont_init(g_rom, g_rom_size) != 0) {
+        fprintf(stderr, "HD font: the system font is not in the game data, using the original text\n");
+        o->hd_font = 0;
+    }
     itemov_install();
     atkov_install();
     musicov_install();

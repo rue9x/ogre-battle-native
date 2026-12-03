@@ -4,6 +4,7 @@
 #include <string.h>
 #include "cpu.h"
 #include "hooks.h"
+#include "hdfont.h"
 #include "platform.h"
 #include "res/png.h"
 #include "savestate.h"
@@ -161,7 +162,13 @@ int headless_run(const Options *o) {
         while ((got = apu_take_samples(tmp, 2048)) > 0)
             if (o->wav) { fwrite(tmp, 4, got, o->wav); wav_n += got; }
         for (int s = 0; s < o->nshots; s++)
-            if (o->shots[s].f == (uint32_t)f) write_png(o->shots[s].p, g_framebuf, 256, 224);
+            if (o->shots[s].f == (uint32_t)f) {
+                if (o->hd_font) {   // same picture at the output scale, HD glyphs over the game's text
+                    int sc = o->scale < 1 ? 1 : o->scale > 8 ? 8 : o->scale;
+                    uint32_t *hd = malloc((size_t)256 * 224 * sc * sc * 4);
+                    if (hd) { hdfont_render(g_framebuf, sc, hd); write_png(o->shots[s].p, hd, 256 * sc, 224 * sc); free(hd); }
+                } else write_png(o->shots[s].p, g_framebuf, 256, 224);
+            }
         if (f == o->oam_frame) { oam_dump(); bg_dump(); }
         for (int s = 0; s < o->nss; s++)
             if (o->sstates[s].f == (uint32_t)f) state_save(o->sstates[s].p);

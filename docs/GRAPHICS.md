@@ -542,6 +542,28 @@ Cases poked in (OGRE-106, test `unit_palette`; the poke goes in at frame 660, be
 
 The palettes of non-battle unit sprites (map, menus) are still open.
 
+## 3.14 Optional HD font (OGRE-123) - verified in game
+
+Menu and window text is drawn from the system font (3.7): the text engine writes the character code as the tile number into
+a BG tilemap, so a glyph is a BG tile whose pixels are the pixels of font tile N (the font sits in VRAM as 2bpp on BG3 or as the
+first two planes of a 4bpp BG; the army unit window uses 4bpp BG1 at word `$1000`). With `--hd-font` (or `hd_font = 1` in
+`<user>/ogre.ini`) `render_bg` (`src/video/ppu.c`) notes every such tile it shows whole (top row visible, not flipped, no
+mosaic, not hires) in a list of cells: position, character code and the colour index of the 64 pixels (`src/core/hdtext.h`).
+A tile is recognised by an FNV hash of its 16 bytes against the hashes of the font tiles of `0-9`, `A-Z` and `-`, taken from
+block `12:8000` of the program image (so a mod that replaces the font keeps working). The framebuffer and the game state are not
+touched, so the state hashes do not change.
+
+`src/platform/hdfont.c` then builds the picture at the output scale (the 256x224 frame repeated `scale` times) and for each cell
+draws the glyph of `hdfont_atlas` (32x32 coverage per glyph, bilinear) between the cell's background colour (the colour of the tile's corner pixel) and its ink colour (the highest index of the tile) with the same cell box, so the text stays where it was. A cell is left alone
+when its pixels are not what the game's glyph would show (a sprite, the mouse overlay or a see-through background shows
+through it: one colour per colour index is required). The window's output scale is the whole multiple of 256 that is nearest
+to its width (at most 8). Screenshots use the same picture (`--shot` at `--scale N`).
+
+Limits: only the glyphs above (the rest of the font is a mix of punctuation, kana and pre-drawn labels); text drawn by sprites
+(location labels on the world map, map unit numbers), the proportional story text (BG2 tiles the game rasterizes) and the
+battle text are not changed. `tools/gen_hdfont.py FONT.ttf > src/platform/hdfont_data.c` regenerates the atlas (DejaVu Sans Bold,
+`third_party/fonts/DejaVu-LICENSE.txt`). Test: `tests/run_hd_font_check.py` (CTest `hd_font`).
+
 ## 4. Mode 7 map (`0x1022D5`)
 
 49152 bytes = 3 sets of 256 8bpp tiles (16 KB each), matching the Mode 7 VRAM char layout (the 128x128 map bytes go
