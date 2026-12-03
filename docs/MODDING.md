@@ -456,6 +456,10 @@ block again moves it back in place. Nothing changes without such a mod. Example:
 | `code` | u8 | attack code (decimal); the order ties it to the name order |
 | `name` | text | name drawn in the box; no pointer table, strings are packed |
 
+### map_objects (203 rows, the hidden map objects of stages 0..29)
+
+One row per object, stage by stage. Columns: `stage` and `object` (read-only, the object's number within its stage, from 0), `code` (u8): the object code (`docs/CAMPAIGN.md`): `0..127` a town of the stage, `128..191` a hidden item, `192` (`$C0`) and `224` (`$E0`) buried treasure, `193..199` (`$C1..$C7`) a Chaos Gate that sets conditional flag N (`$1741 + N`) when a unit with item 7 reaches it; this lets a mod use a conditional entry of `stage_links` on any stage. Other values 200..253 and 254 are rejected. The lists cannot grow, so there are no extra rows; the position of an object comes from the stage map and is not in the table. Example: `chaos-gate-stage0`.
+
 ### terrain_speed (10 rows, one per movement type)
 
 How fast units move over each terrain. Row = movement type + 1 (`id`); the movement type is the
@@ -1249,6 +1253,7 @@ below 65536 (a u16), and note that the DSP value of the highest notes must stay 
 - `triple-strike`: Fighters attack three times in the front row (`classes` front_count).
 - `plain-wise-man`: the Wise Man casts only the plain attack (`random_spell`).
 - `stage-song`: stage 0 plays the music of type 2 stages (`stage_music_type`).
+- `chaos-gate-stage0`: object 0 of stage 0 becomes a Chaos Gate with code `$C3` (`map_objects`).
 - `slow-marsh`: movement type 2 is slow on terrain 0 and 1 (`terrain_speed`).
 - `blocked-shore`: stage 0's meadow and coast tiles get terrain 17 (`[terrain]`); the Lord cannot be sent onto them.
 - `pond`: a pond on stage 0's map (`[stage_map]`); `gen.py` reads your install and writes the complete map file.

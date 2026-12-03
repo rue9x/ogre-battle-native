@@ -121,6 +121,13 @@ if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE})
 endif()
 
+# map_objects table (OGRE-126): the example mod chaos-gate-stage0 makes object 0 of stage 0 a Chaos Gate ($C3).
+if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
+  add_test(NAME map_objects
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_map_objects_check.py
+                   ${CMAKE_SOURCE_DIR} $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE})
+endif()
+
 # Right click opens the battle command bar in a fight (OGRE-118, docs/UI.md): same frames as the A press.
 if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
   add_test(NAME battle_menu_mouse

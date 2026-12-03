@@ -639,8 +639,61 @@ static const TableSchema stage_units_schema = {
     "stage_units", 302, stage_units_cols, (int)(sizeof stage_units_cols / sizeof stage_units_cols[0])
 };
 
+// Map objects (OGRE-126): the hidden objects of each stage, one code byte per object in a list at 05:D1EB + pointer (word per
+// stage 0..29, file 0x2D1EB); the loader 05:810C copies it to $1C9D + 2 * k. Lists are packed with FE FF between them (the
+// terminator and a pad byte stay in the raw image), so a list cannot grow. Row = objects of stage 0, then stage 1 and so on.
+// The position of object k is not here: the map scan fills $1AE5/$1B5D (docs/CAMPAIGN.md).
+static const uint8_t OBJECT_COUNTS[30] = {
+    3, 4, 5, 4, 2, 3, 9, 4, 10, 5, 6, 3, 6, 12, 8, 6, 7, 10, 6, 8, 3, 13, 14, 7, 7, 6, 9, 6, 14, 3,
+};
+#define OBJECT_TABLE 0x2F8A2
+#define OBJECT_ROWS 203
+static uint32_t object_offs[OBJECT_ROWS];
+
+static void objects_init(void) {
+    if (object_offs[0]) return;
+    uint32_t o = OBJECT_TABLE;
+    int id = 0;
+    for (int st = 0; st < 30; st++) {
+        for (int k = 0; k < OBJECT_COUNTS[st]; k++) object_offs[id++] = o++;
+        o += 2;   // FE FF
+    }
+}
+
+static void object_stage(const uint8_t *img, size_t size, int id, char *out, size_t outlen) {
+    (void)img; (void)size;
+    int n = 0;
+    for (int st = 0; st < 30; st++) {
+        n += OBJECT_COUNTS[st];
+        if (id <= n) { snprintf(out, outlen, "%d", st); return; }
+    }
+}
+
+static void object_index(const uint8_t *img, size_t size, int id, char *out, size_t outlen) {
+    (void)img; (void)size;
+    int n = 0;
+    for (int st = 0; st < 30; st++) {
+        if (id <= n + OBJECT_COUNTS[st]) { snprintf(out, outlen, "%d", id - n - 1); return; }
+        n += OBJECT_COUNTS[st];
+    }
+}
+
+// Codes the handler 05:8B35 knows: < $C0 (town / site / message objects), $C0 (buried treasure), $C1..$C7 (Chaos Gates
+// setting $1741..$1747) and $E0 (treasure). $C8..$DF would write past the flags, $E1.. too, $FE ends the list.
+static const char *object_code_check(long v) {
+    if (v < 0xC8 || v == 0xE0) return NULL;
+    return "is not an object code (allowed: 0..199 = $00..$C7 and 224 = $E0)";
+}
+
+static const TableColumn map_objects_cols[] = {
+    { .name = "stage", .kind = COL_INFO, .info = object_stage },
+    { .name = "object", .kind = COL_INFO, .info = object_index },
+    { .name = "code", .kind = COL_U8, .offset = 0, .count = OBJECT_ROWS, .offsets = object_offs, .check = object_code_check },
+};
+static const TableSchema map_objects_schema = { "map_objects", OBJECT_ROWS, map_objects_cols, 3 };
+
 static const TableSchema *const all[] = {
-    &stage_units_schema, &characters_schema,
+    &stage_units_schema, &map_objects_schema, &characters_schema,
     &classes_schema, &items_schema, &shops_schema, &encounters_schema, &names_schema, &cities_schema,
     &class_change_schema, &recruit_schema, &messages_schema,
     &pal_battle_ui_schema, &pal_terrain_schema, &pal_tarot_schema, &pal_unit_ramps_schema,
@@ -655,12 +708,14 @@ static const TableSchema *const all[] = {
 
 const TableSchema *const *schemas_all(int *count) {
     cities_init();
+    objects_init();
     *count = (int)(sizeof all / sizeof all[0]);
     return all;
 }
 
 const TableSchema *schema_find(const char *name) {
     cities_init();
+    objects_init();
     for (size_t i = 0; i < sizeof all / sizeof all[0]; i++)
         if (!strcmp(all[i]->name, name)) return all[i];
     return NULL;

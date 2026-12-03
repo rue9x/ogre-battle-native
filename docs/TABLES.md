@@ -829,3 +829,11 @@ Terrain values 0..19 (the table columns; 20 and up are clamped to 19 by `00:D4BD
 | 19 | `town` | verified (visual) | houses |
 
 Values 20..26 exist on the map (headquarters, walled sites) but are not columns: the speed lookup clamps them to 19.
+
+## map_objects (OGRE-126)
+
+The codes of the hidden map objects of stages 0..29. Layout (verified, code `05:8050`, `05:810C`, game): the word at `05:D1EB + 2 * stage` points into bank 05 to a list of one code byte per object, ended by `FE`; the loader copies it to `$1C9D + 2 * k` (`$1C9E + 2 * k` belongs to the town list). The 30 lists are packed from `05:F8A2` (file `0x2F8A2`), each followed by `FE FF`, 203 objects in all. The table has one row per object in that order (row = objects of the earlier stages + object + 1) with the read-only columns `stage` and `object` (0-based, the index `k`) and the column `code`.
+
+Codes (handler `05:8B35`, `docs/CAMPAIGN.md`): `$00..$7F` an object of the town list (the low 5 bits index `$1C26`), `$80..$BF` a hidden item (message 7), `$C0` and `$E0` buried treasure, `$C1..$C7` Chaos Gates that set `$1741 + (code - $C1)`. A mod may write `0..199` and `224`: `$C8..$DF` and `$E1..` would write past the flags `$1741..$1747`, and `254` (`$FE`) would end the list. The list cannot grow or shrink: the pointers, the `FE FF` bytes and the count `$1605` stay as they are, so a row that is not in the table is rejected (id out of range). The position of object `k` is not in the list: the map scan fills `$1AE5` / `$1B5D` from the stage map (`docs/GRAPHICS.md` 3.9), so a mod chooses the object by its index, not by a position.
+
+Verified: unit test `test_table` (203 rows, byte-exact export and re-import, bad code with file and line); in game `tests/run_map_objects_check.py` (CTest `map_objects`): the stage loader `05:8000` loads stage 0, a visit (`--call 05:8B26`) of object 0 with the example mod `chaos-gate-stage0` (code `$C3`) sets exactly `$1743`; without the mod it sets none.

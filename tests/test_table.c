@@ -370,6 +370,28 @@ int main(void) {
             CHECK(!memcmp(im, im2, big));
             free(txt);
         }
+        // map_objects (OGRE-126): 203 rows, byte-exact round trip, a code only changes its own byte, bad codes name file and line
+        {
+            const TableSchema *mo = schema_find("map_objects");
+            CHECK(mo && mo->rows == 203);
+            memcpy(im2, im, big);
+            for (int i = 0; i < 4 * 1024; i++) im2[0x2F8A2 + i] = 3;   // all codes valid; the list bytes FE FF are not checked
+            uint8_t *im4 = malloc(big);
+            memcpy(im4, im2, big);
+            char *txt = NULL; size_t tl = 0;
+            CHECK(mo && table_decode(mo, im2, big, &txt, &tl, err, sizeof err) == 0);
+            CHECK(txt && strstr(txt, "stage\tobject\tcode") && strstr(txt, "\n204") == NULL);
+            CHECK(txt && table_encode(mo, txt, "o.tsv", im4, big, 0, err, sizeof err) == 0 && !memcmp(im2, im4, big));
+            free(txt);
+            // row 4 = stage 1 object 0 (stage 0 has 3 objects, then FE FF)
+            CHECK(mo && table_encode(mo, "id\tcode\n4\t195\n204\t0\n", "o.tsv", im4, big, 1, err, sizeof err) == -1);
+            CHECK(mo && table_encode(mo, "id\tcode\n4\t195\n", "o.tsv", im4, big, 1, err, sizeof err) == 0 && im4[0x2F8A2 + 5] == 195);
+            CHECK(mo && table_encode(mo, "id\tcode\n5\t254\n", "o.tsv", im4, big, 1, err, sizeof err) == -1 &&
+                  strstr(err, "o.tsv:2") && strstr(err, "code"));
+            CHECK(mo && table_encode(mo, "id\tcode\n5\t200\n", "o.tsv", im4, big, 1, err, sizeof err) == -1);
+            CHECK(mo && table_encode(mo, "id\tcode\n5\t224\n", "o.tsv", im4, big, 1, err, sizeof err) == 0);
+            free(im4);
+        }
         // random_spell: row 3 is item 1 of list 2 (count byte at 0x19033, item at 0x19034); only that byte changes
         memcpy(im2, im, big);
         CHECK(table_encode(schema_find("random_spell"), "id\tcode\n3\t16\n", "r.tsv", im2, big, 1, err, sizeof err) == 0);

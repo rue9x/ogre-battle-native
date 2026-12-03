@@ -1,0 +1,1 @@
+Chaos Gate On Stage 0: object 0 of stage 0 (row 1 of `map_objects`) gets code 195 (`$C3`). When a unit stands on it with item 7 (BRUNHILD) in the army, the game sets conditional flag 3 (`$1743`) and shows "You found a Chaos Gate." Without the mod that object is a town (code 3). The position of the object comes from the stage map, not from the table. No game data is included.
