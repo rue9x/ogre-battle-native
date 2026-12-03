@@ -63,18 +63,19 @@ static int cur_idx(void) {
     return n >= 1 && n <= STAGEEXT_MAX ? n - 1 : 0;
 }
 static inline const StageExt *sx(void) { return &g_stageext[cur_idx()]; }
-static const uint32_t cleared_flag[STAGEEXT_MAX] = { STAGEEXT_FLAG_CLEARED, STAGEEXT_FLAG_CLEARED2, STAGEEXT_FLAG_CLEARED3, STAGEEXT_FLAG_CLEARED4, STAGEEXT_FLAG_CLEARED5 };
+static const uint32_t cleared_flag[STAGEEXT_MAX] = { STAGEEXT_FLAG_CLEARED, STAGEEXT_FLAG_CLEARED2, STAGEEXT_FLAG_CLEARED3, STAGEEXT_FLAG_CLEARED4, STAGEEXT_FLAG_CLEARED5, STAGEEXT_FLAG_CLEARED6 };
 // The stage number the world map gives to the object of each stage (object = stage + 3): 29 is the hidden location of
-// the original (object 32), 31..34 are the engine's objects 34..37.
-static const uint8_t virtual_stage[STAGEEXT_MAX] = { NEW_STAGE_VIRTUAL, 31, 32, 33, 34 };
+// the original (object 32), 31..35 are the engine's objects 34..38.
+static const uint8_t virtual_stage[STAGEEXT_MAX] = { NEW_STAGE_VIRTUAL, 31, 32, 33, 34, 35 };
 // The marker state of each stage is 7F:7000 + its stage number (derived from the flags at each marker build, never saved).
 #define STATE_ADDR(k) (STATE_ARRAY + virtual_stage[k])
 
 // Start new stage idx in place of its base stage: the original code at 04:AC1A goes on to start the base stage.
 static int start_stage(int idx) {
     uint8_t base = g_stageext[idx].base;
-    g_wram[STAGEEXT_FLAG_SAVED] = g_wram[STAGE_FLAGS + base];
-    g_wram[STAGE_FLAGS + base] = g_wram[cleared_flag[idx]];
+    uint8_t own = g_wram[cleared_flag[idx]];    // the stage's flag goes to the base slot, the base's own flag takes its byte until the map opens
+    g_wram[cleared_flag[idx]] = g_wram[STAGE_FLAGS + base];
+    g_wram[STAGE_FLAGS + base] = own;
     set_played(idx + 1);
     g_wram[DIALOGUE_CACHE] = 0xFF;
     g_wram[0x15FC] = base;
@@ -100,8 +101,9 @@ static int hk_scroll(void) {
     if (!played()) return 0;
     int idx = cur_idx();
     uint8_t base = sx()->base;
-    g_wram[cleared_flag[idx]] = g_wram[STAGE_FLAGS + base] != 0;
-    g_wram[STAGE_FLAGS + base] = g_wram[STAGEEXT_FLAG_SAVED];
+    uint8_t own = g_wram[STAGE_FLAGS + base] != 0;
+    g_wram[STAGE_FLAGS + base] = g_wram[cleared_flag[idx]];
+    g_wram[cleared_flag[idx]] = own;
     set_played(0);
     cursor_hint = idx + 1;
     g_wram[DIALOGUE_CACHE] = 0xFF;

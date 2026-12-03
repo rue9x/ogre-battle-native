@@ -16,6 +16,7 @@ scripted new-game route of tools/late_states.py. Checks, by WRAM:
   3b. A on the third place starts stage 32 (index 2, class 26); 8F26 is its clear flag, the palette mirror 8F28.. is untouched
   3c. A on the fourth place starts stage 33 (index 3, class 27); its clear flag is 8F25
   3d. stage 33 cleared, Data Save, Continue: the clear flag 8F25 and the marker state 2 are back (OGRE-110)
+  3f. A on the sixth place starts stage 35 (index 5, class 29); cleared, Data Save, Continue: its clear flag 8F21 and marker state 2 are back (OGRE-127)
   3e. A on the fifth place starts stage 34 (index 4, class 28); cleared, Data Save, Continue: its clear flag 8F22 and marker state 2 are back (OGRE-124)
   5. stage 31 cleared (boss slots held empty): the world map takes it out again, cleared flag 8F24 set, 8F20 not, marker state 2,
      the base stage's own flag is back
@@ -101,17 +102,30 @@ y = 136
 label = @39 A6:6 80:6 A4:6 88
 units = units5.tsv
 """)
-open(os.path.join(mod, "mod.ini"), "a").write("\n[new_stage]\nid = 31\nfile = stage2.ini\n\n[new_stage]\nid = 32\nfile = stage3.ini\n\n[new_stage]\nid = 33\nfile = stage4.ini\n\n[new_stage]\nid = 34\nfile = stage5.ini\n")
+rows[1][rows[0].index("class")] = "29"
+open(os.path.join(mod, "units6.tsv"), "w").write("\n".join("\t".join(r) for r in rows) + "\n")
+open(os.path.join(mod, "stage6.ini"), "w").write("""[stage]
+base = 1
+name = The Final Camp
+title = Ashes
+unlock_after = 0
+x = 208
+y = 152
+label = @39 A6:6 80:6 A4:6 88
+units = units6.tsv
+""")
+open(os.path.join(mod, "mod.ini"), "a").write("\n[new_stage]\nid = 31\nfile = stage2.ini\n\n[new_stage]\nid = 32\nfile = stage3.ini\n\n[new_stage]\nid = 33\nfile = stage4.ini\n\n[new_stage]\nid = 34\nfile = stage5.ini\n\n[new_stage]\nid = 35\nfile = stage6.ini\n")
 
 STATES = 0x10000 + 0x7000
-OBJ1, OBJ2, OBJ3, OBJ4, OBJ5 = STATES + 29, STATES + 31, STATES + 32, STATES + 33, STATES + 34
+OBJ1, OBJ2, OBJ3, OBJ4, OBJ5, OBJ6 = STATES + 29, STATES + 31, STATES + 32, STATES + 33, STATES + 34, STATES + 35
 PLAYED = (0x8F1F, 0x8F27, 0x8F23)   # the played stage number (0 none, else index + 1), bit 0 of each byte (the game saves bit 0 of each flag byte)
-CLEARED1, CLEARED2, CLEARED3, CLEARED4, CLEARED5 = 0x8F20, 0x8F24, 0x8F26, 0x8F25, 0x8F22
+CLEARED1, CLEARED2, CLEARED3, CLEARED4, CLEARED5, CLEARED6 = 0x8F20, 0x8F24, 0x8F26, 0x8F25, 0x8F22, 0x8F21
 PALETTE_MIRROR = 0x8F28
 ROUTE1 = ["7300 7303 B", "8000 8003 B", "8100 8112 LEFT", "8120 8140 DOWN", "8250 8253 A"]
 ROUTE2 = ["7300 7303 B", "8000 8003 B", "8100 8116 LEFT", "8120 8128 UP", "8250 8253 A"]
 ROUTE3 = ["7300 7303 B", "8000 8003 B", "8100 8116 LEFT", "8250 8253 A"]   # no vertical move: the cursor rests at y 108 (the test is y - 4), the third place is at y 104
 ROUTE5 = ["7300 7303 B", "8000 8003 B", "8100 8116 LEFT", "8120 8136 DOWN", "8250 8253 A"]   # cursor y 140, the fifth place is at y 136
+ROUTE6 = ["7300 7303 B", "8000 8003 B", "8100 8116 LEFT", "8120 8140 DOWN", "8250 8253 A"]   # cursor y 153, the sixth place is at y 152
 ROUTE4 = ["7300 7303 B", "8000 8003 B", "8100 8116 LEFT", "8120 8128 DOWN", "8250 8253 A"]   # cursor y 108 + 16 = 124, the fourth place is at y 120
 MASH = ["%d %d A" % (f, f + 3) for f in range(9500, 12000, 60)]
 
@@ -176,6 +190,13 @@ w, err = run("started5", 9200, ROUTE5, flags=["--poke16", "7250:1723=1", "--auto
 check(w[0x15FC] == 1 and idx(w) == 4, "the fifth stage starts: base stage seen, index 4 ($15FC = %d, index %d)" % (w[0x15FC], idx(w)))
 check(w[0x7BA + 100] == 28, "unit slot 100 has the class of the fifth stage's roster (%d)" % w[0x7BA + 100])
 
+w, err = run("visible6", 8245, ROUTE6[:-1], flags=["--poke16", "7250:1723=1"])
+check(w[0x412] == 0x84, "the cursor over the sixth place shows label frame $84 ($0412 = %d)" % w[0x412])
+
+w, err = run("started6", 9200, ROUTE6, flags=["--poke16", "7250:1723=1", "--auto-dismiss"])
+check(w[0x15FC] == 1 and idx(w) == 5, "the sixth stage starts: base stage seen, index 5 ($15FC = %d, index %d)" % (w[0x15FC], idx(w)))
+check(w[0x7BA + 100] == 29, "unit slot 100 has the class of the sixth stage's roster (%d)" % w[0x7BA + 100])
+
 w, err = run("started1", 9200, ROUTE1, flags=["--poke16", "7250:1723=1", "--auto-dismiss"])
 check(idx(w) == 0 and w[0x7BA + 100] == 24, "the first stage still starts with its own roster (played %d, class %d)" % (played(w), w[0x7BA + 100]))
 
@@ -204,7 +225,7 @@ def save_continue(n, route, cleared, obj, below, name):
     os.makedirs(usr)
     w, err = run("cleared%d" % n, 23000, route, extra=["19200 19203 A", "19500 19503 A", "21000 21003 B", "21600 21603 B"], sram=True, user=usr,
                  flags=["--poke16", "7250:1723=1", "--auto-dismiss", "--hold16", "8700-16000:EFE=65535", "--trace-call", "05:A4D5"])
-    others = [c for c in (CLEARED1, CLEARED2, CLEARED3, CLEARED4, CLEARED5) if c != cleared]
+    others = [c for c in (CLEARED1, CLEARED2, CLEARED3, CLEARED4, CLEARED5, CLEARED6) if c != cleared]
     check("05:A4D5" in err, "the stage clear ran (stage %d)" % n)
     check(played(w) == 0 and w[cleared] == 1 and not any(w[c] for c in others), "the world map took stage %d out: cleared (%04X), the others not" % (n, cleared))
     check(w[obj] == 2 and w[below] == 1, "marker states: stage %d cleared, the one before selectable (%d, %d)" % (n, w[obj], w[below]))
@@ -228,6 +249,7 @@ def save_continue(n, route, cleared, obj, below, name):
 
 save_continue(33, ROUTE4, CLEARED4, OBJ4, OBJ3, "fourth")
 save_continue(34, ROUTE5, CLEARED5, OBJ5, OBJ4, "fifth")
+save_continue(35, ROUTE6, CLEARED6, OBJ6, OBJ5, "sixth")
 
 shutil.rmtree(tmp, ignore_errors=True)
 print("FAILED" if fail else "all checks passed")

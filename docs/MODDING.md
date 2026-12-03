@@ -648,7 +648,7 @@ the original colours; a palette mod does not change the PNGs.
 
 ## New stages
 
-A mod can add up to four stages, ids 30, 31, 32 and 33, with a `[new_stage]` section each (example: `examples/mods/new-stage`; why and how it works:
+A mod can add up to six stages, ids 30..35, with a `[new_stage]` section each (example: `examples/mods/new-stage`; why and how it works:
 docs/DECISIONS.md D6 and docs/CAMPAIGN.md "Adding a stage"). The stage plays as a copy of a **base stage**: everything the mod
 does not replace (towns, shops, encounters, music, scripts, rules, tile set and terrain) is read from the base stage. The section
 names a stage file, a small INI file inside the mod directory:
@@ -684,10 +684,10 @@ tiles_from = 5            ; the map's tile set and terrain table of stage 5 (0..
 ```
 
 Every key except `base` is optional: a part that is not given is the base stage's. Paths stay inside the mod directory. Errors name
-the file and key. `[new_stage]` also takes `id = 30` (the default), `31`, `32`, `33` or `34`. Ids are used in order (31 needs 30, and so on), and each id can be defined once
-(by all mods together): a duplicate id, an id above 34, a gap or a bad `base` is an error that names `mod.ini:LINE` or the stage file.
-The mod check lists the stages as `new id 30`, `new id 31`, `new id 32`, `new id 33` and `new id 34`. The second to fifth stage (ids 31..34) take the place that the engine draws as world-map
-objects 34..37: its stage file must give `x`, `y` and `label` (at most 128 bytes, about 25 letters), and `label` is not part of the block of
+the file and key. `[new_stage]` also takes `id = 30` (the default), `31`, `32`, `33`, `34` or `35`. Ids are used in order (31 needs 30, and so on), and each id can be defined once
+(by all mods together): a duplicate id, an id above 35, a gap or a bad `base` is an error that names `mod.ini:LINE` or the stage file.
+The mod check lists the stages as `new id 30`, `new id 31`, `new id 32`, `new id 33`, `new id 34` and `new id 35`. The second to sixth stage (ids 31..35) take the place that the engine draws as world-map
+objects 34..38: its stage file must give `x`, `y` and `label` (at most 128 bytes, about 25 letters), and `label` is not part of the block of
 `location_labels`. Everything else (name, title, map, roster, unlock rule, story, rules) works as for stage 30, and each stage has its own
 unlock link (`unlock_after`) and clear flag. `examples/mods/new-stage/mod.ini` has the `[new_stage] id = 31` section as a comment; the in-game test `new_stages` plays all five stages.
 
@@ -746,7 +746,7 @@ unlock link (`unlock_after`) and clear flag. `examples/mods/new-stage/mod.ini` h
   - The world-map cursor returns to the new stage's own location after the stage.
 - **Example.** `examples/mods/new-stage` has an opening (three lines), a boss meeting, a line after the battle, a headquarters visit and a
   town visit, its own seven town records (names, people, shop 1 with other goods) and the song of upload 9. The text is the mod's own.
-- **Limits.** Five new stages (ids 30..34). Its scene number on the card ("SCENE n") is the game's own count. The mod ships map and roster files
+- **Limits.** Six new stages (ids 30..35). Its scene number on the card ("SCENE n") is the game's own count. The mod ships map and roster files
   that are derived from the game: generate them from the user's install (see `gen.py` of the example), never store game data.
 
 ## Stage dialogue
@@ -1269,7 +1269,7 @@ each one and runs 300 frames headless.
 
 ## Limits
 
-Tables have the sizes of the original game. Items (ids 201..254, see "New items"), template classes (ids 126..254, see "New classes") and four stages (ids 30 to 33, see "New stages") can be added.
+Tables have the sizes of the original game. Items (ids 201..254, see "New items"), template classes (ids 126..254, see "New classes") and six stages (ids 30 to 33, see "New stages") can be added.
 Many event opcodes are not named yet. Songs, instruments and instrument samples are. Only the palettes listed under "Palettes" can be edited. Stage dialogue can be edited, but not
 added to beyond the size limit above. Graphics can be replaced but keep their size, except that new battle sprite sheets (16) and map sprites (10) can be added for new classes (see "New unit art") and 48 portrait busts (see "New portrait busts"). Both are tracked in
 [ROADMAP.md](ROADMAP.md) (Milestone 4).

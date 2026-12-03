@@ -12,7 +12,7 @@
 #include "res/events.h"
 #include "res/stagemap.h"
 
-#define STAGEEXT_MAX 5                    // new stages: ids 30..34 (31..34 are world-map objects 34..37, src/core/place34.c)
+#define STAGEEXT_MAX 6                    // new stages: ids 30..35 (31..35 are world-map objects 34..38, src/core/place34.c)
 #define STAGEEXT_ID 30                    // the id of the new stage ("new id 30" in the mod check)
 #define STAGEEXT_ROW 30                   // its row in `locations` / `location_labels` (world-map object 32)
 #define STAGEEXT_TEXT_MAX 40              // bytes of the name or of the title
@@ -36,7 +36,8 @@
 #define STAGEEXT_FLAG_PLAYED1 0x8F27u     // its bit 1 (0x21F)
 #define STAGEEXT_FLAG_PLAYED2 0x8F23u     // its bit 2 (0x21B); bit 1 of this byte = the opening script ran in this visit (not saved)
 #define STAGEEXT_FLAG_CLEARED 0x8F20u     // 1 once the new stage was cleared
-#define STAGEEXT_FLAG_SAVED 0x8F21u       // the base stage's own clear flag, kept while the new stage is played
+#define STAGEEXT_FLAG_CLEARED6 0x8F21u    // the same for the sixth new stage (event flag 0x219). While a new stage is played, the clear flag byte of
+                                          // that stage is idle (its flag sits in $1723 + base), so it holds the base stage's own clear flag instead (OGRE-127)
 #define STAGEEXT_FLAG_CLEARED5 0x8F22u    // the same for the fifth new stage (event flag 0x21A)
 #define STAGEEXT_FLAG_CLEARED2 0x8F24u    // the same for the second new stage (event flag 0x21C)
 #define STAGEEXT_FLAG_CLEARED3 0x8F26u    // the same for the third new stage (event flag 0x21E)
@@ -50,7 +51,7 @@
 
 typedef struct {
     int defined;
-    int id;                               // 30..34
+    int id;                               // 30..35
     char where[320];                      // "mods/x/mod.ini:LINE" of the [new_stage] section, for messages
     uint8_t base;                         // 0..29: the stage whose tables the new stage reads
     uint8_t name[STAGEEXT_TEXT_MAX + 1];  // text bytes without the NUL
