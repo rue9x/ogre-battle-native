@@ -2,7 +2,7 @@
 import sys
 import os
 sys.path.insert(0, os.path.dirname(__file__))
-from ops65816 import OPS, emit, oplen
+from ops65816 import OPS, emit, oplen, MAX_BLOCK_INSNS
 
 
 def main(out):
@@ -39,7 +39,7 @@ def main(out):
                 f.write(f"  case 0x{lab:03X}:\n")
             f.write("  {\n    " + txt + "\n  }\n")
         f.write("  }\n  return 1;\n}\n")
-        f.write("void interp_block(void) {\n  for (int i = 0; i < 100000; i++) if (interp_one()) return;\n}\n")
+        f.write("void interp_block(void) {\n  for (int i = 0; i < %d; i++) if (interp_one()) return;\n}\n" % MAX_BLOCK_INSNS)
 
 
 if __name__ == "__main__":

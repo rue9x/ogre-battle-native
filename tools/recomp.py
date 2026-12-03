@@ -14,9 +14,8 @@ import sys
 import os
 import struct
 sys.path.insert(0, os.path.dirname(__file__))
-from ops65816 import OPS, emit, oplen, is_terminator, BRANCH_COND
+from ops65816 import OPS, emit, oplen, is_terminator, BRANCH_COND, MAX_BLOCK_INSNS
 
-MAX_BLOCK_INSNS = 600
 REJECT = {"BRK", "COP", "STP", "WDM"}
 
 

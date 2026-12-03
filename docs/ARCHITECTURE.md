@@ -89,6 +89,21 @@ The optional `OGRE_RECOMP` CMake option additionally links statically recompiled
 generated from a local ROM (`tools/recomp.py`). Such a build contains ROM-derived code and
 must not be distributed; it exists for profiling and coverage work.
 
+### Interrupt and line timing (OGRE-122)
+
+The dispatcher samples NMI and IRQ only between blocks, and draws each visible scanline from the PPU state it has
+at `RENDER_START` (dot 22, the first visible dot; `src/core/snes.h`). Both limits matter to the game's raster
+splits. During a stage-map dialogue the game hides the sprite layer for the top lines of the text box: an IRQ at
+V = 136, H = 184 runs `00:9FE3` (TM = `$01`) and a second one `00:A003` (TM = `$11`). The first handler has about
+150 dots of work, so its TM write lands in the last dots of line 136 or the first of line 137. When the IRQ was
+taken one block late (blocks were up to 300 dots long) or line 137 was drawn at its dot 0, the box's stale sprite
+row (OAM 96-103, `y = 136`) showed as black dashes on screen row 136, for a frame now and then. This was not the
+original's behaviour: the hardware takes the IRQ within one instruction and draws dot 22 on. The fix is
+`MAX_BLOCK_INSNS = 4` in `tools/ops65816.py` (a block also ends after 4 instructions; the interpreter and the
+recompiler share the constant, so their hashes stay identical) and the render event at `RENDER_START`.
+Test `dialogue_split` (`tests/run_dialogue_split_check.py`) takes 63 frames of the boss dialogue and requires
+screen row 136 to stay unchanged.
+
 ## Invariants
 
 - The recompiled and interpreter-only paths produce bit-identical per-frame state hashes.

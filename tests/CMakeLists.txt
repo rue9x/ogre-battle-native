@@ -149,6 +149,13 @@ if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE})
 endif()
 
+# Dialogue window raster split (OGRE-122): no stray sprite row above the text box.
+if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
+  add_test(NAME dialogue_split
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_dialogue_split_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE})
+endif()
+
 # New classes in stage rosters, recruits and level-up (OGRE-61): same inputs as the ending check, plus stage0-start.state
 # next to ogre.state.
 if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)

@@ -110,6 +110,9 @@ static inline uint8_t fetch8_at(uint32_t a) {
 #define MASTER_PER_LINE 1364
 #define LINES_PER_FRAME 262
 #define HBLANK_START 1096
+// first visible dot (22) of a line: the PPU takes the register state of a line here, so a write the CPU makes up to then
+// (e.g. the IRQ handler that ends the previous line's work) still applies to the line
+#define RENDER_START 88
 
 extern uint32_t g_frame_count;
 extern int g_trace_cgram, g_cgram_dma;

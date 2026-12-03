@@ -35,6 +35,7 @@ static uint8_t joy_latch;
 static uint32_t joy_shift[2];
 static uint32_t wram_addr;
 static int hblank_done;
+static int render_done; // the line's pixels are drawn at RENDER_START of the line (not saved: derived on load)
 static uint64_t irq_time;
 static int irq_done;
 
@@ -257,13 +258,14 @@ static void compute_irq_time(int from_write) {
 static void start_line(void) {
     uint16_t v = g_vcounter;
     hblank_done = 0;
+    render_done = 1;
     irq_done = 0;
     if (v == 0) {
         rdnmi = 0;
         g_frame_count++;
         hdma_init();
     } else if (v < vblank_line()) {
-        ppu_render_line(v);
+        render_done = 0;
     } else if (v == vblank_line()) {
         ppu_vblank_start();
         rdnmi = 1;
@@ -290,10 +292,15 @@ void process_events(void) {
         uint64_t le = g_line_base + MASTER_PER_LINE;
         uint64_t best = le;
         int which = 2;
+        uint64_t rs = g_line_base + RENDER_START;
+        if (!render_done && rs < best) { best = rs; which = 3; }
         if (!hblank_done && hb < best) { best = hb; which = 0; }
         if (irq_time && !irq_done && irq_time < best) { best = irq_time; which = 1; }
         if (g_cyc < best) { g_next_event = best; return; }
-        if (which == 0) {
+        if (which == 3) {
+            render_done = 1;
+            ppu_render_line(g_vcounter);
+        } else if (which == 0) {
             hblank_done = 1;
             if (g_vcounter <= (vblank_line() - 1) && g_hdmaen) hdma_run();
         } else if (which == 1) {
@@ -317,5 +324,8 @@ void snes_state(StateIO *s) {
     SIO(s, nmitimen); SIO(s, memsel); SIO(s, wrio); SIO(s, rdnmi); SIO(s, timeup); SIO(s, htime); SIO(s, vtime);
     SIO(s, wrmpya); SIO(s, wrdiv); SIO(s, rddiv); SIO(s, rdmpy); SIO(s, joy_auto); SIO(s, joy_latch);
     SIO(s, joy_shift); SIO(s, wram_addr); SIO(s, hblank_done); SIO(s, irq_time); SIO(s, irq_done);
-    if (!s->save) mem_update_speed();
+    if (!s->save) {
+        mem_update_speed();
+        render_done = g_cyc - g_line_base >= RENDER_START;
+    }
 }

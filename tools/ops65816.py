@@ -52,6 +52,10 @@ BRANCH_COND = {"BPL": "!cpu.fn", "BMI": "cpu.fn", "BVC": "!cpu.fv", "BVS": "cpu.
 # instructions that end a block (control may go somewhere not statically fixed, or flags become unknown)
 TERMINATORS = set(BRANCH_COND) | {"BRA", "BRL", "JMP", "JML", "JSR", "JSL", "RTS", "RTL", "RTI",
                                   "BRK", "COP", "WAI", "STP", "PLP", "XCE", "MVN", "MVP"}
+# A block also ends after this many instructions (the next block starts at the following instruction). The
+# runtime samples IRQ and NMI only between blocks, so this bounds interrupt latency to a few scanline dots;
+# the interpreter and the recompiler both use it, so their runs stay identical.
+MAX_BLOCK_INSNS = 4
 
 
 def oplen(op, m, x):
