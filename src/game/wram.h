@@ -53,6 +53,12 @@ static inline void ram8_set(uint32_t a, uint8_t v) { g_wram[a] = v; }
 #define RAM_WIDGET_KIND 0x04B2   // per widget: kind / action id ($FF for plain slots, e.g. units)
 #define RAM_WIDGET_FOCUS 0x0474  // 16-bit: focused widget
 #define WIDGET_SLOTS 32
+// Unit picker (02:AEE1): what each panel shows. Entry $0350 + $1777 + widget: a unit id (< $F0), or $F0 + n for
+// page n of the stock list (ADD CHARACTER with more characters than fit on one panel), $FD..$FF for nothing.
+#define RAM_PANEL_ITEM 0x0350
+#define RAM_PANEL_BASE 0x1777    // 8-bit: offset of the shown panels in that table
+#define RAM_STOCK 0x0F35         // stock list: character ids, $FF ends it
+#define STOCK_PAGE_SIZE 22       // characters on one stock page (2 columns of 11 rows)
 
 // ---- battle: command bar (tarot card / attack plan / retreat / ...), opened with A in battle
 #define RAM_BATTLE_CMD_SEL 0x07A2    // selected command slot (0..4)

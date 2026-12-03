@@ -12,6 +12,7 @@ checkpoint frame (the route is run up to that frame, WRAM is dumped) or by a rou
   info page a character of the map unit window opens the unit info page (02:D293), which waits at 02:EC3B / EC3E
             for a click; the click closes it
   remove    the stock list `$0F35..` grows by one
+  pages     with a stock of 50 characters (three pages) a click low in the panel of page 2 opens it like the pad's RIGHT, A
   add       ADD CHARACTER by clicks: unit 2 gets the character back (members `$0E82..`, stock `$0F35..`), equal to the
             same add with the pad; a right click at each of its steps leaves the same state as B
   formation the unit member order `$0E82..` changes
@@ -48,7 +49,7 @@ def inventory(w):
 
 def stock(w):
     out, i = [], 0x0F35
-    while w[i] != 0xFF and len(out) < 40:
+    while w[i] != 0xFF and len(out) < 64:
         out.append(w[i])
         i += 1
     return out
@@ -105,9 +106,11 @@ with tempfile.TemporaryDirectory() as out:
     army_route.run(exe, inst, out, state, m["before_add"] + 1, extra=["--save-state", "%d:%s" % (m["before_add"], pre)])
     SETTLE = 70      # frames the army screen needs after a state load before it takes input
 
-    def from_pre(frames, clicks=(), script=()):
+    def from_pre(frames, clicks=(), script=(), pokes=()):
         cmd = [exe, "--data", inst, "--user", os.path.join(out, "user"), "--no-sram", "--no-mods", "--headless",
                str(frames), "--load-state", pre, "--dump-wram", os.path.join(out, "w.bin")]
+        for f, a, v in pokes:
+            cmd += ["--poke16", "%d:%X=%d" % (f, a, v)]
         for c in clicks:
             cmd += ["--click", c]
         if script:
@@ -140,6 +143,26 @@ with tempfile.TemporaryDirectory() as out:
                                    for l in army_route.add_script(cancel=i)])
         check("add: right click at step %d (%s) is the same as B" % (i, army_route.ADD_STEPS[i][1]),
               screen(cs) == screen(ps))
+
+    # a stock of 50 characters is shown as three pages (22 + 22 + 6): the 2nd and 3rd are panels of the picker too, as
+    # high as their rows. The click route points low in page 2, opens it and adds its first character
+    ids = [i % 48 + 1 for i in range(army_route.ADD_PAGES_STOCK)] + [0xFF, 0xFF]
+    pokes = [(SETTLE + 100, 0x0F35 + i, ids[i] | ids[i + 1] << 8) for i in range(0, len(ids), 2)]
+    steps = army_route.ADD_PAGES_STEPS
+    end = SETTLE + army_route.ADD_PAGES_DONE + 20
+    w_before = from_pre(SETTLE + 150, pokes=pokes)
+    w_click = from_pre(end, army_route.add_clicks(SETTLE, steps=steps), pokes=pokes)
+    w_pad = from_pre(end, script=["%d %d %s" % (SETTLE + int(l.split()[0]), SETTLE + int(l.split()[1]), l.split()[2])
+                                  for l in army_route.add_script(steps=steps)], pokes=pokes)
+    check("pages: the stock list has %d characters" % len(stock(w_before)), len(stock(w_before)) == 50)
+    gone = list(stock(w_before))
+    for c in stock(w_click):
+        if c in gone:
+            gone.remove(c)
+    check("pages: the stock shrinks by one (%d -> %d): character %s is added to unit 2" % (
+        len(stock(w_before)), len(stock(w_click)), gone), len(stock(w_click)) == 49 and len(gone) == 1)
+    check("pages: unit 2 has one more member", w_click[0x0E83:0x0EA4] != w_before[0x0E83:0x0EA4])
+    check("pages: the click route gives the same roster, stock and screen as the pad", screen(w_click) == screen(w_pad))
 
     wb = at("before_formation")
     wa = at("formed")

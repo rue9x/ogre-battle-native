@@ -139,21 +139,34 @@ ADD_STEPS = [
 ]
 ADD_DONE = 440 + 100     # the army screen's icon bar is back
 
+# The same add with a stock of more than 22 characters (poked at frame 100 before the list is built): the stock is then
+# shown as pages of 22 characters, the 2nd and 3rd are panels of the picker, and a panel is chosen before a character.
+# Here page 2, pointed at low in its panel (11 rows high); the pad moves one panel to the right.
+ADD_PAGES_STOCK = 50
+ADD_PAGES_STEPS = ADD_STEPS[:5] + [
+    (200, "RIGHT", [(200, 110, 180, "h")]),                  # page 2
+    (220, "A", [(210, 110, 180, "h"), (220, 110, 180, "")]),  # open it
+    (320, "A", [(310, 24, 48, "h"), (320, 24, 48, "")]),     # its first character
+    (380, "A", [(370, 104, 58, "h"), (380, 104, 58, "")]),   # the free slot of the unit panel
+    (540, "A", [(530, 64, 176, "h"), (540, 64, 176, "")]),   # "This unit will be registered. OK?" Yes
+]
+ADD_PAGES_DONE = 540 + 100
 
-def add_clicks(base, cancel=None):
+
+def add_clicks(base, cancel=None, steps=ADD_STEPS):
     """Click events of ADD CHARACTER from frame `base`; with `cancel` = step index, that step is a right click instead."""
     out = []
-    for i, (t, _, cl) in enumerate(ADD_STEPS):
+    for i, (t, _, cl) in enumerate(steps):
         if cancel is not None and i == cancel:
             return out + ["%d:128,100,r" % (base + t)]
         out += ["%d:%d,%d%s" % (base + f, x, y, "," + k if k else "") for f, x, y, k in cl]
     return out
 
 
-def add_script(cancel=None):
+def add_script(cancel=None, steps=ADD_STEPS):
     """Pad script lines "from to BUTTON" of the same steps; `cancel` = step index: that step presses B."""
     out = []
-    for i, (t, key, _) in enumerate(ADD_STEPS):
+    for i, (t, key, _) in enumerate(steps):
         out.append("%d %d %s" % (t, t + 2, "B" if i == cancel else key))
         if i == cancel:
             break

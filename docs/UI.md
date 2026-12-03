@@ -109,6 +109,13 @@ the same state and compares roster `$0E82..`, stock `$0F35..` and the picker's w
 step after the unit pick leaves the same state as B. Fixed on the way: the message window close (`00:DE13`) answered a right click like A;
 the game stores `$126D = $FF` for B (`00:DE4B`, from `$AA` bit 7) and ADD CHARACTER cancels on it, so a right click now sets that answer.
 
+A stock of more than 22 characters is shown as pages of 22 (2 columns of 11 rows): page 1, 2 and 3 are panels of the same picker
+(`02:AEE1`, kinds `$F0`, `$FF`, `$F1`; the panel table `$0350 + $1777 + widget` holds `$F0 + page` instead of a unit id), and one is
+chosen before a character. A page panel is as high as its rows (14 + 16 per row of two characters, up to 190 pixels), not 62 like a
+unit panel, so a click low in a long page did nothing before (`unit_picker.c`, `stock_page_height`). The CTest `army_mouse` pokes
+a stock of 50 characters, clicks low in page 2, adds its first character and compares with the pad (RIGHT, A). The game sorts the stock
+itself, so the added character is not the one at the poked position.
+
 Not covered (open): CHANGE LEADER, ERASE CHARACTER, USE / DISPOSE ITEM, a game where the unit is not deployed ("OUT").
 
 ## Opening the battle command bar by mouse

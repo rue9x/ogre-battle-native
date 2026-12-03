@@ -19,12 +19,25 @@
 #define KIND_PANEL 0xF0      // panel widgets are kinds $F0 and up (the ADD CHARACTER picker numbers the
                              // panels of the 2nd and 3rd columns $FF and $F1)
 
+// Height of a stock page panel: 14 pixels of frame and 16 per row of two characters (a full page
+// of 11 rows reaches the bottom of the screen). Pages are numbered by the panel's item, $F0 + n.
+static int stock_page_height(int page) {
+    int n = 0;
+    while (n < 0x100 && ram8(RAM_STOCK + n) != 0xff) n++;
+    int count = n - page * STOCK_PAGE_SIZE;
+    if (count > STOCK_PAGE_SIZE) count = STOCK_PAGE_SIZE;
+    if (count < 1) count = 1;
+    return 14 + 16 * ((count + 1) / 2);
+}
+
 // The widget position is the cursor spot near a panel's top-left corner; the panel itself is
-// 78x62 pixels around it. Other widgets are icon-sized.
+// 78 pixels wide and 62 high around it (a stock page: as high as its rows). Other widgets are icon-sized.
 static void widget_rect(int i, int *x, int *y, int *w, int *h) {
     int wx = ram8(RAM_WIDGET_X + i), wy = ram8(RAM_WIDGET_Y + i);
     if (ram8(RAM_WIDGET_KIND + i) >= KIND_PANEL) {
-        *x = wx - 13; *y = wy - 4; *w = 78; *h = 62;
+        int item = ram8(RAM_PANEL_ITEM + ram8(RAM_PANEL_BASE) + i);
+        *x = wx - 13; *y = wy - 4; *w = 78;
+        *h = item >= 0xf0 && item < 0xfd ? stock_page_height(item - 0xf0) : 62;
     } else {
         *x = wx; *y = wy + 2; *w = 16; *h = 16;
     }
