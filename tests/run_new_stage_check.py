@@ -146,7 +146,7 @@ check(read_png_text(shot3), "screenshot of the scene card written (title Ripples
 sc = scripts(err)
 check(OPENING in sc, "the opening script of the mod ran from the window (07:%s), scripts run: %s" % (OPENING, sc[:3]))
 check(says(err)[:3] == [100, 101, 102], "the opening showed the mod's lines 100, 101, 102 (%s)" % says(err)[:3])
-check(w[0x8F22] == 1, "the opening is marked as shown for this visit")
+check(w[0x8F23] & 2, "the opening is marked as shown for this visit (bit 1 of 7E:8F23)")
 dlg = bytes(w[0xD028:0xD028 + 9000])
 check(b"Orrin" in dlg and b"Mira:The pond" in dlg and b"Usar" in dlg, "the dialogue block in memory is the mod's (own lines on top of stage 1's)")
 check(uploads(err) and uploads(err)[0] == 9, "the stage plays the song of the mod (upload %s, the base stage has 8)" % uploads(err)[:2])

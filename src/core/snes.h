@@ -51,8 +51,8 @@ void stageov_install(void);         // after the mods are applied
 void stageov_mem_init(void);        // at the end of mem_init
 int stageov_try(uint32_t a, uint8_t *out);
 
-// World-map place objects 34, 35 and 36 (OGRE-105, OGRE-109, OGRE-110, src/core/place34.c). Set up before place34_install; `enabled` = 0 leaves the map as it is.
-#define PLACE_MAX 3                     // places: object 34 + i, stage number 31 + i
+// World-map place objects 34..37 (OGRE-105, OGRE-109, OGRE-110, OGRE-124, src/core/place34.c). Set up before place34_install; `enabled` = 0 leaves the map as it is.
+#define PLACE_MAX 4                     // places: object 34 + i, stage number 31 + i
 #define PLACE_FRAME 0x80                // label frame of place i is PLACE_FRAME + i (the original uses frames 1..52)
 #define PLACE_LABEL_BASE 0x6000u        // the label list of place i is read from here + 0x80 * i in bank 01 (unmapped on the cartridge)
 #define PLACE_LABEL_SIZE 0x80u

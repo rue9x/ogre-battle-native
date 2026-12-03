@@ -58,7 +58,7 @@ Done screens are listed in the README "Mouse" table; the screen-by-screen audit 
 
 ### Open gaps (Milestone 4)
 
-- A mod can add four new stages, ids 30..33 (OGRE-86, OGRE-109, OGRE-110; the places of 31..33 are world-map objects 34..36, `place34`). A fifth would need another world-map object and a clear-flag byte; all event-flag bytes below the palette mirror at `7E:8F28` are used now, so it needs a different home for the flag (docs/CAMPAIGN.md 7).
+- A mod can add five new stages, ids 30..34 (OGRE-86, OGRE-109, OGRE-110, OGRE-124; the places of 31..34 are world-map objects 34..37, `place34`). A sixth would need another world-map object and a clear-flag byte; all event-flag bytes below the palette mirror at `7E:8F28` are used now (OGRE-124 packed the played stage into three bits and moved the opening mark out of the saved bits), so it needs a different home for the flag (docs/CAMPAIGN.md 7).
 - A dialogue block a mod grows can be up to 32764 bytes unpacked (OGRE-84, `long_block`); the dialogue a mod gives the new stage (`[new_stage]`) can grow the same way (OGRE-88, in game `new_stage`).
 - Attack names in the battle name box can total more than the original 387 byte block (OGRE-93, `attack_names`, `test_attackname`); one name is at most 10 letters, the width of the box.
 - A mod can give an attack code that no original attack uses its own name and the effect animation and handler of an existing code (OGRE-95, `[attacks]`, `test_attackext`, in game `new_attacks`); its own effect palette (`palette` column, OGRE-108); not a new animation or handler.

@@ -11,8 +11,8 @@
 //
 // The clear flag of the base stage ($1723 + base) is swapped while the new stage is played: the new stage's own flag is
 // put there at the start and taken out again when the world map opens, so the title card ("SCENE n" the first time),
-// the stage-clear code and the event opcodes see the new stage's own state. The three bytes the overlay keeps are event
-// flags 0x217..0x219 (7E:8F1F..8F21), which are saved with the game.
+// the stage-clear code and the event opcodes see the new stage's own state. The overlay keeps its state in the event flags
+// 0x217..0x21F (7E:8F1F..8F27), which are saved with the game (stageext.h).
 //
 //   04:AC14  world map, the cursor rests on a location and A is pressed: A = label frame; frame 40 is the location of
 //            object 32 (stage 29's hidden location, the new stage's): start the new stage (the original code goes on to
@@ -48,16 +48,25 @@ int g_stageov_on;
 #define RET_OPEN_3 0x7FF4u
 
 static int cursor_hint;                 // index + 1 of the stage the cursor goes to, from the map opening until the cursor is placed
-// The new stage being played: 0..STAGEEXT_MAX-1 (the active flag holds index + 1). The first stage stands in while none is active.
+// The new stage being played: 0..STAGEEXT_MAX-1 (see played). The first stage stands in while none is active.
+// The played stage is a 3 bit number (0 = none, else index + 1) in bit 0 of three saved bytes (stageext.h); bit 1 of the third is the opening mark.
+static int played(void) {
+    return (g_wram[STAGEEXT_FLAG_PLAYED0] & 1) | (g_wram[STAGEEXT_FLAG_PLAYED1] & 1) << 1 | (g_wram[STAGEEXT_FLAG_PLAYED2] & 1) << 2;
+}
+static void set_played(int n) {         // also clears the opening mark
+    g_wram[STAGEEXT_FLAG_PLAYED0] = (uint8_t)(n & 1);
+    g_wram[STAGEEXT_FLAG_PLAYED1] = (uint8_t)(n >> 1 & 1);
+    g_wram[STAGEEXT_FLAG_PLAYED2] = (uint8_t)(n >> 2 & 1);
+}
 static int cur_idx(void) {
-    if (!g_wram[STAGEEXT_FLAG_ACTIVE]) return 0;
-    return (g_wram[STAGEEXT_FLAG_IDX_LO] & 1) | (g_wram[STAGEEXT_FLAG_IDX_HI] & 1) << 1;
+    int n = played();
+    return n >= 1 && n <= STAGEEXT_MAX ? n - 1 : 0;
 }
 static inline const StageExt *sx(void) { return &g_stageext[cur_idx()]; }
-static const uint32_t cleared_flag[STAGEEXT_MAX] = { STAGEEXT_FLAG_CLEARED, STAGEEXT_FLAG_CLEARED2, STAGEEXT_FLAG_CLEARED3, STAGEEXT_FLAG_CLEARED4 };
+static const uint32_t cleared_flag[STAGEEXT_MAX] = { STAGEEXT_FLAG_CLEARED, STAGEEXT_FLAG_CLEARED2, STAGEEXT_FLAG_CLEARED3, STAGEEXT_FLAG_CLEARED4, STAGEEXT_FLAG_CLEARED5 };
 // The stage number the world map gives to the object of each stage (object = stage + 3): 29 is the hidden location of
-// the original (object 32), 31 and 32 are the engine's objects 34, 35 and 36.
-static const uint8_t virtual_stage[STAGEEXT_MAX] = { NEW_STAGE_VIRTUAL, 31, 32, 33 };
+// the original (object 32), 31..34 are the engine's objects 34..37.
+static const uint8_t virtual_stage[STAGEEXT_MAX] = { NEW_STAGE_VIRTUAL, 31, 32, 33, 34 };
 // The marker state of each stage is 7F:7000 + its stage number (derived from the flags at each marker build, never saved).
 #define STATE_ADDR(k) (STATE_ARRAY + virtual_stage[k])
 
@@ -66,10 +75,7 @@ static int start_stage(int idx) {
     uint8_t base = g_stageext[idx].base;
     g_wram[STAGEEXT_FLAG_SAVED] = g_wram[STAGE_FLAGS + base];
     g_wram[STAGE_FLAGS + base] = g_wram[cleared_flag[idx]];
-    g_wram[STAGEEXT_FLAG_ACTIVE] = 1;
-    g_wram[STAGEEXT_FLAG_IDX_LO] = (uint8_t)(idx & 1);
-    g_wram[STAGEEXT_FLAG_IDX_HI] = (uint8_t)(idx >> 1);
-    g_wram[STAGEEXT_FLAG_OPENING] = 0;
+    set_played(idx + 1);
     g_wram[DIALOGUE_CACHE] = 0xFF;
     g_wram[0x15FC] = base;
     SETA8(base);
@@ -91,13 +97,12 @@ static int hk_start(void) {
 // 04:B5AA (m1 x0): the world map opens. Take the new stage's clear flag out of the base stage's and give the base stage its own
 // flag back.
 static int hk_scroll(void) {
-    if (!g_wram[STAGEEXT_FLAG_ACTIVE]) return 0;
+    if (!played()) return 0;
     int idx = cur_idx();
     uint8_t base = sx()->base;
     g_wram[cleared_flag[idx]] = g_wram[STAGE_FLAGS + base] != 0;
     g_wram[STAGE_FLAGS + base] = g_wram[STAGEEXT_FLAG_SAVED];
-    g_wram[STAGEEXT_FLAG_ACTIVE] = g_wram[STAGEEXT_FLAG_IDX_LO] = g_wram[STAGEEXT_FLAG_IDX_HI] = 0;
-    g_wram[STAGEEXT_FLAG_OPENING] = 0;
+    set_played(0);
     cursor_hint = idx + 1;
     g_wram[DIALOGUE_CACHE] = 0xFF;
     return 0;
@@ -111,8 +116,8 @@ static int cursor_swapped;
 static uint8_t cursor_stage;
 
 static int hk_cursor(void) {
-    if (!g_wram[STAGEEXT_FLAG_ACTIVE] && !cursor_hint) return 0;
-    int idx = g_wram[STAGEEXT_FLAG_ACTIVE] ? cur_idx() : cursor_hint - 1;
+    if (!played() && !cursor_hint) return 0;
+    int idx = played() ? cur_idx() : cursor_hint - 1;
     if (idx < 0 || idx >= STAGEEXT_MAX) idx = 0;
     cursor_hint = 0;
     cursor_stage = g_wram[0x15FC];
@@ -135,7 +140,7 @@ static uint8_t place_state(int idx) {
 }
 
 // 04:B620 (m1 x1): `LDX #$1C` of the loop that sets the marker of each stage from the state array. Set the state of the
-// new stage's object first and start the loop one stage higher. The other stages' places are objects 34, 35 and 36, whose markers
+// new stage's object first and start the loop one stage higher. The other stages' places are objects 34..37, whose markers
 // are built by place34 from the state bytes 7F:701F.. (the array bytes of stages 31..33, which the original never reads).
 static int hk_states(void) {
     for (int k = 1; k < STAGEEXT_MAX; k++) g_wram[STATE_ADDR(k)] = place_state(k);
@@ -150,8 +155,8 @@ static int hk_states(void) {
 // JSR, so the chain runs in bank 05 (PB and DB) and each step returns to a pseudo address that is hooked below; the last one
 // restores the registers and goes on at 00:AC21, which then runs as it is.
 static int hk_opening(void) {
-    if (!g_wram[STAGEEXT_FLAG_ACTIVE] || g_wram[STAGEEXT_FLAG_OPENING] || !sx()->has_events || !sx()->ev.has_opening || !ppu_screen_on()) return 0;
-    g_wram[STAGEEXT_FLAG_OPENING] = 1;
+    if (!played() || (g_wram[STAGEEXT_FLAG_PLAYED2] & 2) || !sx()->has_events || !sx()->ev.has_opening || !ppu_screen_on()) return 0;
+    g_wram[STAGEEXT_FLAG_PLAYED2] |= 2;
     // the registers go on the game's stack (below the return addresses), so a save state taken in the middle keeps them
     push16(cpu.a); push16(cpu.x); push16(cpu.y);
     push8(get_p()); push8(cpu.db); push8(cpu.pb);
@@ -188,7 +193,7 @@ static int hk_open_3(void) {
 // 7E:8AB0 + 20 * stage). The new stage starts from the state of a new game and does not save it, so the base stage's own
 // state is not touched.
 static int hk_towns_load(void) {
-    if (!g_wram[STAGEEXT_FLAG_ACTIVE]) return 0;
+    if (!played()) return 0;
     for (int y = 0; y < 40; y += 2) {
         g_wram[0x1C4D + y] = 1;
         g_wram[0x1C76 + y] = 0;
@@ -199,7 +204,7 @@ static int hk_towns_load(void) {
 }
 
 static int hk_towns_save(void) {
-    if (!g_wram[STAGEEXT_FLAG_ACTIVE]) return 0;
+    if (!played()) return 0;
     cpu.pc = pull16() + 1;
     return 1;
 }
@@ -230,7 +235,7 @@ void stageov_install(void) {
     }
     hook_register(HOOK_KEY(5, 0x83A8, 1, 0), hk_towns_load, "new_stage_towns_load");
     hook_register(HOOK_KEY(5, 0x83EF, 1, 0), hk_towns_save, "new_stage_towns_save");
-    for (int k = 1; k < STAGEEXT_MAX; k++) {    // the places of the other stages: objects 34, 35, 36 (place34), selected through their own frames
+    for (int k = 1; k < STAGEEXT_MAX; k++) {    // the places of the other stages: objects 34..37 (place34), selected through their own frames
         const StageExt *x = &g_stageext[k];
         if (!x->defined) continue;
         Place34 *p = &g_place[k - 1];
@@ -279,7 +284,7 @@ int stageov_try(uint32_t a, uint8_t *out) {
         uint8_t *p = g_fptr[a >> 12 & 0xfff];
         if (!p) return 0;
         v = p[a & 0xfff];
-        if (g_wram[STAGEEXT_FLAG_ACTIVE]) {
+        if (played()) {
             uint32_t to;
             if (stageext_redirect(sx(), bank, lo, &to) && g_fptr[to >> 12]) v = g_fptr[to >> 12][to & 0xfff];
             else stageext_shadow(sx(), bank, lo, &v);
