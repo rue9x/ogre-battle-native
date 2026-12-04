@@ -103,7 +103,7 @@ byte of unit 25 to 1 changed which player unit the Wizard hit). States 1 and 3 a
   * target defence (`03:C076..C09C`): `alignment = $F8B5[target slot]`, subtracted from the defence word `$04` (a borrow also decrements the
     word, `03:C09E`: a code quirk, it only matters when the defence is smaller than the term);
   * the other readers are the special attack handlers (`03:BCB6`, `03:BDC4`/`BDDC` (`(alignment >> 1) + power - |alignment - daylight| / 4`),
-    `03:D540`, `03:DCB2`/`DCB7`, `03:D2FD`, `03:DD79`, `03:BA05`): not decoded further, codes `0xA0` and up.
+    `03:D540`, `03:DCB2`/`DCB7`, `03:D2FD`, `03:DD79`, `03:BA05`): `03:BDC4`/`BDDC` is the heal of 4.2; the others are not reached by any hit of the tested codes and are not decoded.
 * The generic line for an attack code below `0xA0` (verified: `tools/battle_damage.py` predicts every hit of three battles):
   * code bit 5 clear = physical, power word `$F879[slot]` (strength + a signed offset, `03:8250..8264`); bit 5 set = magic, power word
     `$F8A1[slot]` (intelligence based, `03:827D..828F`); `03:BD42..BD4B` picks the pointer `dp $0D`;
@@ -117,7 +117,46 @@ byte of unit 25 to 1 changed which player unit the Wizard hit). States 1 and 3 a
     `03:C27B` subtracts it from the HP.
 * `--trace-damage` prints a `dmgbase` line (`03:C24E`) and a `dmghit` line (`03:C27B`, one per target) with every input; the CTest
   `battle_damage` (tests/run_battle_damage_check.py) runs three battles and `tools/battle_damage.py` must match the base, the damage and the
-  daylight of every hit, with a physical and a magic attack in each. Hits of codes `0xA0` and up are not predicted.
+  daylight of every hit, with a physical and a magic attack in each. Hits of codes `0xA0` and up: section 4.2.
+
+### 4.2 Attack codes 0xA0 and up (OGRE-140)
+
+`03:BD19` (state `$CC` = 16, the hits of one attack) copies the code `$F93A` to `$13` and clears `$14`. A code below `0xA0` (`$13 & 0xE0` = 0 or
+less than `0xA0`) takes the generic line of 4.1. From `0xA0` on (`03:BD3C`):
+
+| Code | Handler | Effect | Grade |
+|---|---|---|---|
+| `0xA0`, `0xA2` | `03:BDBE` (jump table `03:BD76` words 0 and 2) | heal (below) | verified (game) |
+| `0xA1` | `03:BE1A` | sets `$F982[slot] \|= 4` (the +8 of the generic base and defence); no HP change | verified (code) |
+| `0xA3` | `03:BD8C..BD92` | generic line with `$13` = `0x50` (physical), damage x1.5 at `03:C17F` | verified (game) |
+| `0xA4` | `03:BE9E` | damage word `$04` = 999 (`0x3E7`) to every target | verified (game) |
+| `0xA5` | `03:BEE0` | `RTS`, nothing | verified (code) |
+| `0xA6`, `0xA8` | `03:BE26` | sets `$F982` bit 4, `$F93B` = 3, `$F93C` \|= 4 (a status); no damage here | verified (code) |
+| `0xA7` | `03:BE6A` | sets `$F982` bit 3, `$F93B` = 3; no damage here | verified (code) |
+| `0xA9` | `03:BE7F` | damage `$04` = target HP >> 1 (`$099A + 2 * id`), at least 1 | verified (game) |
+| `0xAA` | `03:BEA5` | sets `$F982` bit 5, `$13` = `0x50`, then the generic physical line | verified (game) |
+| `0xAB..0xB0` | `03:BD54..BD72`, base change `03:BFC7` | the generic physical line; `$14` = code - `0xAA`; `$13` = `0x50` (`0xAB..0xAD`), `0x4C` (`0xAE`, `0xAF`), `0x48` (`0xB0`) | verified (game) |
+
+Codes `0xB1` and up (and `0xE0..0xFF` that get here) set `$14` = 7 or more, which indexes the table `03:BFD3` past its 6 words (code reads
+other bytes as an address): not used by any class and not tested.
+
+* **Heal `0xA0`, `0xA2`** (`03:BDBE..BE0D`, verified: `tools/battle_damage.py`, `dmgheal` lines): per target
+  `$04 = ((ali >> 1) + magic power $F8A1[slot] - \|ali - daylight\| / 4 + rand(8)) >> 2` with `ali = $F8B5[attacker]`, daylight `$F926`, the draw from
+  `03:E569` with A = 8 (16-bit arithmetic, the shift is logical). `03:C265` sees `$F93C` bit 4 and jumps to `03:C30E`: HP += `$04`, capped at the
+  max HP `$0ADA`. The line prints `$04` before the cap.
+* **Base change `0xAB..0xB0`**: after the base `$F949` (`03:C1D5`) the code `$14` jumps through `03:BFD3` and changes the base `dp $02` of the hits
+  (`$F949` itself stays): `0xAB` x2 (`03:C00C`, 16 bit); `0xAC`, `0xAF`, `0xB0` base + (base low byte * 30) / 100 (`03:BFDF`);
+  `0xAD` low byte `+= low byte >> 1` (`03:C006`, x1.5, the high byte is kept); `0xAE` unchanged. Everything after that is the generic line
+  (defence, resistance, minimum 1; the element byte `$F93B` is set by hand for these codes, 4.1 and section 3).
+* **Recoil `0xAD` and drain `0xAE`**: the state after the attack, `03:C392` (state 23), runs `03:C3FD` when `$F93C` bit 5 is set (codes `0xAD`
+  and `0xAE`). `03:C3FD` puts the attacker slot into the target list and calls `03:C265` once more: code `0xAE` heals the attacker by `$F947`
+  (the damage the last hit really did, written at `03:C2DC`, so the HP of the target is the limit); every other code of this state (`0xAD`)
+  hits the attacker for `$F949 / 3`. `--trace-damage` marks these hits `self=1` (hooks `03:C44D` and `03:C46F`).
+* Fields added to the trace: `aali`, `apow` (attacker alignment and `$F8A1` power), `srnd` (the draw of `03:BE02`), `hp` (target HP before the hit), `f947`,
+  `f949`, `self`. The CTest `battle_damage` plays nine more battles in which a mod gives unit 1 and / or unit 100 one or two codes (12 codes: `0xA0`, `0xA2`,
+  `0xA3`, `0xA4`, `0xA9..0xB0`), and `tools/battle_damage.py` predicts every hit (zero mismatches).
+* Still not predicted: the HP cap of the heal (only `$04` before it is checked), `0xA1`, `0xA5..0xA8` (no HP change here, status effects are out
+  of scope), and `0xB1` and up (not used, see above).
 
 ## 5. Effect animation
 
@@ -194,7 +233,7 @@ count can only shrink (the lists do not move). An entry may be any code, also a 
 ## 8. What is not decoded
 
 * A per-code MP-like cost: none exists in the battle code (no resource is spent).
-* The special attack handlers (codes `0xA0` and up, section 4.1: `03:BDBE`, `03:D2FD`..) are not predicted, the formation-menu use of `$F901` (`02:8658`, `$1271 & $1F`) and the `$F92E` value 4 handler `03:8E71`.
+* The special attack handlers (codes `0xA0` and up) are decoded in 4.2 except the ones listed there; the other readers of `$F8B5` listed in 4.1 (`03:D2FD` ..) are not, the formation-menu use of `$F901` (`02:8658`, `$1271 & $1F`) and the `$F92E` value 4 handler `03:8E71`.
 * The content of the warp data of `anim_flags` bits 0..1.
 * New attack codes: a code the lists do not name has no name (`attack_names` FF branch) and no effect, unless a mod gives it
   both with `[attacks]` (docs/MODDING.md "New attack codes"): its own name and the effect row and effect handler of an existing

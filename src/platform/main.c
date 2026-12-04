@@ -96,15 +96,21 @@ static int trace_target_chosen(void) {
 // $F938 (the argument of 03:BCD9), the attacker's flags $F982, its power word (dp $0D points at $F879 or $F8A1), the draw and the
 // base $F949, plus the daylight inputs $1571 (clock), $15FD (offset) and $1667 (scripted battle). "dmghit" at 03:C27B (the HP subtraction): the target slot (dp $08 -> $F9C8), its alignment, class ($085A of its roster id),
 // flags and power word, the draw, the resistance byte ([dp $10]+dp $0C, bank dp $12), element $F93B, side $F934, modifier flags $F931,
-// the stance word index $F901[id], the base dp $02 and the damage dp $04.
-static unsigned rnd_att, rnd_tgt;
+// the stance word index $F901[id], the base dp $02 and the damage dp $04, then for the special codes (docs/BATTLE.md 4.2) the attacker's
+// alignment aali, magic power apow ($F8A1), the draw of 03:BE02 srnd and the target's HP before the hit hp ($099A + 2 * roster id), $F947 and $F949 (the base before the code table
+// of 03:BFD3) and self = 1 when the hit is the attacker's own (03:C3FD, hooks 03:C44D and 03:C46F).
+static unsigned rnd_att, rnd_tgt, rnd_spec, self_hit;
 
 static int trace_dmgrnd_att(void) { rnd_att = cpu.a & 0xff; return 0; }
 static int trace_dmgrnd_tgt(void) { rnd_tgt = cpu.a & 0xff; return 0; }
+static int trace_dmgself(void) { self_hit = 1; return 0; }   // 03:C44D (code 0xAE) / 03:C46F (the others): the attacker's own hit of state 03:C3FD, dp $04 is set next
+static int trace_dmgrnd_spec(void) { rnd_spec = cpu.a & 0xff; return 0; }   // 03:BE02, the draw of the code 0xA0 / 0xA2 handler
 
 static unsigned dp8(unsigned o) { return g_wram[(cpu.d + o) & 0xffff]; }
 static unsigned dp16(unsigned o) { return dp8(o) | dp8(o + 1) << 8; }
 static unsigned slot_power(unsigned slot) { unsigned p = (dp16(0x0D) + 2 * slot) & 0xffff; return g_wram[p] | g_wram[(p + 1) & 0xffff] << 8; }
+
+static unsigned slot_power_at(unsigned base, unsigned slot) { return g_wram[base + 2 * slot] | g_wram[base + 2 * slot + 1] << 8; }
 
 static int trace_dmgbase(void) {
     unsigned a = g_wram[0xF939];
@@ -114,16 +120,23 @@ static int trace_dmgbase(void) {
     return 0;   // let the original code run
 }
 
-static int trace_dmghit(void) {
+static int trace_hit(const char *tag) {
     unsigned t = g_wram[0xF9C8 + dp8(8)];
     unsigned rid = g_wram[0x0E81 + g_wram[0xF98C + t]], side = g_wram[0xF934];
     unsigned id = side ? g_wram[0xF93E] : g_wram[0xF93D];
-    fprintf(stderr, "dmghit frame %u code=%u att=%u tgt=%u tcls=%u tali=%u day=%u terrain=%u tflags=%u tpow=%u rnd=%u res=%u elem=%u side=%u mod=%u stance=%u base=%u dmg=%u\n",
-            g_frame_count - lz_base, g_wram[0xF93A], g_wram[0xF939], t, g_wram[0x085A + rid], g_wram[0xF8B5 + t], g_wram[0xF926], g_wram[0xF925],
+    fprintf(stderr, "%s frame %u code=%u att=%u tgt=%u tcls=%u tali=%u day=%u terrain=%u tflags=%u tpow=%u rnd=%u res=%u elem=%u side=%u mod=%u stance=%u base=%u dmg=%u aali=%u apow=%u srnd=%u hp=%u f947=%u f949=%u self=%u\n",
+            tag, g_frame_count - lz_base, g_wram[0xF93A], g_wram[0xF939], t, g_wram[0x085A + rid], g_wram[0xF8B5 + t], g_wram[0xF926], g_wram[0xF925],
             g_wram[0xF982 + t], slot_power(t), rnd_tgt, rd8((dp8(0x12) << 16) | ((dp16(0x10) + dp8(0x0C)) & 0xffff)), g_wram[0xF93B], side,
-            g_wram[0xF931], g_wram[0xF901 + id], dp16(2), dp16(4));
+            g_wram[0xF931], g_wram[0xF901 + id], dp16(2), dp16(4),
+            g_wram[0xF8B5 + g_wram[0xF939]], slot_power_at(0xF8A1, g_wram[0xF939]), rnd_spec, g_wram[0x099A + 2 * rid] | g_wram[0x099B + 2 * rid] << 8,
+            g_wram[0xF947] | g_wram[0xF948] << 8, g_wram[0xF949] | g_wram[0xF94A] << 8, self_hit);
+    self_hit = 0;
     return 0;   // let the original code run
 }
+
+// 03:C27B: HP subtraction (damage). 03:C30E: the heal branch of the same routine ($F93C bit 4), dp $04 is added to the HP, capped at max HP.
+static int trace_dmghit(void) { return trace_hit("dmghit"); }
+static int trace_dmgheal(void) { return trace_hit("dmgheal"); }
 
 // --trace-sfx: one line per call of the sound driver sender 0C:8157 that carries a sound effect request ($D5 = slot A,
 // $D6 = slot B): frame, the two request bytes, the JSL return address (the code that called the sender) and the return
@@ -372,8 +385,12 @@ int main(int argc, char **argv) {
         for (int mx = 0; mx < 4; mx++) {
             hook_register(HOOK_KEY(3, 0xC22D, mx & 1, mx >> 1), trace_dmgrnd_att, "trace_dmgrnd_att");
             hook_register(HOOK_KEY(3, 0xC0A7, mx & 1, mx >> 1), trace_dmgrnd_tgt, "trace_dmgrnd_tgt");
+            hook_register(HOOK_KEY(3, 0xC44D, mx & 1, mx >> 1), trace_dmgself, "trace_dmgself");
+            hook_register(HOOK_KEY(3, 0xC46F, mx & 1, mx >> 1), trace_dmgself, "trace_dmgself");
+            hook_register(HOOK_KEY(3, 0xBE02, mx & 1, mx >> 1), trace_dmgrnd_spec, "trace_dmgrnd_spec");
             hook_register(HOOK_KEY(3, 0xC24E, mx & 1, mx >> 1), trace_dmgbase, "trace_dmgbase");
             hook_register(HOOK_KEY(3, 0xC27B, mx & 1, mx >> 1), trace_dmghit, "trace_dmghit");
+            hook_register(HOOK_KEY(3, 0xC30E, mx & 1, mx >> 1), trace_dmgheal, "trace_dmgheal");
         }
     if (do_trace_sfx)
         for (int mx = 0; mx < 4; mx++) hook_register(HOOK_KEY(0x0C, 0x8157, mx & 1, mx >> 1), trace_sfx, "trace_sfx");
