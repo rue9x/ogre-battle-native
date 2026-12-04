@@ -16,3 +16,4 @@ __pycache__/
 *.pem
 .claude/settings.local.json
 build-win.log
+Testing/
