@@ -317,6 +317,14 @@ if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE AND OGRE_TEST_ROM)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/battle_order.py --selftest)
 endif()
 
+# The target pick by stance, $F901 states 1 and 3 (OGRE-136, docs/BATTLE.md 10): the enemy side's stance is set to 1, 2, 3 and the picks follow HP. Needs
+# an install and ogre.state.
+if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
+  add_test(NAME target_stance
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_target_stance_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE})
+endif()
+
 # The added song, upload id 37 (OGRE-113, docs/AUDIO.md 1): the title screen plays it, an original song is unchanged. Needs an install.
 if(OGRE_TEST_INSTALL)
   add_test(NAME new_song

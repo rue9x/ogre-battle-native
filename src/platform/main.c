@@ -70,6 +70,24 @@ static int trace_round(void) {
     return 0;   // let the original code run
 }
 
+// --trace-turns also logs the target pick of the attacking slot (03:8D9E, docs/BATTLE.md 10): the attacker slot $F939, the
+// stance $F92E, the candidate list $F9C8 (slots, FF ends) with each candidate's HP word ($099A by roster id, from $F98C and
+// $0E81), and (03:8DA8, after the pick routine) the chosen slot, which the routine leaves in direct page $08 (03:8DAA stores it to $F9C8).
+static int trace_target(void) {
+    fprintf(stderr, "target frame %u att=%02X mode=%02X cand=", g_frame_count - lz_base, g_wram[0xF939], g_wram[0xF92E]);
+    for (int i = 0; i < 10 && g_wram[0xF9C8 + i] != 0xFF; i++) {
+        unsigned u = g_wram[0xF98C + g_wram[0xF9C8 + i]], r = g_wram[0x0E81 + u];
+        fprintf(stderr, "%s%02X:%04X", i ? "," : "", g_wram[0xF9C8 + i], g_wram[0x099A + 2 * r] | g_wram[0x099B + 2 * r] << 8);
+    }
+    fputc('\n', stderr);
+    return 0;   // let the original code run
+}
+
+static int trace_target_chosen(void) {
+    fprintf(stderr, "chosen frame %u slot=%02X\n", g_frame_count - lz_base, g_wram[(cpu.d + 8) & 0xffff]);
+    return 0;   // let the original code run
+}
+
 // --trace-sfx: one line per call of the sound driver sender 0C:8157 that carries a sound effect request ($D5 = slot A,
 // $D6 = slot B): frame, the two request bytes, the JSL return address (the code that called the sender) and the return
 // address of the routine above it. A request the driver does not take yet (handshake) shows again on the next call.
@@ -308,6 +326,8 @@ int main(int argc, char **argv) {
         for (int mx = 0; mx < 4; mx++) {
             hook_register(HOOK_KEY(3, 0x889B, mx & 1, mx >> 1), trace_turns, "trace_turns");
             hook_register(HOOK_KEY(3, 0x8712, mx & 1, mx >> 1), trace_round, "trace_round");
+            hook_register(HOOK_KEY(3, 0x8D9E, mx & 1, mx >> 1), trace_target, "trace_target");
+            hook_register(HOOK_KEY(3, 0x8DA8, mx & 1, mx >> 1), trace_target_chosen, "trace_target_chosen");
         }
     if (do_trace_sfx)
         for (int mx = 0; mx < 4; mx++) hook_register(HOOK_KEY(0x0C, 0x8157, mx & 1, mx >> 1), trace_sfx, "trace_sfx");

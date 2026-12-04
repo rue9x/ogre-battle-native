@@ -283,7 +283,7 @@ The 8-byte record of `recruit N` (`05:E7AD`, 18 records) is read by `05:8299` wi
 
 The squad index `$13` is the first free squad (`03:EEB9`); the unit slots are the first free `$07BA` entries (`03:EF19`). The test
 `characters` runs `recruit 01` from a town script of stage 0 (the same way as in the OGRE-61 section) and reads the units from `$07BA`,
-`$F148`, `$0DCD` and `$F901`. The names of the four stance values were not found (the byte is only indexed). `stage_units` uses
+`$F148`, `$0DCD` and `$F901`. The four stance values are target stances (docs/BATTLE.md 10): 0 nearest class byte, 1 highest HP, 2 leader, 3 lowest HP. `stage_units` uses
 the same 8 bytes; its columns keep the raw names, the meaning is the same.
 
 ## Class overlay phase 3 (OGRE-61): rosters, recruits, own movement and cost

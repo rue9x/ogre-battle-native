@@ -79,9 +79,10 @@ of `$F901` = 0/1/2/3 for unit 0 (the Lord) gives Lord HP 47, 51, 47, 43 after th
 71, which fits the words 0, 4, 0, -4. `$F901` is one byte per unit id; the value is set at unit creation (`03:EB95`, from
 field `$0F` of the unit record, called by `05:826D`, `05:9184`, `05:BF8A`, `04:F810`), from the formation menu (`02:8658`,
 `$1271 & $1F`) and cleared at `02:C0D7`. The word table has 4 entries; a value above 3 reads the bytes after it (code).
-Other readers (`03:8075`, `03:BCF3`, `03:BD06`, `03:88AA`, `03:8936`, `03:8DA3`) use the same byte for other decisions
-(setting the byte of unit 25 to 1 changed which player unit the Wizard hit), so it is a general per-unit status. What
-states 1 and 3 are called in the game (defence bonus / penalty): guess.
+The other readers are `03:867F` and `03:8932` (the stance of the attacker, copied to `$F92E`, which picks the target: section 10),
+`02:CB4C` (`& 3` to `$03AB`) and `04:DBCE` (an OR into `$F9E8`). (The earlier list `03:8075`, `03:BCF3`, `03:BD06`, `03:88AA`,
+`03:8DA3` read `$F92B`, `$F925`, `$F92F` and `$F92E`, not `$F901`.) The unit id used as index of an enemy attacker is 25 (setting the
+byte of unit 25 to 1 changed which player unit the Wizard hit). States 1 and 3 are target stances, section 10.
 
 ## 5. Effect animation
 
@@ -158,7 +159,7 @@ count can only shrink (the lists do not move). An entry may be any code, also a 
 ## 8. What is not decoded
 
 * A per-code MP-like cost: none exists in the battle code (no resource is spent).
-* The names of `$F901` states 1 and 3 and the source of the unit record field `$0F`; `$F8B5` / `$F926`.
+* `$F8B5` / `$F926` (the terms of the damage line in section 4), the formation-menu use of `$F901` (`02:8658`, `$1271 & $1F`) and the `$F92E` value 4 handler `03:8E71`.
 * The content of the warp data of `anim_flags` bits 0..1.
 * New attack codes: a code the lists do not name has no name (`attack_names` FF branch) and no effect, unless a mod gives it
   both with `[attacks]` (docs/MODDING.md "New attack codes"): its own name and the effect row and effect handler of an existing
@@ -216,3 +217,35 @@ Predictor: `tools/battle_order.py ROM TRACE` (TRACE = stderr of `--interp --trac
 reads the ROM only for the speed table and the enemy luck and prints no ROM data. `--selftest` checks the pool and sort code without a ROM.
 Not decoded: where `$F8C9` gets its `+1` for the fighters (writers `03:84A8`, `03:BA89`, `03:BE50`, `03:BECF`, `03:D2D1`, `03:D449`, `03:D4CE`), and
 what changes `$F982 & $F0` other than the attack count (death, status): the picker only reads it.
+
+## 10. Target stance: `$F901` states and unit record field `$0F` (OGRE-136)
+
+`$F901` is one byte per attacking side or squad id (25 bytes, cleared at `00:83D5`; an enemy squad uses index 25, `$F91A`). It is the **target
+stance**: it decides which candidate the attacker hits. Grades: **verified (game)** unless noted; CTest `target_stance` plays the first
+battle four times with the enemy stance held at 0..3 (`--hold16 600-5000:F91A=n`) and `--trace-turns` logs every pick.
+
+**Where the stance comes from.** `03:867F` (`$F92E` = `$F901[$F93D]`, whole byte) and `03:8932` (`$F901[$F93D or $F93E] & 3`) copy it to the
+battle mode `$F92E` before the picker `03:8D9E` runs; `damage_base.by_mode[$F92E]` reads the same value (section 4). The byte is written by
+unit creation (`03:EB95`: `LDA $0F`, `STA $7EF901,X`), the formation menu (`02:8658`, `$1271 & $1F`), the battle command bar (`04:DC21`, from
+`$1271` when not negative) and cleared at `00:83D6` / `02:C0D7`.
+
+**The picker `03:8D9E`** jumps by `$F92E * 2` through the table at `03:8DB5` and leaves the chosen slot in direct page `$08` (stored in
+`$F9C8` at `03:8DAA`). The candidates are the slots in `$F9C8` (`FF` ends it; slot, not unit id). The first candidate is the start value.
+
+| `$F901` | Handler | Target |
+|---|---|---|
+| 0 | `03:8DBF` | the candidate whose class byte `$F63B[class]` is nearest to the attacker's; equal distances are broken with a random bit (`$51`) (code, not played) |
+| 1 | `03:8E1C` | the candidate with the **highest HP** (`$099A`); among equal HP the last one (`CMP` + `BCS`: `cand >= best`) |
+| 2 | `03:8EC9` | the first candidate with bit 7 of `$08FA[roster id]` set (the squad leader); none: the stance 0 handler |
+| 3 | `03:8E1C` | the candidate with the **lowest HP**; among equal HP the first one (`cand < best`) |
+
+States 1 and 3 share one handler that tests `$F92E == 1`; the damage side of the same states is `damage_base.by_status` (4 for state 1, -4 for state 3: the
+target stance and the damage term use the same byte). Verified (game): enemy stance 1 hits slot 4 (HP `$5F`, the highest of 50/52/52/53/5F),
+stance 3 and 2 hit slot 0; in every pick of the run stance 1 chose the highest HP, stance 3 the lowest, stance 2 slot 0, and the two differ.
+The word names the game gives the stances in the command bar were not read; the names here describe the effect.
+
+**Unit record field `$0F`.** `05:8299` reads an 8-byte record (pointer in `$16/$17/$18`, index `Y`) and stores byte 7 to direct page `$0F`
+(`05:82CA`); the record is a `stage_units` row (`05:D9A5`, byte 7) or a `characters` record (`05:E7AD`, column `stance`). The
+creation routine `03:EB83` is called through `JSR $1199` from `05:826D`, `05:9184`, `05:BF8A` and `04:F810`; its only reader of `$0F`
+is `03:EB95`, which stores it to `$F901` for the new squad. Other `$0F` accesses in banks 03..05 are scratch uses. `--trace-turns`
+also prints `target frame N att=SS mode=MM cand=slot:HP,...` at `03:8D9E` and `chosen frame N slot=SS` at `03:8DA8`.
