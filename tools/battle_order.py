@@ -43,13 +43,46 @@ def speed_nibble(rom, cls, terrain):
     return (b >> 4 if terrain & 1 else b) & 15
 
 
-def round_order(rom, n, terrain, idx, pool, slots):
+SQUAD_CUTS = (0, 10, 20, 30, 40, 50, 60, 0x7FFF)   # 03:84CC, compared with the unsigned A
+SQUAD_STEPS = (-3, -2, -1, 0, 1, 2, 3, 4)          # 03:84DC
+
+
+def squad_step(diff, dist):
+    """03:84AE: the change of a squad member's agility base. diff = leader agility - member agility, dist = |03:F63B[leader class]
+    - 03:F63B[member class]|. A = diff - dist + 30; A < 0 gives -3, else the first cut that A is below gives the step."""
+    a = diff - dist + 30
+    if a < 0:
+        return SQUAD_STEPS[0]
+    return next(SQUAD_STEPS[k] for k in range(1, 8) if a < SQUAD_CUTS[k])
+
+
+def squad_bases(rom, slots, leaders):
+    """The sort key base $F8C9 of every slot from the rule at 03:83DB..84AB (docs/BATTLE.md 9): the unit's agility `$F2EC[roster]`,
+    and for each member of a squad (every slot of the leader's side except the leader) plus `squad_step` against the squad leader,
+    clamped at 0 (03:84A2). `leaders` = roster ids of the player and the enemy squad leader ($F94B, $F94C)."""
+    bases = [sl[6] for sl in slots]
+    for enemy, leader in enumerate(leaders):
+        lead = next((i for i, sl in enumerate(slots) if sl[1] == leader and (sl[0] >= 0x7D) == bool(enemy)), None)
+        if lead is None:
+            continue
+        for i, sl in enumerate(slots):
+            if i == lead or (sl[0] >= 0x7D) != bool(enemy):
+                continue
+            dist = abs(rom(0x03F63B + slots[lead][2]) - rom(0x03F63B + sl[2]))
+            bases[i] = max(0, sl[6] + squad_step(slots[lead][6] - sl[6], dist))
+    return bases
+
+
+def round_order(rom, n, terrain, idx, pool, slots, bases=None):
     """Predicted pick order of one round: the slots (0..n-1) sorted by key, highest first, equal keys in slot order
-    (03:8712..8825). `slots` = list of (unit, roster, class, flags, base, luck). Returns (order, keys)."""
+    (03:8712..8825). `slots` = list of (unit, roster, class, flags, observed base, luck, agility); `bases` = the key bases
+    (`squad_bases`; default: the observed $F8C9). Returns (order, keys)."""
     pool = list(pool)
     keys = []
     for s in range(n):
-        unit, _roster, cls, flags, base, luck = slots[s]
+        unit, _roster, cls, flags, base, luck = slots[s][:6]
+        if bases:
+            base = bases[s]
         if flags & 0xF0:                      # a unit that cannot act: key 0, no random draw
             keys.append(0)
             continue
@@ -67,7 +100,7 @@ def parse(text):
         if line.startswith("round "):
             f = dict(re.findall(r"(\w+)=(\S+)", line))
             slots = [tuple(int(x, 16) for x in sl.split(":")) for sl in f["slots"].split(",")]
-            rounds.append({"n": int(f["n"]), "terrain": int(f["terrain"], 16), "rnd": int(f["rnd"], 16),
+            rounds.append({"leaders": [int(x, 16) for x in f["squads"].split(":")][1::2], "n": int(f["n"]), "terrain": int(f["terrain"], 16), "rnd": int(f["rnd"], 16),
                            "pool": [int(f["pool"][i:i + 4], 16) for i in range(0, len(f["pool"]), 4)],
                            "slots": slots, "turns": []})
         elif line.startswith("turn ") and rounds:
@@ -76,8 +109,8 @@ def parse(text):
     return rounds
 
 
-def check(rom, text):
-    """Returns (attacks checked, rounds, [mismatch strings], observed order per round)."""
+def check(rom, text, base="rule"):
+    """base: "rule" = the squad rule, "agility" = the bare $F2EC with no squad step (shows what the rule changes). Returns (attacks checked, rounds, [mismatch strings], observed order per round)."""
     rounds = parse(text)
     bad, seen, observed = [], 0, []
     # The pick that ends round i is logged as `prev` by the first turn line of the next round (or the last line).
@@ -85,7 +118,12 @@ def check(rom, text):
     for i, r in enumerate(rounds):
         if not r["turns"]:
             continue
-        order, keys = round_order(rom, r["n"], r["terrain"], r["rnd"], r["pool"], r["slots"])
+        bases = squad_bases(rom, r["slots"], r["leaders"]) if base == "rule" else [sl[6] for sl in r["slots"]]
+        if base == "rule":                           # the rule must give the base the game holds, for every slot that can act
+            for s in range(r["n"]):
+                if not r["slots"][s][3] & 0xF0 and bases[s] != r["slots"][s][4]:
+                    bad.append("round %d slot %d: rule base %04X, observed $F8C9 %04X" % (i, s, bases[s], r["slots"][s][4]))
+        order, keys = round_order(rom, r["n"], r["terrain"], r["rnd"], r["pool"], r["slots"], bases)
         picks = []                            # observed attackers of this round
         for j, (prev, idx, flags) in enumerate(r["turns"]):
             # the attacker chosen by this call is `prev` of the next turn line, wherever that line is
@@ -111,9 +149,15 @@ def selftest():
     pool = [0x0000, 0x00FF] + [0] * 53
     assert rand7(pool, 0) == (6, 2)
     # slot 1 has the higher key; equal keys keep slot order; a flagged slot sorts last
-    slots = [(0, 0, 0, 0, 10, 0), (1, 1, 0, 0, 20, 0), (2, 2, 0, 0x40, 99, 0), (3, 3, 0, 0, 10, 0)]
+    slots = [(0, 0, 0, 0, 10, 0, 0), (1, 1, 0, 0, 20, 0, 0), (2, 2, 0, 0x40, 99, 0, 0), (3, 3, 0, 0, 10, 0, 0)]
     order, _ = round_order(rom, 4, 0, 0x6C, [0] * POOL_WORDS, slots)
     assert order == [1, 0, 3, 2], order
+    # the squad step: A = diff - dist + 30; the first cut above A picks the step; negative A is -3
+    assert [squad_step(d, 0) for d in (-31, -30, -21, -20, -10, 0, 10, 20, 29, 30, 99)] == [-3, -2, -2, -1, 0, 1, 2, 3, 3, 4, 4]
+    assert squad_step(10, 3) == 1 and squad_step(8, 3) == 1 and squad_step(10, 123) == -3
+    t = {0x03F63B + 0x50: 53, 0x03F63B + 1: 50}
+    sl = [(0, 0, 0x50, 0, 0, 0, 59), (1, 2, 1, 0, 0, 0, 49), (0x7D, 9, 1, 0, 0, 0, 5), (0x7E, 8, 1, 0, 0, 0, 90)]
+    assert squad_bases(lambda a: t.get(a, 0), sl, [0, 9]) == [59, 50, 5, 87]
     print("selftest ok")
 
 

@@ -54,17 +54,18 @@ static int trace_turns(void) {
 // --trace-turns also logs the start of a round (03:8712, the list build and sort): the slots in use n (the length of the
 // list up to its FF), the terrain $F925, the random pool
 // index $11C6 with the pool's words $11C8.., and per slot 0..9 the unit $F98C, roster id $0E81, class $085A,
-// flags $F982, base key $F8C9 (word) and luck $F490 (the inputs of the sort key, docs/BATTLE.md 9).
+// flags $F982, base key $F8C9 (word), luck $F490 and agility $F2EC (the inputs of the sort key, docs/BATTLE.md 9), after `squads=` the squad numbers $F93D / $F93E and the squad leaders $F94B / $F94C (the +1 rule, 9).
 static int trace_round(void) {
     int n = 0;
     while (n < 10 && g_wram[0xF977 + n] != 0xFF) n++;   // the last round's list ends in FF after the slots in use
     fprintf(stderr, "round frame %u n=%d terrain=%02X rnd=%04X pool=", g_frame_count - lz_base, n, g_wram[0xF925], g_wram[0x11C6] | g_wram[0x11C7] << 8);
     for (int i = 0; i < 0x6E; i += 2) fprintf(stderr, "%04X", g_wram[0x11C8 + i] | g_wram[0x11C9 + i] << 8);
+    fprintf(stderr, " squads=%02X:%02X:%02X:%02X", g_wram[0xF93D], g_wram[0xF94B], g_wram[0xF93E], g_wram[0xF94C]);
     fprintf(stderr, " slots=");
     for (int s = 0; s < 10; s++) {
         unsigned u = g_wram[0xF98C + s], r = g_wram[0x0E81 + u];
-        fprintf(stderr, "%s%02X:%02X:%02X:%02X:%04X:%02X", s ? "," : "", u, r, g_wram[0x085A + r], g_wram[0xF982 + s],
-                g_wram[0xF8C9 + 2 * s] | g_wram[0xF8CA + 2 * s] << 8, g_wram[0xF490 + r]);
+        fprintf(stderr, "%s%02X:%02X:%02X:%02X:%04X:%02X:%02X", s ? "," : "", u, r, g_wram[0x085A + r], g_wram[0xF982 + s],
+                g_wram[0xF8C9 + 2 * s] | g_wram[0xF8CA + 2 * s] << 8, g_wram[0xF490 + r], g_wram[0xF2EC + r]);
     }
     fputc('\n', stderr);
     return 0;   // let the original code run

@@ -193,8 +193,8 @@ list (slot ids, `FF` ends), `$F92F` index of the next pick in the list, `$F939` 
 
 * a slot with `$F982 & $F0` set: key 0, no random number drawn.
 * otherwise `key = $F8C9 + (luck >> 1) + (rand(7) + 3) * speed`, where
-  * `$F8C9` is the slot's word at `$F8C9 + 2*slot`, the unit's agility-like base (initially `$F2EC` of the roster id `$0E81[unit]`, `03:826B..827B`;
-    in the first battle it is `$F2EC + 1` for the four fighters, `$F2EC` for the Lord and the enemy, the source of the `+1` is not decoded);
+  * `$F8C9` is the slot's word at `$F8C9 + 2*slot`, the unit's agility-like base: `$F2EC` of the roster id `$0E81[unit]` (`03:826B..827B`, copied
+    to `$F88D`), then changed by the squad rule below (`03:83DB..84AB`, writes `$F88D` and `$F8C9`);
   * `luck` is `$F490[roster id]` for a player unit and `03:F490[class]` (the `classes` luck column, docs/TABLES.md) for an enemy (unit >= `$7D`);
   * `rand(7)` = `(pool[i] & $FF) * 7 >> 8` (`03:E569` -> `00:8510`; one draw per slot that can act, in slot order);
   * `speed` = `03:BCD9`: the terrain speed nibble of the class: row `01:E194[class] * 10` of the table at `03:F8FF`, nibble `$F925 >> 1`
@@ -215,8 +215,47 @@ battle ends. A unit attacks once per round whatever its count; a unit with count
 
 Predictor: `tools/battle_order.py ROM TRACE` (TRACE = stderr of `--interp --trace-turns`, one `round` line per sort and one `turn` line per pick); it
 reads the ROM only for the speed table and the enemy luck and prints no ROM data. `--selftest` checks the pool and sort code without a ROM.
-Not decoded: where `$F8C9` gets its `+1` for the fighters (writers `03:84A8`, `03:BA89`, `03:BE50`, `03:BECF`, `03:D2D1`, `03:D449`, `03:D4CE`), and
-what changes `$F982 & $F0` other than the attack count (death, status): the picker only reads it.
+**The squad rule: the "+1"** (OGRE-137; verified (game): `tools/battle_order.py` derives `$F8C9` of every slot from it and the base matches the run in all
+four CTest battles; the rule was read from `03:83DB..84F4`). At battle start (`03:83DB`, after the slots are filled) every member of a squad has its agility
+moved toward the squad leader's: `03:842F` runs for the player's squad (`$F93D`, leader roster id `$F94B`, skipped when `$08FA[leader]` bit 0 is set) and for
+the enemy squad (`$F93E`, leader `$F94C`, only when its class `$07BA` is not 0), five units each (`03:8441` finds the slots by roster id `$0E81[unit]`; `03:84EC`
+skips the leader itself and a unit with `$08FA` bit 0 set). For a member:
+
+* `diff` = leader's `$F88D` - member's `$F88D`, `dist` = `|03:F63B[leader class] - 03:F63B[member class]|` (class `$085A[roster]`; a one byte "temperament" column
+  per class, `03:F63B`, 0..`FF`; the Lord's class `$50` is 53, fighter 50, class `$18` 52, so `dist` is 1..3 in the first battle);
+* `A = diff - dist + 30`; step (`03:84AE`): `A < 0` -3; else the first of the cuts `10 20 30 40 50 60 7FFF` (`03:84CC`) that `A` is below picks `-2 -1 0 +1 +2 +3 +4`
+  (`03:84DC`); so a member 10 below the leader with `dist` 3 gets `A` = 37, step +1;
+* `$F88D = $F8C9 = max(0, member + step)` (`03:849F..84A8`). The same pass moves the words `$F879` and `$F8A1` the same way (two other per-unit stats; what they feed is not decoded and the turn code does not read them).
+
+In the first battle the four fighters (agility `$31 $33 $31 $38`) are 8..10 below the Lord (`$3B`) and get +1; the Lord (the leader) and the enemy leader (no member)
+get 0. The `+1` is therefore this step, not a constant: lower the fighters' agility to 23 and it is +4, raise it above the leader's by 28 and it is -3 (CTest `turn_order`,
+battle "squad steps": agility 23 / 54 / 80 / 96 give +4 +3 -3 -3 and, without the step, slots 3 and 5 attack in the other order). `--trace-turns` shows the inputs
+(`squads=` the squad numbers and leaders, and each slot's `$F2EC` as the last field of the slot).
+
+**Later writers of `$F8C9`** (battle effects, not squad rule; the key base is read from `$F8C9` at each round start): `03:BA89` and `03:D449` set it back to `$F88D`
+(the squad value) when a status ends; `03:BE50`, `03:BECF`, `03:D2D1` set it to 0 when a unit is disabled (bits `$10` / `$20` below; the key is 0 anyway while
+the bit is set); `03:D4CE` adds `$32` (clamped at 0 when negative; the effect handler at `03:D4BC`, entry 16 of the table `03:D1EC`, below). The predictor uses the squad
+value and reports a slot whose `$F8C9` differs while it can act, so a run with such an effect would show up as a mismatch line.
+
+**`$F982` flags** (WRAM `7E:F982 + slot`; written only in bank 03; the table `03:D1EC` is the per-target effect handler list indexed by `$F937` = `$0DBE[target]`, called at `03:D012`,
+`JSR ($D1EC,X)`; entries by word index; the routines `03:BE1A`, `BE26`, `BE6A`, `BEA5` are entries of a second word table at `03:BD76..BD8A`, its index source not traced):
+
+| Bit | Meaning | Set by | Cleared by |
+|---|---|---|---|
+| `$01` | enemy side slot (`03:83CA` tests it together with `$80`) | `03:82FA` (battle start, when `$F933` is not 0) | never in battle |
+| `$04` | status flag, not read by the turn code | `03:BE21` (routine `03:BE1A`) | not seen |
+| `$08` | status flag, not read by the turn code | `03:BE71` (`03:BE6A`), `03:D364` (effect 5, `03:D2D9`, after a random roll) | `03:D42A` |
+| `$10` | cannot act (key 0, picker skips it): the unit is disabled by an effect, its remaining attacks are taken off `$F941`, `$F8C9` = 0 | `03:BE31` (`03:BE26`), `03:D2B2` (effect 4, `03:D294`) | `03:BA6B` (`03:BA5F`: attacks back on `$F941`, `$F8C9` = `$F88D`), `03:D42A` |
+| `$20` | cannot act, the second kind (same effect on `$F941` and `$F8C9`; with `$10` also set the attacks are not taken off twice) | `03:BEB0` (`03:BEA6`) | `03:D42A` |
+| `$40` | the attack count is used up (key 0, section 6 / 9) | `03:C9D8` | `03:D274` (effect 3, `03:D26A`: +1 attack count, `$F941` + 1 unless a bit of `$B0` is set) |
+| `$80` | the unit is defeated and leaves the battle: `$08FA` bit 0 set, `$F93F` (player) / `$F940` (enemy) + 1 | `03:C2A8` (`$3F` kept, `$80` set), `03:D5B3` (effect 20, `03:D590`, for a class `$07BA` below `$52`, `$F931` bit 0) | `03:C66F` finishes it to `$C0` (only if the high bits are `$80`; attack count 0, `$F941` reduced by the unused attacks unless `$30` is set) |
+
+Effect 13 (`03:D41B`) clears the three bits `$38` and, for `$10` / `$20`, gives the attacks back and restores `$F8C9` (`03:D449`): a cure. Initial value 0 for all ten
+slots (`03:81AF`). Grade: read from the code (no attack was played that sets `$04` / `$08` / `$20`; `$80` and `$40` are seen in game as the flags of the traces). The names of the
+effects (which attack code gives which `$F937`) are not decoded; `$0DBE[unit]` is filled by earlier phases (`03:CE76` writes `$FF`, `02:` and `04:` code also writes it).
+Only the high nibble (`$F0`) matters for the turn order (sort key and picker); the low nibble bits do not change it.
+
+Predictor: see above. Not decoded (turn order): which attack code gives which effect id `$F937`, so which attack sets `$04` / `$08` / `$10` / `$20`.
 
 ## 10. Target stance: `$F901` states and unit record field `$0F` (OGRE-136)
 

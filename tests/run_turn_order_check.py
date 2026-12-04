@@ -27,6 +27,10 @@ BATTLES = [
     ("agi 90/10/200, luck 1", ["--hold16", "600-5000:F2EE=90", "--hold16", "600-5000:F2F0=10", "--hold16", "600-5000:F492=1",
                                "--hold16", "600-5000:F2F2=200"]),
     ("terrain 7, agi 250/20", ["--hold16", "600-5000:F925=7", "--hold16", "600-5000:F2EE=20", "--hold16", "600-5000:F2EC=250"]),
+    # the squad rule (docs/BATTLE.md 9): the fighters' agility 23 / 54 / 80 / 96 against the Lord's ($F2EC = 59) gets the steps
+    # +4, +3, -3 and -3; with the bare agility two slots (3 and 5) would attack in the other order
+    ("squad steps +4/+3/-3/-3", ["--hold16", "600-5000:F2ED=23", "--hold16", "600-5000:F2EE=54", "--hold16", "600-5000:F2EF=80",
+                                 "--hold16", "600-5000:F2F0=96"]),
 ]
 orders = []
 for name, extra in BATTLES:
@@ -38,8 +42,11 @@ for name, extra in BATTLES:
         continue
     open(os.path.join(tmp, "trace.txt"), "w").write(text)
     seen, nrounds, bad, observed = battle_order.check(battle_order.Rom(rom).byte, text)
-    check("%s: %d rounds, %d attacks match the predicted order" % (name, nrounds, seen), not bad and nrounds >= 2 and seen >= 8,
+    check("%s: %d rounds, %d attacks match the predicted order" % (name, nrounds, seen), not bad and nrounds >= (1 if name.startswith("squad") else 2) and seen >= (4 if name.startswith("squad") else 8),
           "; ".join(bad[:2]))
     orders.append(observed)
-check("the three battles have different attack orders", len(orders) == 3 and len({str(o) for o in orders}) == 3)
+    if name.startswith("squad"):          # the rule changes the order: without the squad step the same battle is predicted wrongly
+        check("%s: the bare agility (no squad step) predicts a wrong order" % name,
+              bool(battle_order.check(battle_order.Rom(rom).byte, text, base="agility")[2]))
+check("the battles have different attack orders", len(orders) == len(BATTLES) and len({str(o) for o in orders}) == len(BATTLES))
 sys.exit(1 if fail else 0)
