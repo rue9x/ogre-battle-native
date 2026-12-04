@@ -553,6 +553,8 @@ changes which attack shows which name; keep the list order tied to the name orde
 
 `attack_element`, `target_order`, `target_pattern`, `damage_base`, `attack_effect`, `effect_kind`, `effect_handler`, `random_spell_count`, `random_spell` and `spell_level` (OGRE-59: file offsets `0x19030..0x19054` and `0x19061..0x19074`; the pointer tables `03:901E` and `03:9055` stay raw) are documented in [BATTLE.md](BATTLE.md) (layout, readers, grades).
 
+`effect_kind` columns (OGRE-135, BATTLE.md section 5): `w0` = size of the effect's BG2 tilemap rectangle in tiles (low byte width, high byte height; 0 = no rectangle, the block is uploaded raw), `w1` = offset in `7F` of the tilemap words (used when `b4` is not 0), `b2` = graphics block index (`00:FC28`), `b3` = BG2 tilemap descriptor, VRAM base `(b3 >> 2) * 0x800` and screen size in bits 0..1, `b4` = second graphics block index (`00:FCDC`, 0 = none). Example: id 75 (ICECLOUD) `w0` 4118 = 22 x 16 tiles, `b3` 64 = base `0x8000`.
+
 ## Class id bounds survey (OGRE-49)
 
 Goal: how a new class id 126..254 behaves today, and what has to change so a mod can add classes. Method:
