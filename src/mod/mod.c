@@ -229,7 +229,7 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
     for (int i = 0; i < ini.nsections; i++) {   // the added song counts for the tables and stages of the whole mod
         const char *sv = !strcmp(ini.sections[i].name, "song") ? ini_get(&ini.sections[i], "song") : NULL;
         int sn;
-        if (sv && parse_int(sv, &sn) == 0 && sn == MUSIC_NEW_SONG) music_declare_new();
+        if (sv && parse_int(sv, &sn) == 0 && sn >= MUSIC_NEW_SONG && sn < MUSIC_NEW_SONG + MUSIC_NEW_MAX) music_declare_new(sn);
     }
     for (int i = 0; i < ini.nsections && rc == 0; i++) {
         const IniSection *s = &ini.sections[i];
@@ -273,9 +273,10 @@ static int apply_mod(const char *mods_dir, const ModInfo *m, const TableSchema *
             break;
         }
         int song = 0;
-        if (kind == SONG && (parse_int(val, &song) != 0 || (song < 0 || (song >= MUSIC_COUNT && song != MUSIC_NEW_SONG)))) {
-            snprintf(err, errlen, "%s:%d: song must be a number in 0..%d, or %d for the added song (upload id %d)", ini_path,
-                     s->line, MUSIC_COUNT - 1, MUSIC_NEW_SONG, MUSIC_NEW_UPLOAD);
+        if (kind == SONG && (parse_int(val, &song) != 0 || (song < 0 || (song >= MUSIC_COUNT && (song < MUSIC_NEW_SONG || song >= MUSIC_NEW_SONG + MUSIC_NEW_MAX))))) {
+            snprintf(err, errlen, "%s:%d: song must be a number in 0..%d, or %d..%d for an added song (upload ids %d..%d; at most %d added songs)", ini_path,
+                     s->line, MUSIC_COUNT - 1, MUSIC_NEW_SONG, MUSIC_NEW_SONG + MUSIC_NEW_MAX - 1, MUSIC_NEW_UPLOAD,
+                     MUSIC_NEW_UPLOAD + MUSIC_NEW_MAX - 1, MUSIC_NEW_MAX);
             rc = -1;
             break;
         }

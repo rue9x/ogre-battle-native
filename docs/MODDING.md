@@ -1157,13 +1157,13 @@ Exported files assemble back to the original bytes. A song may grow up to 7168 b
 longer fits in its old place it is moved to the 2 MB area automatically. Instrument numbers refer
 to the `instruments` table.
 
-**An added song.** `song = 33` adds a song instead of replacing one (`song` 20..32 and above 33 are errors). It has the
-upload id 37, the first free id after the game's 37 (song number + 4 holds for the 20 songs only). The listing format and
-the size limit are the same; the block goes to the 2 MB area and the game's loader serves it for id 37 (a native hook, only
-present when a mod adds the song). `scene_music` and `music_menu` rows (`upload` 37), and a new stage's `music = 37 <head>`,
-play it; all original songs play as before. An upload id above 36 is an error naming the file and line unless the same mod
-(any section order) has `[song]` with `song = 33`; the added song must come from the same mod as the rows that name it.
-Only one added song exists. It must fit before the sound RAM a placed sample uses (see AUDIO.md 2b). Example: `new-song`.
+**Added songs.** `song = 33`..`36` adds a song instead of replacing one: up to four, added in order (33 first; `song` 20..32 and
+above 36 are errors). They have the upload ids 37..40, the first free ids after the game's 37 (song number + 4). The listing format and
+the size limit are the same; the block goes to the 2 MB area and the game's loader serves them for ids 37..40 (a native hook, only
+present when a mod adds a song). `scene_music` and `music_menu` rows (`upload` 37..40), and a new stage's `music = 37 <head>`,
+play them; all original songs play as before. An upload id above 36 is an error naming the file and line unless the same mod
+(any section order) has `[song]` sections up to that song; the added songs must come from the same mod as the rows that name
+them. Each must fit before the sound RAM a placed sample uses (see AUDIO.md 2b). Example: `new-song`.
 
 ### Sound effects
 
@@ -1263,7 +1263,7 @@ below 65536 (a u16), and note that the DSP value of the highest notes must stay 
 - `own-backdrop`: `[tilemap]` replacement of the battle screen layout (`tilemap_021`) and the first battle's floor (`tilemap_019`); `gen.py` writes the cells.
 - `own-intro-tiles`: `[graphics]` replacement at the block's size; `gen.py` draws the PNG.
 - `little-tune`: `[song]` with an original tune in the listing format.
-- `new-song`: `[song]` 33 adds a song with upload id 37; `scene_music` row 2 plays it at the title screen.
+- `new-song`: `[song]` 33 and 34 add songs with upload ids 37 and 38; `scene_music` row 2 plays the first at the title screen.
 
 - `sfx-retune`: `[sfx]` with effect 68 (menu confirm) a fifth higher; `gen.py` reads your install's `sfx.txt`.
 

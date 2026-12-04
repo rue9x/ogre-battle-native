@@ -506,8 +506,8 @@ int stageext_load(const char *dir, const char *label, const char *text, int id, 
             goto done;
         }
         if (up != 255 && up > music_upload_limit()) {
-            seterr(err, errlen, "%s:%d: music upload id %ld does not exist (the songs are uploads 4..23, the ending 24%s)", label, s->line, up,
-                   music_upload_limit() >= MUSIC_NEW_UPLOAD ? ", the added song 37" : "; a [song] 33 section adds upload 37");
+            seterr(err, errlen, "%s:%d: music upload id %ld does not exist (the songs are uploads 4..23, the ending 24; uploads 37..40 are the added songs [song] 33..36, in order; this mod has up to %d)", label, s->line, up,
+                   music_upload_limit());
             goto done;
         }
         x.has_music = 1;

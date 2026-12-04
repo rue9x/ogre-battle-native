@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The added song (OGRE-113, docs/AUDIO.md 1). Usage: run_new_song_check.py <root> <exe> <install-dir>
+"""The added songs (OGRE-113, OGRE-132, docs/AUDIO.md 1). Usage: run_new_song_check.py <root> <exe> <install-dir>
 
 Needs a real install. The example mod examples/mods/new-song adds song 33 (upload id 37) and makes the title screen play it.
   * the title screen asks upload 37 (`--trace-call 0C:8062`, A = 0025) and the sound RAM at $3400-$4DB3 afterwards equals the
@@ -36,7 +36,7 @@ def game(name, mod_ini=None, files=None):
         os.makedirs(os.path.join(d, "mods", "t"))
         open(os.path.join(d, "mods", "t", "mod.ini"), "w").write(mod_ini)
         for f in files or ["tune.txt"]:
-            shutil.copy(os.path.join(ex, f), os.path.join(d, "mods", "t", f))
+            shutil.copy(os.path.join(tmp if f.startswith("scene_music4") or f == "scene_music38.tsv" else ex, f), os.path.join(d, "mods", "t", f))
     dump = os.path.join(d, "aram.bin")
     cmd += ["--dump-apu", "%d:%s" % (DUMP, dump)]
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
@@ -48,7 +48,7 @@ def game(name, mod_ini=None, files=None):
 
 SONG = slice(0x3400, 0x4DB4)
 try:
-    r, up, new = game("new", open(os.path.join(ex, "mod.ini")).read(), ["tune.txt", "scene_music.tsv"])
+    r, up, new = game("new", open(os.path.join(ex, "mod.ini")).read(), ["tune.txt", "tune2.txt", "scene_music.tsv"])
     check("example mod loads", r.returncode == 0 and new is not None, r.stderr[-300:] if r.returncode else "")
     check("title screen asks upload 37", any(f > 900 and a == 37 for f, a in up), str(up))
     r, up, ref = game("ref", "[mod]\nname = t\n\n[song]\nfile = tune.txt\nsong = 0\n")
@@ -58,6 +58,20 @@ try:
     r2, up2, orig = game("orig")
     check("with the song added, the title screen still asks upload 4", any(f > 900 and a == 4 for f, a in up), str(up))
     check("an original song is unchanged with the mod loaded", nt and orig and nt[SONG] == orig[SONG] and any(orig[SONG]))
+    # two added songs (OGRE-132): the same scene row names upload 38 = song 34 (tune2) in one run and upload 40 = song 36 in another
+    two = "[mod]\nname = t\n\n[song]\nfile = tune.txt\nsong = 33\n\n[song]\nfile = tune2.txt\nsong = 34\n\n[table]\nfile = %s\nschema = scene_music\n"
+    open(os.path.join(tmp, "scene_music38.tsv"), "w").write(open(os.path.join(ex, "scene_music.tsv")).read().replace("37", "38"))
+    open(os.path.join(tmp, "scene_music40.tsv"), "w").write(open(os.path.join(ex, "scene_music.tsv")).read().replace("37", "40"))
+    r, up, s38 = game("s38", two % "scene_music38.tsv", ["tune.txt", "tune2.txt", "scene_music38.tsv"])
+    check("title scene row naming upload 38 asks upload 38", any(f > 900 and a == 38 for f, a in up), str(up))
+    r, up, ref2 = game("ref2", "[mod]\nname = t\n\n[song]\nfile = tune2.txt\nsong = 0\n", ["tune2.txt"])
+    check("sound RAM of upload 38 equals tune2 assembled as song 0 (and differs from tune)",
+          s38 and ref2 and s38[SONG] == ref2[SONG] and s38[SONG] != ref[SONG])
+    four = ("[mod]\nname = t\n\n[song]\nfile = tune2.txt\nsong = 33\n\n[song]\nfile = tune2.txt\nsong = 34\n\n[song]\nfile = tune2.txt\nsong = 35\n\n"
+            "[song]\nfile = tune.txt\nsong = 36\n\n[table]\nfile = scene_music40.tsv\nschema = scene_music\n")
+    r, up, s40 = game("s40", four, ["tune.txt", "tune2.txt", "scene_music40.tsv"])
+    check("title scene row naming upload 40 asks upload 40", any(f > 900 and a == 40 for f, a in up), str(up))
+    check("sound RAM of upload 40 equals tune assembled as song 0", s40 and s40[SONG] == ref[SONG])
     r, up, _ = game("bad", "[mod]\nname = t\n\n[table]\nfile = scene_music.tsv\nschema = scene_music\n", ["scene_music.tsv"])
     check("upload 37 without [song] 33 is an error naming file and line",
           r.returncode != 0 and "scene_music.tsv:2" in r.stderr and "upload id 37" in r.stderr, r.stderr[-200:])

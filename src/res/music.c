@@ -75,22 +75,30 @@ done:
     return rc;
 }
 
-static int g_new_extra;      // 1 + index of the added block, 0 = none
-static int g_new_declared;
+static int g_new_extra[MUSIC_NEW_MAX];   // 1 + index of the added block, 0 = none
+static int g_new_declared;               // number of added songs the mod declares (the highest song - 32)
 
-void music_reset(void) { g_new_extra = 0; g_new_declared = 0; }
-void music_declare_new(void) { g_new_declared = 1; }
-int music_upload_limit(void) { return AUDIO_UPLOAD_COUNT - 1 + (g_new_declared ? 1 : 0); }
-uint32_t music_new_address(void) {
+void music_reset(void) { memset(g_new_extra, 0, sizeof g_new_extra); g_new_declared = 0; }
+void music_declare_new(int song) {
+    if (song - MUSIC_NEW_SONG + 1 > g_new_declared) g_new_declared = song - MUSIC_NEW_SONG + 1;
+}
+int music_upload_limit(void) { return AUDIO_UPLOAD_COUNT - 1 + g_new_declared; }
+uint32_t music_new_address(int i) {
     size_t off;
-    if (!g_new_extra || lzblock_extra_offset(g_new_extra - 1, &off) != 0) return 0;
+    if (i < 0 || i >= MUSIC_NEW_MAX || !g_new_extra[i] || lzblock_extra_offset(g_new_extra[i] - 1, &off) != 0) return 0;
     return ((uint32_t)(off >> 15) << 16) | 0x8000u | (uint32_t)(off & 0x7FFF);
 }
 
 int music_apply_text(uint8_t **img, size_t *size, int song, const char *text, const char *label, char *err,
                      size_t errlen) {
-    if (song != MUSIC_NEW_SONG && (song < 0 || song >= MUSIC_COUNT)) {
-        seterr(err, errlen, "%s: song %d is not in 0..%d or %d (the added song)", label, song, MUSIC_COUNT - 1, MUSIC_NEW_SONG);
+    int added = song >= MUSIC_NEW_SONG && song < MUSIC_NEW_SONG + MUSIC_NEW_MAX;
+    if (!added && (song < 0 || song >= MUSIC_COUNT)) {
+        seterr(err, errlen, "%s: song %d is not in 0..%d or %d..%d (at most %d added songs)", label, song, MUSIC_COUNT - 1,
+               MUSIC_NEW_SONG, MUSIC_NEW_SONG + MUSIC_NEW_MAX - 1, MUSIC_NEW_MAX);
+        return -1;
+    }
+    if (added && song > MUSIC_NEW_SONG && !g_new_extra[song - MUSIC_NEW_SONG - 1]) {
+        seterr(err, errlen, "%s: song %d: the added songs come in order, add song %d first", label, song, song - 1);
         return -1;
     }
     uint8_t *data;
@@ -114,11 +122,13 @@ int music_apply_text(uint8_t **img, size_t *size, int song, const char *text, co
     free(data);
     int rc = -1;
     char e[300];
-    if (song == MUSIC_NEW_SONG) {
-        int idx = lzblock_extra_add(img, size, blk, len + 8, "the added song", e, sizeof e);
+    if (added) {
+        char what[40];
+        snprintf(what, sizeof what, "added song %d", song);
+        int idx = lzblock_extra_add(img, size, blk, len + 8, what, e, sizeof e);
         if (idx < 0) { seterr(err, errlen, "%s: %s", label, e); goto done; }
-        g_new_extra = idx + 1;
-        g_new_declared = 1;
+        g_new_extra[song - MUSIC_NEW_SONG] = idx + 1;
+        music_declare_new(song);
         rc = 0;
         goto done;
     }

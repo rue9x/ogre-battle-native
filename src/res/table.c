@@ -690,8 +690,8 @@ int table_encode(const TableSchema *s, const char *text, const char *fname, uint
                     }
                 }
                 if (c->upload && !(c->upload == 2 && v == 255) && v > music_upload_limit()) {
-                    seterr(err, errlen, "%s:%d: column '%s': upload id %ld does not exist (the songs are uploads 4..23, the ending 24%s)",
-                           fname, lineno, c->name, v, music_upload_limit() >= MUSIC_NEW_UPLOAD ? ", the added song 37" : "; a [song] 33 section adds upload 37");
+                    seterr(err, errlen, "%s:%d: column '%s': upload id %ld does not exist (the songs are uploads 4..23, the ending 24; uploads 37..40 are the added songs [song] 33..36, in order; this mod has up to %d)",
+                           fname, lineno, c->name, v, music_upload_limit());
                     goto done;
                 }
                 uint8_t *p = img + col_addr(c, id);

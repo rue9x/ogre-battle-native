@@ -373,18 +373,28 @@ static void test_mod(const char *argv0) {
     // the added song (OGRE-113): song 33 = upload id 37; 20..32 and 34 are errors; table rows may name 37 only with it
     WRITE("s.txt", "lists A\nA:\n  end\n");
     music_reset();
-    CHECK(music_new_address() == 0 && music_upload_limit() == 36);
+    CHECK(music_new_address(0) == 0 && music_upload_limit() == 36);
     WRITE("mod.ini", "[mod]\nname = Song\n[song]\nfile = s.txt\nsong = 33\n");
     CHECK(mod_apply_all(root, NULL, 0, &img, &size, NULL, err, sizeof err) == 0);
-    uint32_t addr = music_new_address();
+    uint32_t addr = music_new_address(0);
     CHECK(addr != 0 && music_upload_limit() == 37 && size > 0x180000u - 1);
     size_t aoff = ((size_t)(addr >> 16) << 15) | (addr & 0x7FFF);
     CHECK(aoff >= 0x180000u && aoff < size);
     WRITE("mod.ini", "[song]\nfile = s.txt\nsong = 21\n");
     CHECK(mod_apply_all(root, NULL, 0, &img, &size, NULL, err, sizeof err) == -1 && strstr(err, "mod.ini:1:") && strstr(err, "33"));
-    CHECK(music_new_address() == 0 && music_upload_limit() == 36);   // a new mod run starts without the song
-    WRITE("mod.ini", "[song]\nfile = s.txt\nsong = 34\n");
-    CHECK(mod_apply_all(root, NULL, 0, &img, &size, NULL, err, sizeof err) == -1 && strstr(err, "mod.ini:1:"));
+    CHECK(music_new_address(0) == 0 && music_upload_limit() == 36);   // a new mod run starts without the song
+    WRITE("mod.ini", "[song]\nfile = s.txt\nsong = 34\n");   // 34 before 33: the added songs come in order
+    CHECK(mod_apply_all(root, NULL, 0, &img, &size, NULL, err, sizeof err) == -1 && strstr(err, "add song 33 first"));
+    // up to four added songs (OGRE-132): 33..36 = upload ids 37..40; song 37 (upload id 41) is an error naming the limit
+    WRITE("mod.ini", "[mod]\nname = Song\n[song]\nfile = s.txt\nsong = 33\n[song]\nfile = s.txt\nsong = 34\n[song]\nfile = s.txt\nsong = 35\n"
+                     "[song]\nfile = s.txt\nsong = 36\n");
+    CHECK(mod_apply_all(root, NULL, 0, &img, &size, NULL, err, sizeof err) == 0 && music_upload_limit() == 40);
+    for (int i = 0; i < MUSIC_NEW_MAX; i++) CHECK(music_new_address(i) != 0);
+    CHECK(music_new_address(MUSIC_NEW_MAX) == 0 && music_new_address(1) != music_new_address(0));
+    WRITE("mod.ini", "[mod]\nname = Song\n[song]\nfile = s.txt\nsong = 37\n");
+    CHECK(mod_apply_all(root, NULL, 0, &img, &size, NULL, err, sizeof err) == -1 && strstr(err, "mod.ini:3:") && strstr(err, "33..36") &&
+          strstr(err, "at most 4"));
+    CHECK(music_new_address(0) == 0 && music_upload_limit() == 36);
     {
         static const TableColumn cols[] = { { .name = "upload", .kind = COL_U8, .offset = 0x100, .count = 3, .upload = 2 } };
         static const TableSchema sch = { "ups", 3, cols, 1 };
@@ -396,6 +406,8 @@ static void test_mod(const char *argv0) {
         CHECK(mod_apply_all(root, &sp, 1, &img, &size, NULL, err, sizeof err) == 0 && img[0x102] == 37 && img[0x101] == 255);
         WRITE("t.tsv", "id\tupload\n1\t38\n");
         CHECK(mod_apply_all(root, &sp, 1, &img, &size, NULL, err, sizeof err) == -1 && strstr(err, "t.tsv:2:"));
+        WRITE("mod.ini", "[mod]\nname = T\n[table]\nfile = t.tsv\nschema = ups\n[song]\nfile = s.txt\nsong = 33\n[song]\nfile = s.txt\nsong = 34\n");
+        CHECK(mod_apply_all(root, &sp, 1, &img, &size, NULL, err, sizeof err) == 0 && img[0x100] == 38);
     }
     music_reset();
     fs_rmtree(root);
