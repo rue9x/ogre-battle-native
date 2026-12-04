@@ -14,6 +14,7 @@ The goal is to reproduce the original game's gameplay, mechanics, units, classes
 
 ### 2. Native Mouse Interface
 
+- The entire game must be playable from start to finish using only a mouse: every screen, menu, prompt, battle and the campaign, with no keyboard or controller input needed.
 - Implement a genuine mouse-driven UI, NOT mouse-to-D-pad emulation.
 - All menus must have actual clickable text options and buttons.
 - Maps, units, inventory, formations, and gameplay screens must support mouse interaction.
