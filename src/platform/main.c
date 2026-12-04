@@ -89,6 +89,42 @@ static int trace_target_chosen(void) {
     return 0;   // let the original code run
 }
 
+// --trace-damage: the damage line (docs/BATTLE.md 4). Every input of the formula is printed, so tools/battle_damage.py predicts the
+// result from the line alone (the ROM is read for the tables only). The two random draws (03:C22D, 03:C0A7: rand(8), the A register
+// when 03:E569 returns) are kept in rnd_att / rnd_tgt. "dmgbase" at 03:C24E (end of the attacker base 03:C1D5): attack code $F93A,
+// mode $F92E, attacker slot $F939, its alignment $F8B5[slot] (one byte per slot), daylight $F926, terrain $F925, attacker class
+// $F938 (the argument of 03:BCD9), the attacker's flags $F982, its power word (dp $0D points at $F879 or $F8A1), the draw and the
+// base $F949, plus the daylight inputs $1571 (clock), $15FD (offset) and $1667 (scripted battle). "dmghit" at 03:C27B (the HP subtraction): the target slot (dp $08 -> $F9C8), its alignment, class ($085A of its roster id),
+// flags and power word, the draw, the resistance byte ([dp $10]+dp $0C, bank dp $12), element $F93B, side $F934, modifier flags $F931,
+// the stance word index $F901[id], the base dp $02 and the damage dp $04.
+static unsigned rnd_att, rnd_tgt;
+
+static int trace_dmgrnd_att(void) { rnd_att = cpu.a & 0xff; return 0; }
+static int trace_dmgrnd_tgt(void) { rnd_tgt = cpu.a & 0xff; return 0; }
+
+static unsigned dp8(unsigned o) { return g_wram[(cpu.d + o) & 0xffff]; }
+static unsigned dp16(unsigned o) { return dp8(o) | dp8(o + 1) << 8; }
+static unsigned slot_power(unsigned slot) { unsigned p = (dp16(0x0D) + 2 * slot) & 0xffff; return g_wram[p] | g_wram[(p + 1) & 0xffff] << 8; }
+
+static int trace_dmgbase(void) {
+    unsigned a = g_wram[0xF939];
+    fprintf(stderr, "dmgbase frame %u code=%u clock=%u off=%u scripted=%u mode=%u att=%u acls=%u ali=%u day=%u terrain=%u flags=%u pow=%u rnd=%u base=%u\n",
+            g_frame_count - lz_base, g_wram[0xF93A], g_wram[0x1571], g_wram[0x15FD], g_wram[0x1667], g_wram[0xF92E], a, g_wram[0xF938], g_wram[0xF8B5 + a], g_wram[0xF926], g_wram[0xF925],
+            g_wram[0xF982 + a], slot_power(a), rnd_att, g_wram[0xF949] | g_wram[0xF94A] << 8);
+    return 0;   // let the original code run
+}
+
+static int trace_dmghit(void) {
+    unsigned t = g_wram[0xF9C8 + dp8(8)];
+    unsigned rid = g_wram[0x0E81 + g_wram[0xF98C + t]], side = g_wram[0xF934];
+    unsigned id = side ? g_wram[0xF93E] : g_wram[0xF93D];
+    fprintf(stderr, "dmghit frame %u code=%u att=%u tgt=%u tcls=%u tali=%u day=%u terrain=%u tflags=%u tpow=%u rnd=%u res=%u elem=%u side=%u mod=%u stance=%u base=%u dmg=%u\n",
+            g_frame_count - lz_base, g_wram[0xF93A], g_wram[0xF939], t, g_wram[0x085A + rid], g_wram[0xF8B5 + t], g_wram[0xF926], g_wram[0xF925],
+            g_wram[0xF982 + t], slot_power(t), rnd_tgt, rd8((dp8(0x12) << 16) | ((dp16(0x10) + dp8(0x0C)) & 0xffff)), g_wram[0xF93B], side,
+            g_wram[0xF931], g_wram[0xF901 + id], dp16(2), dp16(4));
+    return 0;   // let the original code run
+}
+
 // --trace-sfx: one line per call of the sound driver sender 0C:8157 that carries a sound effect request ($D5 = slot A,
 // $D6 = slot B): frame, the two request bytes, the JSL return address (the code that called the sender) and the return
 // address of the routine above it. A request the driver does not take yet (handshake) shows again on the next call.
@@ -127,6 +163,7 @@ static void usage(void) {
             "  --headless N        run N frames without a window\n"
             "  --script FILE       scripted joypad input: 'from to BUTTON,BUTTON' per line\n"
             "  --shot F:FILE.png   save a screenshot at frame F (repeatable)\n"
+            "  --trace-damage      log the inputs and the result of each hit's damage line to stderr\n"
             "  --trace-turns       log each battle turn pick (previous attacker, round list, sort keys) to stderr\n"
             "  --trace-sfx         log each sound effect request (frame, slot A/B ids, caller address) to stderr\n"
             "  --trace-lz          log each run of the LZ decoder (frame, source offset, tilemap block name) to stderr\n"
@@ -159,7 +196,7 @@ int main(int argc, char **argv) {
     const char *data_dir = NULL, *user_dir = NULL;
     Options *o = &opt;
     uint32_t trace[8];
-    int ntrace = 0, check_mods = 0, do_trace_lz = 0, do_trace_sfx = 0, do_trace_turns = 0;
+    int ntrace = 0, check_mods = 0, do_trace_lz = 0, do_trace_sfx = 0, do_trace_turns = 0, do_trace_damage = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--interp")) g_use_recomp = 0;
         else if (!strcmp(argv[i], "--data") && i + 1 < argc) data_dir = argv[++i];
@@ -240,6 +277,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--trace-lz")) do_trace_lz = 1;
         else if (!strcmp(argv[i], "--trace-sfx")) do_trace_sfx = 1;
         else if (!strcmp(argv[i], "--trace-turns")) do_trace_turns = 1;
+        else if (!strcmp(argv[i], "--trace-damage")) do_trace_damage = 1;
         else if (!strcmp(argv[i], "--trace-cgram")) g_trace_cgram = 1;
         else if (!strcmp(argv[i], "--log-interp")) { extern int g_interp_log; g_interp_log = 1; }
         else if (!strcmp(argv[i], "--cov") && i + 1 < argc) g_cov_file = fopen(argv[++i], "a");
@@ -329,6 +367,13 @@ int main(int argc, char **argv) {
             hook_register(HOOK_KEY(3, 0x8712, mx & 1, mx >> 1), trace_round, "trace_round");
             hook_register(HOOK_KEY(3, 0x8D9E, mx & 1, mx >> 1), trace_target, "trace_target");
             hook_register(HOOK_KEY(3, 0x8DA8, mx & 1, mx >> 1), trace_target_chosen, "trace_target_chosen");
+        }
+    if (do_trace_damage)
+        for (int mx = 0; mx < 4; mx++) {
+            hook_register(HOOK_KEY(3, 0xC22D, mx & 1, mx >> 1), trace_dmgrnd_att, "trace_dmgrnd_att");
+            hook_register(HOOK_KEY(3, 0xC0A7, mx & 1, mx >> 1), trace_dmgrnd_tgt, "trace_dmgrnd_tgt");
+            hook_register(HOOK_KEY(3, 0xC24E, mx & 1, mx >> 1), trace_dmgbase, "trace_dmgbase");
+            hook_register(HOOK_KEY(3, 0xC27B, mx & 1, mx >> 1), trace_dmghit, "trace_dmghit");
         }
     if (do_trace_sfx)
         for (int mx = 0; mx < 4; mx++) hook_register(HOOK_KEY(0x0C, 0x8157, mx & 1, mx >> 1), trace_sfx, "trace_sfx");

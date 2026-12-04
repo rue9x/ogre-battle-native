@@ -317,6 +317,16 @@ if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE AND OGRE_TEST_ROM)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/battle_order.py --selftest)
 endif()
 
+# The damage line, $F8B5 alignment and $F926 daylight (OGRE-138, docs/BATTLE.md 4.1): tools/battle_damage.py predicts every hit of three battles. Needs
+# an install, ogre.state and the ROM (table reads for the predictor).
+if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE AND OGRE_TEST_ROM)
+  add_test(NAME battle_damage
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_battle_damage_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE} ${OGRE_TEST_ROM} ${CMAKE_SOURCE_DIR}/tools)
+  add_test(NAME battle_damage_selftest
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/battle_damage.py --selftest)
+endif()
+
 # The target pick by stance, $F901 states 1 and 3 (OGRE-136, docs/BATTLE.md 10): the enemy side's stance is set to 1, 2, 3 and the picks follow HP. Needs
 # an install and ogre.state.
 if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)

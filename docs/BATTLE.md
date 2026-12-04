@@ -84,6 +84,41 @@ The other readers are `03:867F` and `03:8932` (the stance of the attacker, copie
 `03:8DA3` read `$F92B`, `$F925`, `$F92F` and `$F92E`, not `$F901`.) The unit id used as index of an enemy attacker is 25 (setting the
 byte of unit 25 to 1 changed which player unit the Wizard hit). States 1 and 3 are target stances, section 10.
 
+### 4.1 The terms `$F8B5` and `$F926` and the whole generic damage line (OGRE-138)
+
+* `$F8B5[slot]` (one byte per battle slot 0..9, `7E:F8B5..F8BE`) is **the unit's alignment** (0..100, the `ali` stat). It is filled for every slot of
+  the round list at battle start by the loop `03:820A..82B1` (`STA [$00],Y` through the pointer `$F8B5`, `03:8291`): the roster id `$0E81[unit]`
+  below 100 takes `$0C1A[id]` (the Lord's alignment is `$0C1A`, CAMPAIGN.md 4; id 1 reads `$0C1B`, and so on), a roster id from 100 up takes
+  `$F412[$07BA[id]]` (the class's alignment column). Verified (game): `--trace-damage`: the Lord shows 72, a poke of `$0C1A` = 10 shows 10.
+  Nothing else writes it during a battle (static search of every `$F8B5` operand in the ROM: the loop above and the readers below).
+* `$F926` is **the daylight level**, one byte, set once per battle by `05:92B4..92F0` (the battle entry that also stores the terrain `$F925`
+  and the two unit ids `$F93D`, `$F93E`): `05:92EA` calls `05:9261` and `05:92ED` stores its result. `05:9261` returns 0 when `$1667`
+  is set (a scripted battle); otherwise, with the clock byte `c = $1571` and the stage offset `o = $15FD` (CAMPAIGN.md 3):
+  `t = (c + o) & $FF`; `t` >= 128 (signed negative) or < 3: 0; 3..5: 25; 6: 50; 7..9: 75; else `d = (c - o) & $FF`:
+  `d` < 15: 100; 15..17: 75; 18: 50; 19..21: 25; 22 or more: 0. Verified (game): clock 4 gives 25 and clock 12 gives 100 in the first battle
+  (stage offset 0); the base game's first battle reads 75.
+* Both are used the same way, as an alignment mismatch term `|alignment - daylight| / 5` (integer division, `$4204 / 5`), subtracted
+  once from the attacker side and once from the target side:
+  * attacker base (`03:C201..C21F`): `alignment = $F8B5[attacker slot]`, subtracted from `$02`;
+  * target defence (`03:C076..C09C`): `alignment = $F8B5[target slot]`, subtracted from the defence word `$04` (a borrow also decrements the
+    word, `03:C09E`: a code quirk, it only matters when the defence is smaller than the term);
+  * the other readers are the special attack handlers (`03:BCB6`, `03:BDC4`/`BDDC` (`(alignment >> 1) + power - |alignment - daylight| / 4`),
+    `03:D540`, `03:DCB2`/`DCB7`, `03:D2FD`, `03:DD79`, `03:BA05`): not decoded further, codes `0xA0` and up.
+* The generic line for an attack code below `0xA0` (verified: `tools/battle_damage.py` predicts every hit of three battles):
+  * code bit 5 clear = physical, power word `$F879[slot]` (strength + a signed offset, `03:8250..8264`); bit 5 set = magic, power word
+    `$F8A1[slot]` (intelligence based, `03:827D..828F`); `03:BD42..BD4B` picks the pointer `dp $0D`;
+  * attacker base `$F949` (`03:C1D5..C248`): `damage_base.by_mode[$F92E]` (`03:C25D`) `+ (power >> 1) + 2 * speed(class $F938) - |ali - day| / 5
+    + rand(8) + 1 (+ 8 when `$F982[attacker] & 4`)`; `speed` is the terrain nibble of section 9 (`03:BCD9` with the terrain `$F925`);
+  * per target defence `$04` (`03:C016..C189`): `8 if $F982[target] & 4` `+ (target power >> 1) + 2 * speed(target class $085A[roster id])
+    - |ali - day| / 5 + rand(8) + 3`, then `* resistance / 100` (the low byte, or 255 when above 255; the resistance byte is `[dp $10] + class or
+    id` of element `$F93B`, `03:C0B7..C0F5`), then `+30%` of it when `$F931 & $40` and `$F934 = 0` or `-30%` (minimum 1) when `$F931 & $20` and
+    `$F934 != 0` (`03:C1AA`), then `+ damage_base.by_status[$F901[id]]` (`03:C153`, section 4 above);
+  * damage = `base - defence`, 1 when that is 0 or negative (`03:C15D..C169`); code `0x13` = 0, `0xA3` x1.5 (`03:C171..C187`); then
+    `03:C27B` subtracts it from the HP.
+* `--trace-damage` prints a `dmgbase` line (`03:C24E`) and a `dmghit` line (`03:C27B`, one per target) with every input; the CTest
+  `battle_damage` (tests/run_battle_damage_check.py) runs three battles and `tools/battle_damage.py` must match the base, the damage and the
+  daylight of every hit, with a physical and a magic attack in each. Hits of codes `0xA0` and up are not predicted.
+
 ## 5. Effect animation
 
 | Table | Layout | Grade |
@@ -159,7 +194,7 @@ count can only shrink (the lists do not move). An entry may be any code, also a 
 ## 8. What is not decoded
 
 * A per-code MP-like cost: none exists in the battle code (no resource is spent).
-* `$F8B5` / `$F926` (the terms of the damage line in section 4), the formation-menu use of `$F901` (`02:8658`, `$1271 & $1F`) and the `$F92E` value 4 handler `03:8E71`.
+* The special attack handlers (codes `0xA0` and up, section 4.1: `03:BDBE`, `03:D2FD`..) are not predicted, the formation-menu use of `$F901` (`02:8658`, `$1271 & $1F`) and the `$F92E` value 4 handler `03:8E71`.
 * The content of the warp data of `anim_flags` bits 0..1.
 * New attack codes: a code the lists do not name has no name (`attack_names` FF branch) and no effect, unless a mod gives it
   both with `[attacks]` (docs/MODDING.md "New attack codes"): its own name and the effect row and effect handler of an existing
