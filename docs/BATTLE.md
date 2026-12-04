@@ -160,7 +160,59 @@ count can only shrink (the lists do not move). An entry may be any code, also a 
 * A per-code MP-like cost: none exists in the battle code (no resource is spent).
 * The names of `$F901` states 1 and 3 and the source of the unit record field `$0F`; `$F8B5` / `$F926`.
 * `effect_kind` `w0`, `w1`, `b3` exact meaning; the content of the warp data of `anim_flags` bits 0..1.
-* The turn scheduler (who attacks next); only the counters it uses are known.
 * New attack codes: a code the lists do not name has no name (`attack_names` FF branch) and no effect, unless a mod gives it
   both with `[attacks]` (docs/MODDING.md "New attack codes"): its own name and the effect row and effect handler of an existing
   code. A new effect handler, animation or graphics is not possible.
+
+## 9. Turn order: who attacks next (OGRE-134)
+
+A battle runs in **rounds**. Each round builds a list of the battle slots, sorts it once, and lets each slot on the list attack once, from the
+front of the list to the end. The next round starts while attacks are left. Grades: **verified (game)** unless noted: `tools/battle_order.py`
+predicts the attacker of every pick from the inputs at the round start and matches the run (CTest `turn_order`: three battles, 2 rounds and
+10..11 attacks each, with different agility, luck and terrain). Method: `--trace-turns` (README) logs the picker `03:889B` and the round start
+`03:8712`; the order is never taken from the log to make a prediction.
+
+**Slots and counters** (WRAM, `7E:`). Slots 0..4 are the player's squad, the enemy slots follow (`03:82B5` is called for each side and ends the list
+with `FF`; slot count `n` = 6 for the first battle). Per slot: `$F98C` unit id (>= `$7D` is an enemy), `$F982` flags (high nibble set = cannot act now;
+`$40` = the attack count is used up, set at `03:C9D8`; `$30` bits make the picker spend an attack of a unit that cannot act, `03:88D0..88E3`),
+`$F996` attacks left (section 6), `$F9AA` battlefield position. Battle-wide: `$F941` attacks left in all (battle ends at 0), `$F977..` the round
+list (slot ids, `FF` ends), `$F92F` index of the next pick in the list, `$F939` the slot that is attacking now, `$F936` its unit id, `$F946` a
+"stop" flag (set: the battle ends), `$11C6` / `$11C8..$1235` the random pool.
+
+**Routines** (all bank 03, run from the battle state machine `$CB` / `$CC`):
+
+| Address | What it does |
+|---|---|
+| `03:81A4..8340` | battle start: `$F977` = 0..9, flags 0, `$F941` = 0, fills the slots (`03:82B5`: unit `$F98C`, count `$F996`, position `$F9AA`; a unit with `$08FA` bit 0 set is left out), the key bases `$F8C9`, ends the list with `FF` |
+| `03:8712..8825` | round start: list = 0..n-1 again, key per slot, bubble sort, then the state machine moves on to the picks (`$CC` = 0) |
+| `03:889B..8947` | the picker (called once per attack and once at the end of a round) |
+| `03:C9BC..CA02` | after an attack: `$F996,slot` - 1 (at 0: flag `$40`), `$F941` - 1, `$F92F` + 1 |
+
+**Sort key** (`03:8747..87D4`), 16 bits, for each slot in list order 0..n-1:
+
+* a slot with `$F982 & $F0` set: key 0, no random number drawn.
+* otherwise `key = $F8C9 + (luck >> 1) + (rand(7) + 3) * speed`, where
+  * `$F8C9` is the slot's word at `$F8C9 + 2*slot`, the unit's agility-like base (initially `$F2EC` of the roster id `$0E81[unit]`, `03:826B..827B`;
+    in the first battle it is `$F2EC + 1` for the four fighters, `$F2EC` for the Lord and the enemy, the source of the `+1` is not decoded);
+  * `luck` is `$F490[roster id]` for a player unit and `03:F490[class]` (the `classes` luck column, docs/TABLES.md) for an enemy (unit >= `$7D`);
+  * `rand(7)` = `(pool[i] & $FF) * 7 >> 8` (`03:E569` -> `00:8510`; one draw per slot that can act, in slot order);
+  * `speed` = `03:BCD9`: the terrain speed nibble of the class: row `01:E194[class] * 10` of the table at `03:F8FF`, nibble `$F925 >> 1`
+    (low nibble when `$F925` is even, high nibble when odd); `$F925` = the terrain of the battlefield (`$13` in the first battle).
+
+The sort (`03:87DC..8822`) is a bubble sort, **highest key first**; the swap happens only for `key[a] < key[b]`, so equal keys keep slot order.
+Flagged slots (key 0) end up last.
+
+**Random pool** (`00:8470..84A1`, `00:8510`): 55 words at `$11C8`; `$11C6` is the byte index of the last word used. A draw first adds 2 to the
+index; at `$6E` the pool is refilled (word `k` < 24: `w[k] - w[k+31]`, else `w[k] - w[k-24]`, in place, each result < 0 gets `+ $4000`) and
+the index restarts at 0. The draw reads the low byte of the word at the new index. The pool is the only random input; a given pool and index give the same order.
+
+**Pick** (`03:889B..8947`): starting at `$F977[$F92F]` the picker skips every slot with `$F982 & $F0` set (a slot with `$30` bits and `$F996` > 0
+loses one attack count there, at 0 it gets flag `$40`), and attacks with the first other slot: `$F939` = slot, `$F936` = its unit id from `$F98C`,
+`$F92E` = `$F901[unit] & 3` (the stance, section 4). At `FF` the round is over: `$F941` > 0 starts the next round (state `$CB` - 1), otherwise the
+battle ends. A unit attacks once per round whatever its count; a unit with count 2 attacks in two rounds, and the sort leaves it out afterwards
+(flag `$40`, key 0). The first battle: round 1 = slots 0, 4, 2, 5, 1, 3 (keys `7C 7B 7A 77 66 5A`), round 2 = 5, 2, 4, 1, 3 (slot 0 has used its count).
+
+Predictor: `tools/battle_order.py ROM TRACE` (TRACE = stderr of `--interp --trace-turns`, one `round` line per sort and one `turn` line per pick); it
+reads the ROM only for the speed table and the enemy luck and prints no ROM data. `--selftest` checks the pool and sort code without a ROM.
+Not decoded: where `$F8C9` gets its `+1` for the fighters (writers `03:84A8`, `03:BA89`, `03:BE50`, `03:BECF`, `03:D2D1`, `03:D449`, `03:D4CE`), and
+what changes `$F982 & $F0` other than the attack count (death, status): the picker only reads it.

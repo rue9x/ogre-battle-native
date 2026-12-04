@@ -303,6 +303,16 @@ if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE)
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE})
 endif()
 
+# The battle turn scheduler (OGRE-134, docs/BATTLE.md 9): tools/battle_order.py predicts every attacker of three different battles. Needs
+# an install, ogre.state and the ROM (two table reads for the predictor).
+if(OGRE_TEST_INSTALL AND OGRE_TEST_STATE AND OGRE_TEST_ROM)
+  add_test(NAME turn_order
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_turn_order_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${OGRE_TEST_STATE} ${OGRE_TEST_ROM} ${CMAKE_SOURCE_DIR}/tools)
+  add_test(NAME battle_order_selftest
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/battle_order.py --selftest)
+endif()
+
 # The added song, upload id 37 (OGRE-113, docs/AUDIO.md 1): the title screen plays it, an original song is unchanged. Needs an install.
 if(OGRE_TEST_INSTALL)
   add_test(NAME new_song

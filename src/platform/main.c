@@ -37,6 +37,39 @@ static int trace_lz(void) {
     return 0;   // let the original code run
 }
 
+// --trace-turns: one line per run of the battle turn picker 03:889B (docs/BATTLE.md 9): previous attacker slot $F939,
+// list index $F92F, attacks left $F941, the round list $F977 (10 slots, FF ends it), the round's sort keys $F9E4 (words,
+// valid only on the first pick of a round), the flags $F982 and the random pool index $11C6. The picker runs once per attack, plus once at the end of a round.
+static int trace_turns(void) {
+    fprintf(stderr, "turn frame %u prev=%02X idx=%02X left=%02X list=", g_frame_count - lz_base, g_wram[0xF939], g_wram[0xF92F], g_wram[0xF941]);
+    for (int i = 0; i < 11; i++) fprintf(stderr, "%02X", g_wram[0xF977 + i]);
+    fprintf(stderr, " keys=");
+    for (int i = 0; i < 10; i++) fprintf(stderr, "%s%04X", i ? "," : "", g_wram[0xF9E4 + 2 * i] | g_wram[0xF9E5 + 2 * i] << 8);
+    fprintf(stderr, " flags=");
+    for (int i = 0; i < 10; i++) fprintf(stderr, "%02X", g_wram[0xF982 + i]);
+    fprintf(stderr, " rnd=%04X\n", g_wram[0x11C6] | g_wram[0x11C7] << 8);
+    return 0;   // let the original code run
+}
+
+// --trace-turns also logs the start of a round (03:8712, the list build and sort): the slots in use n (the length of the
+// list up to its FF), the terrain $F925, the random pool
+// index $11C6 with the pool's words $11C8.., and per slot 0..9 the unit $F98C, roster id $0E81, class $085A,
+// flags $F982, base key $F8C9 (word) and luck $F490 (the inputs of the sort key, docs/BATTLE.md 9).
+static int trace_round(void) {
+    int n = 0;
+    while (n < 10 && g_wram[0xF977 + n] != 0xFF) n++;   // the last round's list ends in FF after the slots in use
+    fprintf(stderr, "round frame %u n=%d terrain=%02X rnd=%04X pool=", g_frame_count - lz_base, n, g_wram[0xF925], g_wram[0x11C6] | g_wram[0x11C7] << 8);
+    for (int i = 0; i < 0x6E; i += 2) fprintf(stderr, "%04X", g_wram[0x11C8 + i] | g_wram[0x11C9 + i] << 8);
+    fprintf(stderr, " slots=");
+    for (int s = 0; s < 10; s++) {
+        unsigned u = g_wram[0xF98C + s], r = g_wram[0x0E81 + u];
+        fprintf(stderr, "%s%02X:%02X:%02X:%02X:%04X:%02X", s ? "," : "", u, r, g_wram[0x085A + r], g_wram[0xF982 + s],
+                g_wram[0xF8C9 + 2 * s] | g_wram[0xF8CA + 2 * s] << 8, g_wram[0xF490 + r]);
+    }
+    fputc('\n', stderr);
+    return 0;   // let the original code run
+}
+
 // --trace-sfx: one line per call of the sound driver sender 0C:8157 that carries a sound effect request ($D5 = slot A,
 // $D6 = slot B): frame, the two request bytes, the JSL return address (the code that called the sender) and the return
 // address of the routine above it. A request the driver does not take yet (handshake) shows again on the next call.
@@ -75,6 +108,7 @@ static void usage(void) {
             "  --headless N        run N frames without a window\n"
             "  --script FILE       scripted joypad input: 'from to BUTTON,BUTTON' per line\n"
             "  --shot F:FILE.png   save a screenshot at frame F (repeatable)\n"
+            "  --trace-turns       log each battle turn pick (previous attacker, round list, sort keys) to stderr\n"
             "  --trace-sfx         log each sound effect request (frame, slot A/B ids, caller address) to stderr\n"
             "  --trace-lz          log each run of the LZ decoder (frame, source offset, tilemap block name) to stderr\n"
             "  --trace-cgram       log CGRAM writes and DMAs to stderr (use with --interp)\n"
@@ -106,7 +140,7 @@ int main(int argc, char **argv) {
     const char *data_dir = NULL, *user_dir = NULL;
     Options *o = &opt;
     uint32_t trace[8];
-    int ntrace = 0, check_mods = 0, do_trace_lz = 0, do_trace_sfx = 0;
+    int ntrace = 0, check_mods = 0, do_trace_lz = 0, do_trace_sfx = 0, do_trace_turns = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--interp")) g_use_recomp = 0;
         else if (!strcmp(argv[i], "--data") && i + 1 < argc) data_dir = argv[++i];
@@ -186,6 +220,7 @@ int main(int argc, char **argv) {
         }
         else if (!strcmp(argv[i], "--trace-lz")) do_trace_lz = 1;
         else if (!strcmp(argv[i], "--trace-sfx")) do_trace_sfx = 1;
+        else if (!strcmp(argv[i], "--trace-turns")) do_trace_turns = 1;
         else if (!strcmp(argv[i], "--trace-cgram")) g_trace_cgram = 1;
         else if (!strcmp(argv[i], "--log-interp")) { extern int g_interp_log; g_interp_log = 1; }
         else if (!strcmp(argv[i], "--cov") && i + 1 < argc) g_cov_file = fopen(argv[++i], "a");
@@ -269,6 +304,11 @@ int main(int argc, char **argv) {
             hook_register(HOOK_KEY(trace[t] >> 16, trace[t] & 0xffff, mx & 1, mx >> 1), trace_call, "trace");
     if (do_trace_lz)
         for (int mx = 0; mx < 4; mx++) hook_register(HOOK_KEY(0, 0x9893, mx & 1, mx >> 1), trace_lz, "trace_lz");
+    if (do_trace_turns)
+        for (int mx = 0; mx < 4; mx++) {
+            hook_register(HOOK_KEY(3, 0x889B, mx & 1, mx >> 1), trace_turns, "trace_turns");
+            hook_register(HOOK_KEY(3, 0x8712, mx & 1, mx >> 1), trace_round, "trace_round");
+        }
     if (do_trace_sfx)
         for (int mx = 0; mx < 4; mx++) hook_register(HOOK_KEY(0x0C, 0x8157, mx & 1, mx >> 1), trace_sfx, "trace_sfx");
     power_on();
