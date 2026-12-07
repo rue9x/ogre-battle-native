@@ -105,7 +105,8 @@ into controller presses:
   item descriptions in a shop).
 - **Wheel:** changes amounts, such as how many items to buy: the wheel steps the digit under the
   pointer, or the digit under the cursor when the pointer is elsewhere (anywhere on screen
-  while the amount prompt is open); a click on the number confirms.
+  while the amount prompt is open); a click on the number confirms. Where you pick a unit, the
+  wheel also scrolls to further units and the stock (as does a click at the screen edge).
 - Clicks that don't land on an option do nothing.
 - The keyboard and gamepad keep working alongside the mouse.
 

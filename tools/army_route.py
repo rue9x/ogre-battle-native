@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Army management by mouse only (OGRE-72): shop, items, equipment, status, formation, class and leader change.
+"""Army management by mouse only (OGRE-72): shop, items, equipment, status, formation, class and leader change, erase.
 
 usage: army_route.py                       print the --click arguments of the route (one per line, "F:x,y[,r|m|h]")
        army_route.py <ogre> <install> <out-dir>   build the start state and run every checkpoint, print the result
@@ -24,10 +24,11 @@ choice list: `,h` only moves the pointer):
               SELL ITEM -> CURE, amount 1, "Are you sure?" Yes
   army        X menu -> EDIT UNITS (the army screen) -> VIEW STATUS (unit, character: the unit info page, closed by a
               click), FORMATION (unit 1: all five characters moved to new places, "Are you sure?" Yes),
-              CHANGE CLASS (unit 2, its first character, class CLERIC, Yes), CHANGE LEADER (unit 2)
+              CHANGE CLASS (unit 2, its first character, class CLERIC, Yes), CHANGE LEADER (unit 2), ERASE CHARACTER
+              (unit 2, Yes)
 
 Each checkpoint runs the route up to a frame, dumps WRAM and checks the game's own RAM (item list `$157E`, money
-`$1578`, equipment list `$F5BC`, unit member order `$0E82`, class ids `$085A`, leader flags `$08FA`) or a routine hit (`--trace-call`).
+`$1578`, equipment list `$F5BC`, unit member order `$0E82`, class ids `$085A`, leader flags `$08FA`, stock `$0F35`) or a routine hit (`--trace-call`).
 """
 import os
 import subprocess
@@ -164,6 +165,45 @@ CHANGE_LEADER_STEPS = [
     (260, "A", [(260, 24, 71, "")]),                         # make it the leader
 ]
 CHANGE_LEADER_DONE = 260 + 100
+
+# ERASE CHARACTER, same format. Frames count from the first step, with the icon bar up and the pointer on CHANGE LEADER. The
+# roster is stored when the character list closes, so the last step closes it (it is a right click, not a step to cancel).
+ERASE_ICON_STEPS = [
+    (0, "LEFT", [(0, 151, 117, "h")]),                       # CHANGE CLASS icon
+    (20, "LEFT", [(20, 135, 117, "h")]),                     # ERASE CHARACTER icon (the 5th of the bar)
+    (40, "A", [(40, 135, 117, "")]),                         # open: the unit picker
+]
+# a character of a unit: unit 2, a character of its right column (not its leader, who cannot be erased)
+ERASE_STEPS = ERASE_ICON_STEPS + [
+    (120, "DOWN", [(120, 30, 115, "h")]),                    # unit 2
+    (140, "A", [(140, 30, 115, "")]),                        # confirm it
+    (260, "RIGHT", [(260, 56, 58, "h")]),                    # the character
+    (280, "A", [(280, 56, 58, "")]),                         # pick it
+    (400, "A", [(390, 64, 191, "h"), (400, 64, 191, "")]),   # "This character will be permanently erased. Is that OK?" Yes
+    (520, "B", [(520, 128, 100, "r")]),                      # close the character list
+]
+# a character of the stock: its panel is right of the units. The pad pushes RIGHT three times (the third scrolls), the
+# mouse turns the wheel once (or clicks the column peeking in at the right edge), then picks the panel
+ERASE_STOCK_STEPS = ERASE_ICON_STEPS + [
+    (120, "RIGHT", []),
+    (140, "RIGHT", []),
+    (160, "RIGHT", [(160, 128, 100, "d")]),                  # scroll one column: the stock panel shows
+    (240, "A", [(230, 200, 40, "h"), (240, 200, 40, "")]),   # open the stock
+    (360, "RIGHT", [(360, 56, 48, "h")]),                    # its second character
+    (380, "A", [(380, 56, 48, "")]),                         # pick it
+    (500, "A", [(490, 64, 191, "h"), (500, 64, 191, "")]),   # Yes
+    (620, "B", [(620, 128, 100, "r")]),                      # close the stock list
+]
+# the same with the unit's leader (as left by CHANGE_LEADER_STEPS): "You cannot erase a Unit Leader.", closed by a click
+# (mouse only: the pad's DOWN does not lead to that character from here)
+ERASE_LEADER_STEPS = ERASE_STEPS[:5] + [
+    (260, "", [(260, 24, 71, "h")]),
+    (280, "", [(280, 24, 71, "")]),
+    (400, "", [(400, 128, 100, "")]),                        # the message closes
+    (520, "", [(520, 128, 100, "r")]),                       # close the character list
+]
+ERASE_DONE = 520 + 100
+ERASE_STOCK_DONE = 620 + 100
 
 
 # USE ITEM and DISPOSE ITEM (OGRE-143). Same step format as ADD_STEPS. They start with the item icon row of the map's X menu
@@ -336,7 +376,13 @@ def build_route():
     r.marks["before_leader"] = ld - 10
     r.clicks += step_clicks(ld, CHANGE_LEADER_STEPS)
     r.marks["led"] = ld + CHANGE_LEADER_DONE
-    r.marks["end"] = ld + CHANGE_LEADER_DONE + 20
+    r.at(ld + CHANGE_LEADER_DONE + 20, 128, 100, "r")   # back out of the character list: the icon bar
+    # --- ERASE CHARACTER: a character of unit 2 ------------------------------------------------------------------------
+    er = ld + CHANGE_LEADER_DONE + 100
+    r.marks["before_erase"] = er - 10
+    r.clicks += step_clicks(er, ERASE_STEPS)
+    r.marks["erased"] = er + ERASE_DONE
+    r.marks["end"] = er + ERASE_DONE + 20
     return r
 
 

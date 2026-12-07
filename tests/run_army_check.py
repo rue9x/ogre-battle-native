@@ -22,13 +22,18 @@ checkpoint frame (the route is run up to that frame, WRAM is dumped) or by a rou
   class     exactly one class id of `$085A..` changes
   leader    CHANGE LEADER by clicks: the leader flag (bit 7 of `$08FA..`) moves to another character of unit 2; roster
             and flags equal the pad's; a right click at each step from the unit pick leaves the same state as B
-About 5 minutes interpreted.
+  erase     ERASE CHARACTER by clicks, a character of a unit and one of the stock (reached by scrolling the picker): one
+            character is gone, the army data `$0800..$0F90` equals the pad's; a right click at each step (icon, panel,
+            character, confirmation) leaves the roster unchanged, like B
+  picker    the edge of the screen scrolls the picker both ways; a click registers in every frame of its 5-frame loop
+About 6 minutes interpreted.
 """
 import os
 import re
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 
 exe, inst = sys.argv[1:3]
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
@@ -284,6 +289,63 @@ with tempfile.TemporaryDirectory() as out:
               result(cs) == result(ps) and leaders(cs) == leaders(w_before))
     wa = at("led")
     check("leader: the whole route ends with the same leaders", leaders(wa) == leaders(w_click))
+
+    # ERASE CHARACTER, from a unit and from the stock. `army` is everything the army is made of: characters, units, stock
+    pre = save_at("before_erase")
+
+    def army(w):
+        return bytes(w[0x0800:0x0F90])
+
+    def members(w):
+        """every character id of the unit list and the stock"""
+        return Counter(b for b in w[0x0E82:0x0F35] if b != 0xFF) + Counter(stock(w))
+
+    w_before = from_pre(SETTLE + 10, pre=pre)
+    for name, steps, done in (("erase", army_route.ERASE_STEPS, army_route.ERASE_DONE),
+                              ("erase stock", army_route.ERASE_STOCK_STEPS, army_route.ERASE_STOCK_DONE)):
+        end = SETTLE + done + 20
+        w_click = from_pre(end, army_route.step_clicks(SETTLE, steps), pre=pre)
+        w_pad = from_pre(end, script=pad(steps), pre=pre)
+        gone = members(w_before) - members(w_click)
+        check("%s: one character is gone (id %s)" % (name, sorted(gone)), sum(gone.values()) == 1 and
+              not members(w_click) - members(w_before))
+        check("%s: it came from the %s" % (name, "stock" if "stock" in name else "unit"),
+              (len(stock(w_click)) == len(stock(w_before)) - 1) == ("stock" in name))
+        check("%s: the click route gives the same army data as the pad" % name, army(w_click) == army(w_pad))
+        # cancel at every step. After a cancel at the Yes the character list is still open: close it, so that a
+        # roster change would be stored
+        yes, close = len(steps) - 2, steps[-1]
+        for i in range(len(steps) - 1):
+            if not steps[i][2]:
+                continue
+            clicks = army_route.step_clicks(SETTLE, steps, i)
+            script = pad(steps, i)
+            if i == yes:
+                clicks += army_route.step_clicks(SETTLE, [close])
+                script += pad([close])
+            cs = from_pre(end, clicks, pre=pre)
+            ps = from_pre(end, script=script, pre=pre)
+            check("%s: right click at step %d leaves the army unchanged, like B" % (name, i),
+                  members(cs) == members(w_before) and army(cs) == army(ps))
+    # refused for a Unit Leader: one click closes the message, so the right click after it reaches the icon bar
+    end = SETTLE + army_route.ERASE_DONE + 20
+    cs = from_pre(end, army_route.step_clicks(SETTLE, army_route.ERASE_LEADER_STEPS), pre=pre)
+    back = army_route.step_clicks(SETTLE, army_route.ERASE_STEPS[:5] + [army_route.ERASE_STEPS[-1]])
+    ref = from_pre(end, back, pre=pre)
+    check("erase: a Unit Leader is refused and a click closes the message",
+          members(cs) == members(w_before) and screen(cs) == screen(ref))
+    wa = at("erased")
+    check("erase: the whole route ends one character short", sum((members(w_before) - members(wa)).values()) == 1)
+
+    # the picker's edges (the column peeking in) and its slow loop: $1777 is the first shown panel
+    open_picker = army_route.step_clicks(SETTLE, army_route.ERASE_ICON_STEPS)
+    w = from_pre(SETTLE + 260, open_picker + ["%d:253,100" % (SETTLE + 160)], pre=pre)
+    check("picker: a click at the right edge scrolls a column (%d)" % w[0x1777], w[0x1777] == 3)
+    w = from_pre(SETTLE + 360, open_picker + ["%d:253,100" % (SETTLE + 160), "%d:3,100" % (SETTLE + 260)], pre=pre)
+    check("picker: a click at the left edge scrolls back (%d)" % w[0x1777], w[0x1777] == 0)
+    taken = [from_pre(SETTLE + 260, open_picker + ["%d:253,100" % (SETTLE + 160 + k)], pre=pre)[0x1777] == 3
+             for k in range(5)]
+    check("picker: a click in any of 5 successive frames is taken %s" % taken, all(taken))
 
     cmd = army_route.command(exe, inst, out, state, 10)
     check("only --click input after the start state (no --script, --auto-dismiss, --poke)", not any(
