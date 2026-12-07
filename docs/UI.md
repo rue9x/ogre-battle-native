@@ -9,7 +9,7 @@ input, **gap** = still keyboard / pad only.
 
 | Screen | How it is reached | Mouse status | Verified by |
 |---|---|---|---|
-| Title: New Game / Continue | cold start, START | mouse (`title_screen.c`) | `--click 1300:90,127` starts the new game; `title_sequence_mouse` goes from a cold boot to the title and starts the new game with clicks only |
+| Title: New Game / Continue | cold start, START | mouse (`title_screen.c`) | `--click 1300:90,127` starts the new game; `title_sequence_mouse` goes from a cold boot to the title and starts the new game with clicks only; `save_mouse` clicks Continue and compares with the pad |
 | Boot screens before the title: "Presented by Enix America" text, copyright text, logo / castle scenes | cold start | mouse: a left or right click anywhere. The publisher text (`10:96C8`) has no button handling in the game, only a fixed 300 frame hold (`10:96EB`, Y counts down); the click sets Y to 1. The copyright text (`07:8166`) and the scenes (`05:B17F`, once per frame while `$1F02` is not `$FFFF`) end on a new button press (`$A9`); the click takes the same exits (`07:8172`, `05:AD4F`). A click is one frame, so it is remembered (`skipping`) and the following screens end the same way until the title menu runs (`title_screen.c`, new) | `title_sequence_mouse`: with `--click` only, `05:AD4F` runs before frame 600 (without clicks it is not reached by 600) and the title words are on screen |
 | Story scroll (attract screens: idle on the title, "OGRE BATTLE SAGA / Episode Five", Tarot cards, the "Imperial Year 24" text) | the title idle timer, about 4000 frames after cold start | mouse: a left or right click anywhere. The scenes end on a held A / X / L / R / B / Y / Select / Start (`07:E0E9`, `$A7`, `$A8` & `$F0`); the click takes the same exit (`07:E169`, SEC, RTL), then the castle scene ends the same way and the title comes back (`title_screen.c`, new) | `title_sequence_mouse`: click during the story, title words back about 500 frames later |
 | New-game speech (Warren) | New Game | mouse: click = next page (`prompts.c`, `04:E97C`, new) | clicks at 40 frame spacing reach the name entry |
@@ -18,9 +18,10 @@ input, **gap** = still keyboard / pad only.
 | Tarot questions (choice lists, card reveal pages) | new game | mouse (`text_engine.c`, `prompts.c`) | a click-only run from the name entry reaches the world map |
 | Tarot card pick (fan of 16 cards) | new game, last question | mouse: hover points at a card, click takes it (`tarot_deck.c`, new) | from a state at the deck: `--click 10:100,50` (text), `--click 60:100,50` (pick), one more click, then the Hierophant page shows |
 | World-map scroll: cursor, stage select | after the tarot, or from `worldmap.state` | mouse: hover moves the hand and shows the label, click on a location starts the stage, click elsewhere does nothing, right click opens the menu, pointer left or right of the map scrolls it (`scroll_map.c`, new) | `worldmap.state` + `--click 20:196,104` shows SCENE 1 and then the stage-0 map |
-| World-map scroll menu (EDIT UNITS / OPTIONS / DATA) | right click on the scroll | mouse (`icon_rows.c`) | `--click 5:125,105` opens OPTIONS, `5:143,105` opens LOAD, `5:109,105` opens the army screen |
+| World-map scroll menu (EDIT UNITS / OPTIONS / DATA) | right click on the scroll | mouse (`icon_rows.c`) | `--click 5:125,105` opens OPTIONS, `5:143,105` opens DATA (SAVE / LOAD), `5:109,105` opens the army screen; `save_mouse` (DATA) |
 | OPTIONS screen | scroll menu | mouse (`options_screen.c`), right click goes back | clicks on ON/OFF, right click returns to the menu |
-| DATA: save-slot list | scroll menu | mouse (`save_slots.c`), right click goes back | `--click 5:143,105`, right click returns |
+| DATA: SAVE / LOAD row and slot column | scroll menu, DATA | mouse (`icon_rows.c`, `04:B169`, `04:B30B`), right click goes back | `save_mouse`: save and load by clicks equal the pad, right click equals B |
+| DATA LOAD: three slot boxes | title, Continue | mouse (`save_slots.c`, `04:B905`), right click goes back | `save_mouse`: the loaded WRAM equals the pad load, right click equals B |
 | Scene card ("SCENE 1 Beginning") | stage start | no input (advances by itself) | `worldmap.state` run, no input needed to reach the stage map |
 | Stage map, map menus, battle command bar, shops, unit screens, status, formation, items | stages | mouse (see README table) | earlier milestones, `stage0-start.state` |
 | Dialogue pages and "next page" boxes | any | mouse (`prompts.c`) | click-only runs above |
@@ -163,6 +164,21 @@ leave another unit highlighted than B does. `army_mouse` also checks that a clic
 the pad's A does there: nothing.
 
 ERASE CHARACTER was checked on the stage-map army screen only.
+
+## Saving and loading by mouse
+
+The game saves on the world map only; the X menu of a stage map has no save entry.
+
+- Save: right click on the world map (the scroll menu), DATA (the feather), SAVE (left icon), then a slot. The slot is
+  written at once, without a question, and "SAVED" shows. Right click backs out one level.
+- Load after a start of the program: Continue on the title, then a slot box of DATA LOAD.
+- Load during a game: the scroll menu, DATA, LOAD (right icon), then a slot.
+
+CTest `save_mouse` (`tests/run_save_check.py`, needs `OGRE_TEST_INSTALL`, about 3 minutes interpreted) runs each flow by
+clicks and by pad from the same start. The save RAM of the two saves is identical, and so is the WRAM after Continue.
+After a save or a DATA LOAD the only WRAM byte that differs is `$D2`, the count of sound commands: hovering moves a
+highlight silently, while the pad plays a cursor sound. A right click equals B at each step; the comparison also leaves
+out the game's pad registers (`$AA`, `$AC`) and, on the title, the idle timer `$1C` that B restarts. No fix was needed.
 
 ## Opening the battle command bar by mouse
 
