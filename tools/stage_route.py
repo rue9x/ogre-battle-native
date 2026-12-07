@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A whole stage played by mouse only (OGRE-66): from a cold boot to the "Congratulations" screen of stage 0.
+"""A whole stage played by mouse only (OGRE-66): from a cold boot through stage 0 to the stage-1 map (OGRE-148).
 
 usage: stage_route.py                  print the --click arguments (one per line, "F:x,y[,r|m|h]")
        stage_route.py <ogre> <install> run the route headless and report the checkpoints
@@ -21,6 +21,9 @@ How the stage is won (event flags in docs/EVENTS.md, script S88E4 and the town s
   Warren's castle (boss meeting 1, flag 20D), the two temples / towns (20E, 20F), Warren again (210), the same two
   places again (211, 212), Warren again (213), the hidden Walled City of Zeltenia on the small north-east island
   (Lans joins, flag 214), then Warren once more: the boss battle, and the stage is cleared.
+
+After the clear: "Congratulations" (no input), DATA SAVE (click a slot), the world map (right click closes the menu
+row, click on stage 1), the scene card (no input), the stage-1 map (headquarters, "unit" icon, unit window).
 """
 import os
 import subprocess
@@ -179,7 +182,13 @@ ROUTE = """
 68540:128,100,h
 68630:95,77                  # Warren's castle: boss meeting 4, the battle
 73130-74451/30:90,175        # Warren's talk, "Let's do it!"
-76280-81171/30:90,175        # the battle is automatic; Warren's last talk, "Congratulations", the world map
+76280-77001/30:90,175        # the battle is automatic; Warren's last talk, then "Congratulations" (timer driven)
+# --- stage clear to the stage-1 map (OGRE-148) -------------------------------------------------------------------
+78400:128,130                # DATA SAVE: slot 1 (a right click leaves without saving)
+79000:128,100,r              # world map: right click closes the menu row
+79200:200,122                # click on stage 1 (Sharom); the "SCENE 2 Rally" card advances by itself
+81000:128,106                # stage-1 map: the headquarters, where the unit stands; the "unit / town" choice box
+81200:118,121                # the unit icon: the unit window opens
 """
 
 
