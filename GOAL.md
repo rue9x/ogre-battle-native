@@ -82,6 +82,12 @@ Develop incrementally, keeping the project buildable and playable throughout. Do
 - Successful Windows and Linux builds.
 - No copyrighted original game data in the GitHub repository.
 
+## Feature complete (owner decision, 2026-12-07)
+
+The only feature work left is mouse control of the whole game: every screen, menu, prompt, battle and the
+campaign playable start to finish with only a mouse (section 2). Every other item above counts as met.
+After that, only bug fixes. Do not plan new mod, decoding or other feature items.
+
 ## Priorities
 
-Original game accuracy, native PC usability, mod support, and readable code.
+Mouse-only play of the whole game first, then bug fixes. Within those: original game accuracy, native PC usability, and readable code.
