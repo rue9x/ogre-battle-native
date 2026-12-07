@@ -71,10 +71,17 @@ if(OGRE_TEST_ROM)
 endif()
 
 # Stage 0 cleared by mouse only, from a cold boot (OGRE-66; tools/stage_route.py): needs an install, no save state.
+# stage_clear_mouse also saves the stage-2 map to the build directory; stage2_clear_mouse (OGRE-152) plays on from it.
 if(OGRE_TEST_INSTALL)
+  set(STAGE2_STATE ${CMAKE_CURRENT_BINARY_DIR}/stage2_map.state)
   add_test(NAME stage_clear_mouse
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_stage_clear_check.py
-                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL})
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE2_STATE})
+  add_test(NAME stage2_clear_mouse
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_stage2_clear_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE2_STATE})
+  set_tests_properties(stage_clear_mouse PROPERTIES FIXTURES_SETUP stage2_map)
+  set_tests_properties(stage2_clear_mouse PROPERTIES FIXTURES_REQUIRED stage2_map)
 endif()
 
 # Event screens stage 0 does not use, by mouse only from a cold boot (OGRE-74; tests/event_screens_mod): needs an install.

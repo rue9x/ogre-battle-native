@@ -10,7 +10,8 @@
 // Opening: during the fight the wait state at 03:86F4 turns a new A press ($A9 bit 7) into the
 // request "open the bar" -- $0420 = 2 and sound $66 in $D6, when $0420 is 0 -- then counts the
 // wait timer ($07A2) down at 03:8706. The bar's own state (03:CA03) builds the icons once it sees
-// $0420. A right click with no bar open writes that same request and continues at 03:8706.
+// $0420. A second fight state, 03:8828, makes the same test and goes on at 03:883A (stage 2
+// fights run it). A right click with no bar open writes that same request and continues there.
 #include "cpu.h"
 #include "hooks.h"
 #include "../ui/ui.h"
@@ -22,6 +23,8 @@
 #define CMD_CLOSE 0xCB74
 #define FIGHT_WAIT 0x86F4        // fight wait state: reads the A press
 #define FIGHT_WAIT_TICK 0x8706   // where it goes on after the A test
+#define FIGHT_STEP 0x8828        // second fight state with the same A test
+#define FIGHT_STEP_TICK 0x883A   // where that one goes on
 #define CMD_REQUEST 0x0420       // 0 = no bar; the A press sets 2 (the bar's state sees it)
 #define CMD_OPEN_SOUND_DP 0xD6   // the A press also stores the sound id $66 here
 #define CMD_OLD_SEL_DP 0x10  // CMD_SELECTED compares against this to decide on the sound
@@ -80,19 +83,23 @@ static int battle_menu_poll(void) {
 }
 
 // A right click while the bar is closed is the same request as the A press at 03:86F4.
-static int battle_open_request(void) {
+static int battle_open_request(uint16_t next) {
     UiClick button = UI_CLICK_NONE;
     if (ui_peek_click(0, 0, &button) && button == UI_CLICK_RIGHT && g_wram[CMD_REQUEST] == 0) {
         ui_take_any_click(&button);
         g_wram[CMD_REQUEST] = 2;
         g_wram[cpu.d + CMD_OPEN_SOUND_DP] = 0x66;
-        cpu.pc = FIGHT_WAIT_TICK;
+        cpu.pc = next;
         return 1;
     }
     return 0;
 }
 
+static int battle_open_in_wait(void) { return battle_open_request(FIGHT_WAIT_TICK); }
+static int battle_open_in_step(void) { return battle_open_request(FIGHT_STEP_TICK); }
+
 void battle_menu_install(void) {
-    hook_register(HOOK_KEY(0x03, FIGHT_WAIT, 1, 0), battle_open_request, "battle command bar open");
+    hook_register(HOOK_KEY(0x03, FIGHT_WAIT, 1, 0), battle_open_in_wait, "battle command bar open");
+    hook_register(HOOK_KEY(0x03, FIGHT_STEP, 1, 0), battle_open_in_step, "battle command bar open (step)");
     hook_register(HOOK_KEY(0x03, CMD_POLL, 1, 0), battle_menu_poll, "battle command bar");
 }

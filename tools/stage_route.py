@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stages played by mouse only: from a cold boot through stage 0 (OGRE-66) and stage 1 (OGRE-148, OGRE-149).
+"""Stages played by mouse only: from a cold boot through stage 0 (OGRE-66), 1 (OGRE-148, OGRE-149) and 2 (OGRE-152).
 
 usage: stage_route.py                  print the --click arguments (one per line, "F:x,y[,r|m|h]")
        stage_route.py <ogre> <install> run the route headless and report the checkpoints
@@ -28,6 +28,10 @@ row, click on stage 1), the scene card (no input), the stage-1 map.
 Stage 1: Lans's unit guards the headquarters (without a guard the enemy takes it and the stage is lost), the leader's
 unit and three more units march to the enemy headquarters; the battles are automatic. The boss falls, then
 "Congratulations", DATA SAVE, the world map and the stage-2 selection.
+
+Stage 2 (ROUTE2): the Lord's unit stays at the headquarters, six units are deployed at the enemy headquarters. The army
+is worn down on the way, so the route uses the battle command bar in some fights (tactics LEADER and a tarot card). It
+ends on the world map after the clear and DATA SAVE.
 """
 import os
 import subprocess
@@ -248,8 +252,126 @@ ROUTE = """
 145501:184,132               # click on stage 2; the "SCENE 3 Revolution" card advances by itself
 """
 
+# Stage 2 (OGRE-152). Frames count from the stage-2 map (cold-boot frame LAST_FRAME), so that the CTest check can start
+# from a save state of that frame.
+ROUTE2 = """
+# --- stage 2: six units are deployed straight at the enemy headquarters; the Lord stays at the base ------
+102:128,100,r                # map menu row
+202:86,118,h                 # DEPLOY UNIT (hover, click)
+232:86,118
+402:110,28                   # 2. LANS (first line of the unit list)
+602:128,100                  # "It will cost N Goth"
+802:64,175                   # "Deploy this Unit?" YES
+1020:2,100,h                 # destination mode: edge scroll left, left, down
+1080:128,100,h
+1170:2,100,h
+1212:128,100,h
+1270:128,222,h
+1396:128,100,h
+1502:128,100                 # destination: the enemy headquarters
+1802:86,118,h                # DEPLOY UNIT: 3. WARREN
+1832:86,118
+2002:110,28
+2202:128,100
+2402:64,175
+2602:128,100
+2902:86,118,h
+2932:86,118
+3102:110,28
+3302:128,100
+3502:64,175
+3702:128,100
+4002:86,118,h
+4032:86,118
+4202:110,28
+4402:128,100
+4602:64,175
+4802:128,100
+5102:86,118,h
+5132:86,118
+5302:110,28
+5502:128,100
+5702:64,175
+5902:128,100
+6202:86,118,h
+6232:86,118
+6402:110,28
+6602:128,100
+6802:64,175
+7002:128,100
+7302:200,200,r               # closes the menu row
+# --- battles: message pages; command bar (right click) -> TACTICS -> LEADER, TAROT CARD -> card -> use (OGRE-152) ---
+9310:90,175
+13060:90,175
+17410:90,175
+21160:90,175
+24610:90,175
+28360:90,175
+29710:90,175
+30002:200,200,r              # open the command bar (a click outside the fight's wait is lost, so it is repeated)
+30026:200,200,r
+30050:120,118                # TACTICS
+30200:48,60                  # LEADER
+30320:104,118                # TAROT CARD
+30470:80,36                  # the first card of the list
+30620:80,36                  # the card is shown: use it
+33778:90,175
+34070:200,200,r
+34094:120,118
+34244:48,60
+34364:104,118
+34514:80,36
+34664:80,36
+36622:90,175
+36772:91,191
+37222:90,175
+37514:200,200,r
+37538:200,200,r
+37562:120,118
+37712:48,60
+37832:104,118
+37982:80,36
+38132:80,36
+41590:90,175
+41882:200,200,r
+41906:200,200,r
+41930:120,118
+42080:48,60
+42200:104,118
+42350:80,36
+42500:80,36
+45208:90,175
+45350:200,200,r
+49432:90,175
+49574:200,200,r
+52906:90,175
+53048:200,200,r
+57130:90,175
+57272:200,200,r
+60754:90,175
+60904:91,191
+61054:90,175
+61204:91,191
+61354:90,175
+61504:91,191
+61654:90,175
+61946:200,200,r
+61970:120,118
+62120:48,60
+62240:104,118
+62390:80,36
+62540:80,36
+65698:90,175
+65840:200,200,r
+68572:90,175
+68722:91,191
+# --- stage 2 clear: Congratulations (no input), DATA SAVE, the world map ---------------------------------
+72882:128,130                # DATA SAVE: slot 1
+73662:128,100,r              # world map: right click closes the menu row
+"""
 
-def expand(text=ROUTE):
+
+def expand(text=ROUTE, offset=0):
     out = []
     for line in text.splitlines():
         line = line.split("#", 1)[0].strip()
@@ -259,9 +381,9 @@ def expand(text=ROUTE):
         if "-" in frames:
             span, step = frames.split("/")
             a, b = span.split("-")
-            out += ["%d:%s" % (f, pos) for f in range(int(a), int(b), int(step))]
+            out += ["%d:%s" % (f + offset, pos) for f in range(int(a), int(b), int(step))]
         else:
-            out.append("%s:%s" % (frames, pos))
+            out.append("%d:%s" % (int(frames) + offset, pos))
     return out
 
 
@@ -276,11 +398,14 @@ CLEAR_FRAMES = (76873, 141747)  # `05:A4D5` fires here; the screen then shows Co
 WINDOW_FRAME = 83181            # stage-1 map: the leader's unit window is open
 STAGE0_FRAMES = 82000           # past the stage-0 clear, DATA SAVE and the stage-1 selection (for stage-0 checks)
 LAST_FRAME = 146500             # the stage-2 map
+BATTLE2_FRAME = 29990           # stage 2 (ROUTE2 frames): a fight, just before the command bar is first opened
+CLEAR2_FRAME = 68735            # stage 2: `05:A4D5` fires here
+LAST2_FRAME = 74900             # stage 2: the world map after DATA SAVE
 
 
-def command(exe, install, out, shots=(), frames=LAST_FRAME, extra=()):
+def command(exe, install, out, shots=(), frames=LAST_FRAME, extra=(), clicks=None):
     cmd = [exe, "--data", install, "--user", os.path.join(out, "user"), "--no-sram", "--no-mods", "--headless", str(frames)]
-    for c in expand():
+    for c in expand() if clicks is None else clicks:
         cmd += ["--click", c]
     for f, name in shots:
         cmd += ["--shot", "%d:%s" % (f, os.path.join(out, name))]
@@ -289,18 +414,21 @@ def command(exe, install, out, shots=(), frames=LAST_FRAME, extra=()):
     return cmd + list(extra)
 
 
-def run(exe, install, out, shots=(), frames=LAST_FRAME, extra=()):
-    cmd = command(exe, install, out, shots, frames, extra)
+def run(exe, install, out, shots=(), frames=LAST_FRAME, extra=(), clicks=None):
+    cmd = command(exe, install, out, shots, frames, extra, clicks)
     return subprocess.run(cmd, capture_output=True, text=True, timeout=1200).stderr
 
 
 if __name__ == "__main__":
     if len(sys.argv) == 1:
-        print("\n".join(expand()))
+        print("\n".join(expand() + expand(ROUTE2, LAST_FRAME)))
     else:
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
-            err = run(sys.argv[1], sys.argv[2], tmp)
+            err = run(sys.argv[1], sys.argv[2], tmp, frames=LAST_FRAME + LAST2_FRAME,
+                      clicks=expand() + expand(ROUTE2, LAST_FRAME))
             for what, addr, need in CHECKPOINTS:
+                if addr == "05:A4D5":       # stage 2 as well
+                    what, need = "stage clear: Congratulations (stages 0, 1 and 2)", need + 1
                 n = err.count("call %s " % addr)
                 print("%-50s %s x%d (need %d)" % (what, addr, n, need))

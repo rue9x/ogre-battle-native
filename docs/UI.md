@@ -31,7 +31,7 @@ input, **gap** = still keyboard / pad only.
 | "Congratulations" stage-clear screen (bonus money) | stage clear, same route | no input: timer driven (`05:A4D5` at 15658, ending script `05:C132` at 16862 with no input, clicks or pad) | same method |
 | Credits (staff roll) and copyright screen | after the ending script (`05:C832`) | no input: timer driven | per-frame `--hash` of `credits.state`, 3000 frames, with and without clicks: identical |
 | Last screen ("Chaos Frame / Conquest", Tarot card) | after the copyright screen, about 12000 frames after the credits start | no input: the game waits forever here (no reset in 100000 frames; A, B, START, X, Y, SELECT held for 60 frames do nothing). Reset the console to leave. The loop is `05:A4AB` (wait one frame via `05:A898`, repeat); a left click requests a soft reset (CPU, PPU, APU, timing restart at the reset vector; WRAM and the save file kept), which runs the boot screens and the title again (`src/game/final_screen.c`) | `final.state`: right and middle clicks leave the per-frame hash unchanged; a left click reaches the title setup `05:AD4F` again (CTest `final_screen`) |
-| Stages 0 and 1 played to their stage clears, then on to the stage-2 map | `tools/stage_route.py` (cold boot, 146500 frames, `--click` only; CTest `stage_clear_mouse`) | mouse: unit window (MOVE icon), march destination on the map, "unit / town" choice box, town and temple scripts, Warren's boss meetings, the battle, the stage clear, DATA SAVE, the stage selection and, in stage 1, DEPLOY UNIT, battles and the boss (see "Playing a stage by mouse"). Fixed on the way: the town info plaque (`05:CE48`, `prompts.c`, new) closes on a click; the "Do you wish to pull a card?" / "keep this card?" boxes took clicks at the wrong place (`text_engine.c`: rows of a box drawn over the zoomed-in town count from the scene's text origin); the map cursor now registers its click target owner (`world_map.c`) | the run reaches `05:B801` (town) 3 times, `05:B881` (boss meeting) 4 times, `05:B8A6` (after the battle round) and `05:A4D5` (Congratulations) twice; the test also checks a screenshot of both Congratulations screens (orange text pixels), the unit window on a screenshot of the stage-1 map, and at the end `$15FC` = 2, `$1723` = 1 and `$1724` = 1. Screens checked by eye on screenshots: unit window, march, town plaque, "You liberated", card questions, Warren's pages, Lans (`Lans:My name is Lans...`), the battle, bonus money |
+| Stages 0 and 1 played to their stage clears, then on to the stage-2 map (stage 2: see "Playing a stage by mouse") | `tools/stage_route.py` (cold boot, 146500 frames, `--click` only; CTest `stage_clear_mouse`) | mouse: unit window (MOVE icon), march destination on the map, "unit / town" choice box, town and temple scripts, Warren's boss meetings, the battle, the stage clear, DATA SAVE, the stage selection and, in stage 1, DEPLOY UNIT, battles and the boss (see "Playing a stage by mouse"). Fixed on the way: the town info plaque (`05:CE48`, `prompts.c`, new) closes on a click; the "Do you wish to pull a card?" / "keep this card?" boxes took clicks at the wrong place (`text_engine.c`: rows of a box drawn over the zoomed-in town count from the scene's text origin); the map cursor now registers its click target owner (`world_map.c`) | the run reaches `05:B801` (town) 3 times, `05:B881` (boss meeting) 4 times, `05:B8A6` (after the battle round) and `05:A4D5` (Congratulations) twice; the test also checks a screenshot of both Congratulations screens (orange text pixels), the unit window on a screenshot of the stage-1 map, and at the end `$15FC` = 2, `$1723` = 1 and `$1724` = 1. Screens checked by eye on screenshots: unit window, march, town plaque, "You liberated", card questions, Warren's pages, Lans (`Lans:My name is Lans...`), the battle, bonus money |
 | Army management (shop, items, use and dispose item, equipment, status, formation, stock, class change) | `tools/army_route.py` (cold boot as name `FIRESEAL`, stage 29 map, `--click` only; CTest `army_mouse`). The start state carries one preparation, see below | mouse: the unit on the stage map -> unit window -> a character (the unit info page, `02:D293`, waits at `02:EC3B` / `02:EC3E` and now closes on a click: before, the page never closed and the route stopped there; `prompts.c`) -> BUY ITEM (CURE, amount: wheel up twice with the pointer off the digits, click, "OK?") -> X menu (right click) -> ITEMS -> EQUIP ITEM (SONIC, then DURANDAL: the game swaps) -> SELL ITEM (CURE); USE ITEM and DISPOSE ITEM, see "Army management by mouse only" -> EDIT UNITS (army screen: 8 icons from x=63 here, VIEW STATUS, REMOVE CHARACTER, FORMATION, CHANGE CLASS, CHANGE LEADER, ERASE CHARACTER) | the route is checked in the game's RAM at checkpoint frames: money `$1578` (24 bit) -1200 (3 CURE bought with the wheel, pad path checked equal) / +200, item list `$157E` (id, count), equipment list `$F5BC` (SONIC then DURANDAL), stock list `$0F35..` +1 (REMOVE CHARACTER), leader flag `$08FA..` bit 7 moves (CHANGE LEADER), unit member order `$0E82..` changes (FORMATION), one character gone (ERASE CHARACTER), one class id of `$085A..` changes (Maleena MONK 26 -> CLERIC 24), and a routine hit: `02:D293` opens the info page, `02:EC3B` waits about 60 frames, then stops (the click). Shop price 400 / sell price 200 / 5 buy items (CURE, HEAL, BELL, REVIVE, SUMMONS) are the game's own |
 | Town event, temple, recruit screens (stage 0) | the route above: Warren, the two liberated places (cards, tutorials), the hidden Walled City of Zeltenia (Lans, `recruit 01`) | mouse (the pages and yes/no lists use the generic text hooks) | same run |
 | Event screens of stages 1-29, by opcode (`docs/EVENTS.md`; OGRE-74). The screens that take input are the four rows below; every other opcode shows no screen that waits (flags, branches, Goth, Chaos Frame, alignment, `take_item`, pictures and their fades, `hide_*`, `set_unit_sprite`, the music and `nop`s) | scripts of all stages | see the rows | the opcode list and use counts come from the exported listing (`events.txt`) |
@@ -62,7 +62,7 @@ own name-entry codes, found at `04:EDD3` (the typed name is compared with string
 
 `tools/stage_route.py` is the click list of a whole stage-0 run: title, new game, name `A`, the tarot questions and card, the
 world map, the stage-0 map (march, two liberated places, Warren four times, the hidden Walled City of Zeltenia, the boss
-battle), the stage-clear screen, then stage 1 to its clear and on to the stage-2 map (tables below). It prints the `--click` arguments (`tools/stage_route.py`), or runs headless and counts the
+battle), the stage-clear screen, then stage 1 and stage 2 to their clears (tables below). It prints the `--click` arguments (`tools/stage_route.py`), or runs headless and counts the
 checkpoints (`tools/stage_route.py <ogre> <install>`).
 
 From the stage-0 clear to the stage-1 map (OGRE-148), every screen on the way. All of it uses hooks that already existed:
@@ -99,7 +99,28 @@ also checked by eye on screenshots while the route was written.
 | Scene card ("SCENE 3 Revolution") and the stage-2 map | no input / not played | none | `$15FC` = 2 |
 
 Stage 1 needs a unit at the headquarters: an undefended one is taken by the enemy ("The Rebel Base was taken by the
-Empire!") and the game goes back to the world map with the stage not cleared. Playing stage 2 is not covered.
+Empire!") and the game goes back to the world map with the stage not cleared.
+
+Stage 2 to its clear (OGRE-152), `ROUTE2` of `tools/stage_route.py`. Its frames count from the stage-2 map (cold-boot
+frame 146500); the clear is at `05:A4D5`, frame 68735. CTest `stage2_clear_mouse` starts from the save state of that map
+that `stage_clear_mouse` writes into the build directory, so it needs `stage_clear_mouse` to run first (CTest fixture
+`stage2_map`; `ctest -R stage2_clear` runs both). The Lord's unit stays at the headquarters. Six units go to the enemy
+headquarters. The army wears down on the way: a first try without tarot cards (the
+Lord's unit and five others attacking) was lost.
+
+| Screen, in order | Mouse status | Route step | Verified by |
+|---|---|---|---|
+| Map menu row, DEPLOY UNIT, unit list, cost page, "Deploy this Unit?" (six times: LANS, WARREN, PLUM, PAD, HOLLINE, BRUNO) | mouse, existing hooks (as in stage 1) | `128,100,r`, `86,118`, `110,28`, `128,100`, `64,175` | run |
+| Destination of the first unit: edge scroll to the south-west, click on the enemy headquarters | mouse (`world_map.c`) | hovers `2,100`, `128,222`; `128,100` | run |
+| Message pages ("has met with the enemy!", "has finished moving") | mouse (`prompts.c`) | `90,175`, `91,191` | run |
+| Fight: opening the command bar | **fixed** (`battle_menu.c`, second wait state `03:8828`) | `200,200,r` | pad comparison |
+| Command bar: TACTICS and the list (LEADER), TAROT CARD and the card list | mouse, existing hooks | `120,118`, `48,60`, `104,118`, `80,36` | run; card list: pad comparison |
+| The picked tarot card (use / back) | **fixed** (`prompts.c`, `03:CE51`) | `80,36`; right click = back | pad comparison |
+| "Congratulations" | no input | none | `05:A4D5`, screenshot |
+| DATA SAVE, world-map menu row | mouse (`save_slots.c`, `scroll_map.c`) | `128,130`, `128,100,r` | run, `$1725` = 1 |
+
+The route now ends on the world map after the stage-2 clear (`$15FC` = 2, `$1725` = 1). Selecting and playing stage 3 is
+not covered. The ANIMATION icon of the command bar was not checked in this item.
 
 Tips for writing a route of your own:
 
@@ -226,9 +247,12 @@ out the game's pad registers (`$AA`, `$AC`) and, on the title, the idle timer `$
 
 In a fight the wait state `03:86F4` turns a new A press (`$A9` bit 7) into the request "open the bar": when `$0420` is 0 it
 stores 2 there and sound `$66` in `$D6`, then counts the wait timer `$07A2` down (`03:8706`). The bar's own state (`03:CA03`)
-builds the icons once it sees `$0420`. A right click with no bar open writes that same request (`battle_menu.c`,
-hook at `03:86F4`); the icons then take hover and click as before, and a right click with the bar open closes it. Only
-the A press window of `03:86F4` is used, so a right click at any other time is left alone. CTest `battle_menu_mouse`
+builds the icons once it sees `$0420`. A second fight state, `03:8828`, makes the same A test and goes on at `03:883A`
+(OGRE-152: the stage-2 fights run it; before, the pad opened the bar there and the mouse did not). A right click with no
+bar open writes that same request (`battle_menu.c`, hooks at `03:86F4` and `03:8828`); the icons then take hover and
+click as before, and a right click with the bar open closes it. Only the A press windows of these two states are used, so
+a right click at any other time is left alone. A tarot card picked from the list is shown and waits at `03:CE51`: a left
+click uses it (A) and a right click goes back to the list (B) (`prompts.c`, OGRE-152; checked by `stage2_clear_mouse`). CTest `battle_menu_mouse`
 (`ogre.state`, the stage-0 fight, `--auto-dismiss`): the open bar and the Tarot card list after a click on the first icon
 have the same screenshot and the same frame hashes as the pad (A, A), apart from the frames of the input itself; with no
 input there is no bar.

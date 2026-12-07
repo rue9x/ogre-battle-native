@@ -28,6 +28,8 @@ static const Prompt PROMPTS[] = {
     {0x02, 0xEC3E, 0xEC62, 0xEC5C, "unit info window: next unit / close"},
     // generic "wait for a button" in the text engine (mask in $126B); answer in $126D
     {0x00, 0xE73C, 0xE751, 0xE751, "text window: wait for OK / back", 0x126D, 0x00, 0xFF},
+    // battle: the tarot card picked from the command bar is shown: A ($A9) uses it, B ($AA) goes back to the list
+    {0x03, 0xCE51, 0xCE6E, 0xCE55, "battle tarot card: use / back"},
 };
 
 static int prompt_poll(const Prompt *p) {
@@ -49,7 +51,8 @@ PROMPT_HOOK(3)
 PROMPT_HOOK(4)
 PROMPT_HOOK(5)
 PROMPT_HOOK(6)
-static int (*const PROMPT_HOOKS[])(void) = {prompt_hook_0, prompt_hook_1, prompt_hook_2, prompt_hook_3, prompt_hook_4, prompt_hook_5, prompt_hook_6};
+PROMPT_HOOK(7)
+static int (*const PROMPT_HOOKS[])(void) = {prompt_hook_0, prompt_hook_1, prompt_hook_2, prompt_hook_3, prompt_hook_4, prompt_hook_5, prompt_hook_6, prompt_hook_7};
 
 void prompts_install(void) {
     for (unsigned i = 0; i < sizeof PROMPTS / sizeof PROMPTS[0]; i++)
