@@ -15,11 +15,14 @@ checkpoint frame (the route is run up to that frame, WRAM is dumped) or by a rou
   pages     with a stock of 50 characters (three pages) a click low in the panel of page 2 opens it like the pad's RIGHT, A
   add       ADD CHARACTER by clicks: unit 2 gets the character back (members `$0E82..`, stock `$0F35..`), equal to the
             same add with the pad; a right click at each of its steps leaves the same state as B
+  use       USE ITEM (STR on a character) by clicks equals the pad: item list, characters, screen; a right click at
+            each step equals B
+  dispose   DISPOSE ITEM (2 STR, wheel) likewise
   formation the unit member order `$0E82..` changes
   class     exactly one class id of `$085A..` changes
   leader    CHANGE LEADER by clicks: the leader flag (bit 7 of `$08FA..`) moves to another character of unit 2; roster
             and flags equal the pad's; a right click at each step from the unit pick leaves the same state as B
-About 3 minutes interpreted.
+About 5 minutes interpreted.
 """
 import os
 import re
@@ -186,6 +189,65 @@ with tempfile.TemporaryDirectory() as out:
         len(stock(w_before)), len(stock(w_click)), gone), len(stock(w_click)) == 49 and len(gone) == 1)
     check("pages: unit 2 has one more member", w_click[0x0E83:0x0EA4] != w_before[0x0E83:0x0EA4])
     check("pages: the click route gives the same roster, stock and screen as the pad", screen(w_click) == screen(w_pad))
+
+    # USE ITEM and DISPOSE ITEM: from the same state, clicks and pad must leave the same items, characters and screen;
+    # a right click at any step must equal B there
+    rows = {a: army_route.build_item_state(exe, inst, out, state, a) for a in (False, True)}
+
+    def from_items(items, frames, clicks=(), script=()):
+        dump, shot = os.path.join(out, "w.bin"), os.path.join(out, "item.png")
+        cmd = [exe, "--data", inst, "--user", os.path.join(out, "user"), "--no-sram", "--no-mods", "--headless",
+               str(frames), "--load-state", items, "--dump-wram", dump, "--shot", "%d:%s" % (frames - 1, shot)]
+        for c in clicks:
+            cmd += ["--click", c]
+        if script:
+            sp = os.path.join(out, "pad.txt")
+            with open(sp, "w") as fh:
+                fh.write("\n".join(script) + "\n")
+            cmd += ["--script", sp]
+        subprocess.run(cmd, capture_output=True, text=True, timeout=1200)
+        with open(dump, "rb") as fh, open(shot, "rb") as sh:
+            return fh.read(), sh.read()
+
+    def pad(steps, cancel=None):
+        return ["%d %d %s" % (SETTLE + int(l.split()[0]), SETTLE + int(l.split()[1]), l.split()[2])
+                for l in army_route.step_script(steps, cancel)]
+
+    def army(w):
+        """item list, character arrays ($0700..: HP, class, ...), strength / agility / intelligence and equipment"""
+        return bytes(w[0x157E:0x15FA]), bytes(w[0x085A:0x0F35]), bytes(w[0xF24C:0xF5E0])
+
+    for name, items, steps, done, left in (
+            ("use", rows[False], army_route.USE_STEPS, army_route.USE_DONE, 2),
+            ("use (army screen)", rows[True], army_route.USE_ARMY_STEPS, army_route.USE_ARMY_DONE, 2),
+            ("dispose", rows[False], army_route.DISPOSE_STEPS, army_route.DISPOSE_DONE, 1)):
+        w_before, _ = from_items(items, SETTLE)
+        end = SETTLE + done
+        w_click, p_click = from_items(items, end, army_route.step_clicks(SETTLE, steps))
+        w_pad, p_pad = from_items(items, end, script=pad(steps))
+        check("%s: %d of 3 STR are left (clicks %s, pad %s)" % (name, left, inventory(w_click).get(159),
+              inventory(w_pad).get(159)), inventory(w_click).get(159) == left and inventory(w_pad).get(159) == left)
+        up = [(i, w_before[0xF24C + i], w_click[0xF24C + i]) for i in range(100) if w_before[0xF24C + i] != w_click[0xF24C + i]]
+        if left == 2:
+            check("%s: one character's strength went up (%s)" % (name, up), len(up) == 1 and up[0][2] > up[0][1])
+        else:
+            check("dispose: no character changed", army(w_click)[1:] == army(w_before)[1:])
+        check("%s: clicks and pad give the same items and characters" % name, army(w_click) == army(w_pad))
+        check("%s: clicks and pad end on the same screen" % name, p_click == p_pad)
+        for i, (_, key, _) in enumerate(steps):
+            wc, pc = from_items(items, end, army_route.step_clicks(SETTLE, steps, i))
+            wp, pp = from_items(items, end, script=pad(steps, cancel=i))
+            check("%s: right click at step %d (%s) is the same as B" % (name, i, key),
+                  army(wc) == army(wp) and pc == pp)
+
+    # the army screen's unit picker reads input once every 5 frames: a lone right click must land at every phase
+    for k in range(5):
+        steps = army_route.USE_ARMY_STEPS[:4] + [(280 + k, "B", [(280 + k, 128, 100, "r")])]
+        end = SETTLE + 400
+        wc, pc = from_items(rows[True], end, army_route.step_clicks(SETTLE, steps))
+        wp, pp = from_items(rows[True], end, script=pad(steps))
+        check("use (army screen): a right click %d frames later still leaves the unit picker" % k,
+              army(wc) == army(wp) and pc == pp)
 
     wb = at("before_formation")
     wa = at("formed")

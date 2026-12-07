@@ -166,6 +166,67 @@ CHANGE_LEADER_STEPS = [
 CHANGE_LEADER_DONE = 260 + 100
 
 
+# USE ITEM and DISPOSE ITEM (OGRE-143). Same step format as ADD_STEPS. They start with the item icon row of the map's X menu
+# up, the pointer on EQUIP ITEM, and the item list `$157E` set to ITEM_LIST (build_item_state). Row 3 of the list is STR.
+ITEM_LIST = ((157, 2), (158, 2), (159, 3), (166, 2))   # (id, count): PROMOTE, HP, STR, HEAL
+USE_STEPS = [
+    (0, "LEFT", [(0, 87, 118, "h")]),                        # USE ITEM icon
+    (20, "A", [(20, 87, 118, "")]),                          # open: the item list
+    (150, "DOWN", []),
+    (170, "DOWN", [(170, 100, 60, "h")]),                    # STR
+    (190, "A", [(190, 100, 60, "")]),
+    (280, "A", [(280, 128, 100, "")]),                       # "Please choose a unit." closes
+    (350, "A", [(340, 126, 108, "h"), (350, 126, 108, "")]),  # the unit on the map: its window
+    (450, "A", [(450, 104, 63, "")]),                        # the hand appears in the window
+    (500, "LEFT", [(500, 104, 63, "h")]),                    # a character that is not the leader
+    (550, "A", [(550, 104, 63, "")]),                        # use it: "STR UP!", then the item list again
+    (800, "B", [(800, 128, 100, "r")]),                      # leave the item list
+]
+USE_DONE = 800 + 150
+DISPOSE_STEPS = [
+    (0, "RIGHT", [(0, 119, 118, "h")]),
+    (20, "RIGHT", [(20, 135, 118, "h")]),                    # DISPOSE ITEM icon
+    (40, "A", [(40, 135, 118, "")]),                         # open: the item list
+    (170, "DOWN", []),
+    (190, "DOWN", [(190, 100, 60, "h")]),                    # STR
+    (210, "A", [(210, 100, 60, "")]),                        # "How many will you throw away?" 01
+    (310, "DOWN", [(310, 128, 100, "u")]),                   # 02 (pad: down = more; mouse: wheel up)
+    (340, "A", [(340, 66, 176, "")]),                        # the amount
+    (440, "A", [(430, 64, 176, "h"), (440, 64, 176, "")]),   # "Are you sure?" Yes
+    (560, "B", [(560, 128, 100, "r")]),                      # leave the item list
+]
+DISPOSE_DONE = 560 + 150
+# the same USE from the army screen (EDIT UNITS, its ITEM icon): the unit is picked in the unit picker, not on the map
+# Here the row opens on USE ITEM already (no LEFT), and the unit picker opens without a message.
+USE_ARMY_STEPS = USE_STEPS[1:5] + [
+    (350, "DOWN", [(350, 30, 115, "h")]),                    # unit 2
+    (370, "A", [(370, 30, 115, "")]),                        # its character list, with the status page
+    (470, "LEFT", [(470, 24, 58, "h")]),                     # a character that is not the leader
+    (490, "A", [(490, 24, 58, "")]),                         # use it
+    (750, "B", [(750, 128, 100, "r")]),
+]
+USE_ARMY_DONE = 750 + 150
+ITEM_STATE_FRAME = 200   # of the start state: X menu (right click), item list poked, ITEMS
+
+
+def build_item_state(exe, inst, out, state, army=False):
+    """From the start state: the item icon row with ITEM_LIST in the army's items, opened from the map's X menu (ITEMS)
+    or, with `army`, from the army screen (X menu, EDIT UNITS, ITEM). Returns the state file."""
+    path = os.path.join(out, "items-army.state" if army else "items.state")
+    clicks = ["10:128,100,r"]
+    clicks += ["100:119,118", "260:183,117,h", "280:183,117"] if army else ["100:103,118"]
+    frame = ITEM_STATE_FRAME + (200 if army else 0)
+    cmd = [exe, "--data", inst, "--user", os.path.join(out, "user"), "--no-sram", "--no-mods", "--headless",
+           str(frame + 5), "--load-state", state, "--save-state", "%d:%s" % (frame, path)]
+    for c in clicks:
+        cmd += ["--click", c]
+    for i, (item, count) in enumerate(ITEM_LIST):
+        cmd += ["--poke16", "50:%X=%d" % (0x157E + 2 * i, item | count << 8)]
+    subprocess.run(cmd, capture_output=True, text=True, timeout=1200)
+    return path
+
+
+
 def step_clicks(base, steps, cancel=None):
     """Click events of `steps` from frame `base`; with `cancel` = step index, that step is a right click instead."""
     out = []

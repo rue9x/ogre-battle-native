@@ -11,7 +11,10 @@ static int mouse_x = -1, mouse_y = -1;
 static int click_pending;
 static int click_x, click_y;
 static UiClick click_button;
-static int click_age; // frames since the click; unclaimed clicks expire
+// Unclaimed clicks expire after this many further frames. The slowest input loop, the unit picker (02:AEE1),
+// reads once every 5 frames, so a shorter life drops clicks there.
+#define CLICK_LIFETIME 4
+static int click_age; // frames since the click
 // Unclaimed wheel steps expire too, but later than clicks: a screen may be busy redrawing for
 // several frames after each step (the number prompt reprints its text), and a quick flick of the
 // wheel should still land.
@@ -42,7 +45,7 @@ void ui_mouse_wheel(int steps) {
 
 void ui_end_frame(void) {
     if (motion_age < (1 << 30)) motion_age++;
-    if (click_pending && ++click_age > 2) click_pending = 0;
+    if (click_pending && ++click_age > CLICK_LIFETIME) click_pending = 0;
     if (wheel_steps && ++wheel_age > WHEEL_LIFETIME) wheel_steps = 0;
 }
 
