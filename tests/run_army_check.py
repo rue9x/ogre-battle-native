@@ -21,7 +21,8 @@ checkpoint frame (the route is run up to that frame, WRAM is dumped) or by a rou
   formation the unit member order `$0E82..` changes
   class     exactly one class id of `$085A..` changes
   world     VIEW STATUS, REMOVE CHARACTER, FORMATION and CHANGE LEADER on the army screen of the world-map scroll menu
-            (no unit deployed), with 8 icons and with 7 (empty stock): clicks equal the pad; right click equals B
+            (no unit deployed), with 8 icons and with 7 (empty stock): clicks equal the pad; right click equals B.
+            ERASE CHARACTER likewise (unit, Unit Leader refusal, stock), right click at each step in both
   deployed  a unit that is out on the stage map ("OUT") cannot be picked for REMOVE CHARACTER, by click as by pad
   leader    CHANGE LEADER by clicks: the leader flag (bit 7 of `$08FA..`) moves to another character of unit 2; roster
             and flags equal the pad's; a right click at each step from the unit pick leaves the same state as B
@@ -391,6 +392,46 @@ with tempfile.TemporaryDirectory() as out:
                 wp, pp = from_items(items, end, script=pad(steps, cancel=i))
                 check("%s: right click at step %d (%s) is the same as B" % (name, i, steps[i][1]),
                       roster(wc) == roster(wp) and pc == pp)
+
+    # ERASE CHARACTER on the same screen: a character of unit 2, its leader (refused) and, with 8 icons only (7 means an
+    # empty stock), a character of the stock. Army data and screen equal the pad's; so does a right click at each step
+    # from the icon, compared with B there
+    for seven, flow in ((s, f) for s in (False, True) for f in ("erase", "erase leader", "erase stock")
+                        if not (s and f == "erase stock")):
+        name = "world %d icons, %s" % (7 if seven else 8, flow)
+        steps, done = army_route.world_flow(flow, seven)
+        items, end = world[seven], SETTLE + done
+        w_before, _ = from_items(items, SETTLE)
+        w_click, p_click = from_items(items, end, army_route.step_clicks(SETTLE, steps))
+        w_pad, p_pad = from_items(items, end, script=pad(steps))
+        check("%s: clicks and pad give the same army data" % name, army_data(w_click) == army_data(w_pad))
+        check("%s: clicks and pad end on the same screen" % name, p_click == p_pad)
+        gone = members(w_before) - members(w_click)
+        if flow == "erase leader":
+            check("%s: no army data changed" % name, army_data(w_click) == army_data(w_before))
+            shown = SETTLE + steps[-2][0] - 10     # "You cannot erase a Unit Leader." is up
+            _, mc = from_items(items, shown, army_route.step_clicks(SETTLE, steps[:-2]))
+            _, mp = from_items(items, shown, script=pad(steps[:-2]))
+            check("%s: the same refusal message, closed by the click" % name, mc == mp and mc != p_click)
+        else:
+            check("%s: one character is gone from the %s (id %s)" % (
+                name, "stock" if "stock" in flow else "unit", sorted(gone)),
+                sum(gone.values()) == 1 and not members(w_click) - members(w_before) and
+                (len(stock(w_click)) == len(stock(w_before)) - 1) == ("stock" in flow))
+        # the stock panel shows where the pointer clicked it; a unit panel under the pointer takes the picker's cursor
+        panel = (200, 40) if flow == "erase stock" else (30, 115)
+        first = next(i for i, step in enumerate(steps) if step[1] == "A")
+        for i in range(first, len(steps) - 1):     # the last step is the right click that closes the list
+            if not steps[i][2]:
+                continue
+            clicks, script = army_route.step_clicks(SETTLE, steps, i, panel), pad(steps, cancel=i)
+            if flow != "erase leader" and i == len(steps) - 2:     # No at the question: close the list too
+                clicks += army_route.step_clicks(SETTLE, steps[-1:])
+                script += pad(steps[-1:])
+            wc, pc = from_items(items, end, clicks)
+            wp, pp = from_items(items, end, script=script)
+            check("%s: right click at step %d (%s) is the same as B" % (name, i, steps[i][1]),
+                  army_data(wc) == army_data(wp) == army_data(w_before) and pc == pp)
 
     # the stage map's army screen: unit 1 is deployed ("OUT") and cannot be picked, by click as by pad
     steps = army_route.OUT_UNIT_STEPS

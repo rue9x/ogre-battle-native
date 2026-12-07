@@ -163,7 +163,10 @@ from the unit pick. A unit panel under the pointer takes the picker's cursor, so
 leave another unit highlighted than B does. `army_mouse` also checks that a click on a deployed ("OUT") unit does what
 the pad's A does there: nothing.
 
-ERASE CHARACTER was checked on the stage-map army screen only.
+ERASE CHARACTER is covered on both army screens. On the world map `world_flow` runs "erase" (a character of unit 2),
+"erase leader" (the Unit Leader refusal) with 8 and 7 icons, and "erase stock" with 8 (7 icons means an empty stock).
+CTest `army_mouse` compares army data `$0800..$0F90` and screen with the pad run, and a right click with B at each step
+from the icon. It needed no new hook.
 
 ## Saving and loading by mouse
 

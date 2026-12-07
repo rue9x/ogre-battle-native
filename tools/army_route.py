@@ -283,13 +283,23 @@ def click_step(t, key, x, y):
     return (t, key, [(t - 10, x, y, "h"), (t, x, y, "")])
 
 
+def shift(steps, d):
+    return [(t + d, key, [(f + d, x, y, k) for f, x, y, k in cl]) for t, key, cl in steps]
+
+
 def world_flow(name, seven=False):
-    """(steps, frames until done) of VIEW STATUS, REMOVE CHARACTER, FORMATION or CHANGE LEADER on that screen."""
+    """(steps, frames until done) of VIEW STATUS, REMOVE CHARACTER, FORMATION, CHANGE LEADER or ERASE CHARACTER
+    ("erase", "erase stock", "erase leader") on that screen."""
+    command_name = name.split()[0]
     icons = [i for i in ICONS if not (seven and i == "add")]
-    n, x = icons.index(name), (79 if seven else 71) + 16 * icons.index(name)
+    n = icons.index(command_name)
+    x = (79 if seven else 71) + 16 * n
     steps = [(20 * i, "RIGHT", []) for i in range(n)]
     o = 20 * n + 10
     steps.append(click_step(o, "A", x, 117))                 # the icon: the unit picker
+    if name == "erase stock":                                # the stage map's steps after its icon (ERASE_ICON_STEPS)
+        d = o - ERASE_ICON_STEPS[-1][0]
+        return steps + shift(ERASE_STOCK_STEPS[len(ERASE_ICON_STEPS):], d), ERASE_STOCK_DONE + d
     if name == "formation":                                  # unit 5
         steps += [(o + 90, "DOWN", []), (o + 110, "RIGHT", [(o + 110, 120, 120, "h")]), (o + 130, "A", [(o + 130, 120, 120, "")])]
         t = o + 230
@@ -307,6 +317,16 @@ def world_flow(name, seven=False):
         steps += [(t, "LEFT", [(t, 24, 58, "h")]), (t + 100, "B", [(t + 100, 128, 100, "r")]),
                   (t + 160, "B", [(t + 160, 128, 100, "r")])]
         return steps, t + 260
+    if name == "erase":                                      # the lower character of the left column
+        steps += [(t, "LEFT", []), (t + 20, "DOWN", [(t + 20, 24, 71, "h")]), (t + 40, "A", [(t + 40, 24, 71, "")]),
+                  click_step(t + 160, "A", 64, 191),         # "... permanently erased. Is that OK?" Yes
+                  (t + 280, "B", [(t + 280, 128, 100, "r")])]   # close the list: the roster is stored
+        return steps, t + 380
+    if name == "erase leader":                               # the unit's leader: "You cannot erase a Unit Leader."
+        steps += [(t, "RIGHT", [(t, 56, 58, "h")]), (t + 20, "A", [(t + 20, 56, 58, "")]),
+                  (t + 140, "A", [(t + 140, 128, 100, "")]),    # the message closes
+                  (t + 260, "B", [(t + 260, 128, 100, "r")])]
+        return steps, t + 360
     if name == "remove":
         steps += [(t, "LEFT", [(t, 24, 58, "h")]), (t + 20, "A", [(t + 20, 24, 58, "")]),
                   click_step(t + 120, "A", 64, 176)]         # "Are you sure?" Yes
