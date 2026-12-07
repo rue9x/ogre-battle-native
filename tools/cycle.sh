@@ -14,4 +14,9 @@ cd "$repo" || exit 2
     echo "=== cycle $(date -Is)"
     claude -p "$(cat tools/cycle_prompt.md)" --model "${OGRE_CYCLE_MODEL:-opus}" --permission-mode auto 2>&1 | tail -20
 } >>"$state/cycle.log"
+# A cycle that finds the release ready creates the pause file: tell the owner once.
+if [ -f "$state/paused" ] && [ ! -f "$state/paused.notified" ]; then
+    notify-send -u critical "OGRE" "Release ready: draft release v1.0.0 waits for you. Cycles are paused." 2>/dev/null
+    touch "$state/paused.notified"
+fi
 tail -20 "$state/cycle.log"
