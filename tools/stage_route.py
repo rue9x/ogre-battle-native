@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A whole stage played by mouse only (OGRE-66): from a cold boot through stage 0 to the stage-1 map (OGRE-148).
+"""Stages played by mouse only: from a cold boot through stage 0 (OGRE-66) and stage 1 (OGRE-148, OGRE-149).
 
 usage: stage_route.py                  print the --click arguments (one per line, "F:x,y[,r|m|h]")
        stage_route.py <ogre> <install> run the route headless and report the checkpoints
@@ -23,7 +23,11 @@ How the stage is won (event flags in docs/EVENTS.md, script S88E4 and the town s
   (Lans joins, flag 214), then Warren once more: the boss battle, and the stage is cleared.
 
 After the clear: "Congratulations" (no input), DATA SAVE (click a slot), the world map (right click closes the menu
-row, click on stage 1), the scene card (no input), the stage-1 map (headquarters, "unit" icon, unit window).
+row, click on stage 1), the scene card (no input), the stage-1 map.
+
+Stage 1: Lans's unit guards the headquarters (without a guard the enemy takes it and the stage is lost), the leader's
+unit and three more units march to the enemy headquarters; the battles are automatic. The boss falls, then
+"Congratulations", DATA SAVE, the world map and the stage-2 selection.
 """
 import os
 import subprocess
@@ -187,8 +191,61 @@ ROUTE = """
 78400:128,130                # DATA SAVE: slot 1 (a right click leaves without saving)
 79000:128,100,r              # world map: right click closes the menu row
 79200:200,122                # click on stage 1 (Sharom); the "SCENE 2 Rally" card advances by itself
-81000:128,106                # stage-1 map: the headquarters, where the unit stands; the "unit / town" choice box
-81200:118,121                # the unit icon: the unit window opens
+# --- stage 1: a guard unit (Lans) is deployed to the headquarters (OGRE-149) ---------------------------------------
+80921:128,100,r              # map menu row
+81021:86,118,h
+81051:86,118                 # DEPLOY UNIT
+81221:110,28                 # 2. LANS in the unit list
+81421:128,100                # "It will cost 2410 Goth"
+81621:64,175                 # "Deploy this Unit?" YES
+81901:128,106                # destination: the headquarters itself
+82201:200,200,r              # closes the menu row; the map runs again
+82401:91,191                 # "Return LANS's unit to the base?" NO
+82601:128,106                # "has finished moving" closes
+# --- the leader's unit marches to the enemy headquarters in the north-west ------------------------------------------
+82921:128,106                # the headquarters: "unit / unit / town" choice box
+83101:112,121                # first icon: the leader's unit, its window opens
+83221:109,118                # MOVE
+83301:105,60                 # terrain plaque closes
+83401:2,100,h                # edge scroll: left, left, up, left
+83431:128,100,h
+83491:2,100,h
+83521:128,100,h
+83581:128,2,h
+83611:128,100,h
+83671:2,100,h
+83721:128,100,h
+83811:133,65,h
+83841:133,65                 # destination: the enemy headquarters
+# --- three more units are deployed straight at the enemy headquarters ------------------------------------------------
+84121:128,100,r              # map menu row
+84221:86,118,h
+84251:86,118                 # DEPLOY UNIT
+84421:110,28                 # 3. WARREN
+84621:128,100                # cost
+84821:64,175                 # YES
+85101:133,65                 # destination: the enemy headquarters
+85401:86,118,h
+85431:86,118                 # DEPLOY UNIT
+85601:110,28                 # 4. PLUM
+85801:128,100                # cost
+86001:64,175                 # YES
+86301:133,65                 # destination: the enemy headquarters
+86601:86,118,h
+86631:86,118                 # DEPLOY UNIT
+86801:110,28                 # 5. PAD
+87001:128,100                # cost
+87201:64,175                 # YES
+87501:133,65                 # destination: the enemy headquarters
+87801:200,200,r              # closes the menu row
+# --- battles on the way and the boss: automatic; only message pages and NO answers need clicks -----------------------
+88401-141701/100:90,175
+88451-141701/100:91,191
+# --- stage 1 clear: Congratulations (no input), DATA SAVE, the world map, stage 2 ------------------------------------
+144201:128,130               # DATA SAVE: slot 1
+144801:128,100,r             # world map: right click closes the menu row
+145401:184,132,h
+145501:184,132               # click on stage 2; the "SCENE 3 Revolution" card advances by itself
 """
 
 
@@ -212,11 +269,13 @@ def expand(text=ROUTE):
 CHECKPOINTS = [
     ("a unit enters a town (town script)", "05:B801", 3),
     ("a unit meets boss Warren (boss-meeting script)", "05:B881", 4),
-    ("battle round over (stage_script2)", "05:B8A6", 1),
-    ("stage clear: Congratulations", "05:A4D5", 1),
+    ("battle round over (stage_script2)", "05:B8A6", 2),
+    ("stage clear: Congratulations (stages 0 and 1)", "05:A4D5", 2),
 ]
-CLEAR_FRAME = 76873   # `05:A4D5` fires here; the screen then shows Congratulations for a few hundred frames
-LAST_FRAME = 82000
+CLEAR_FRAMES = (76873, 141747)  # `05:A4D5` fires here; the screen then shows Congratulations for a few hundred frames
+WINDOW_FRAME = 83181            # stage-1 map: the leader's unit window is open
+STAGE0_FRAMES = 82000           # past the stage-0 clear, DATA SAVE and the stage-1 selection (for stage-0 checks)
+LAST_FRAME = 146500             # the stage-2 map
 
 
 def command(exe, install, out, shots=(), frames=LAST_FRAME, extra=()):

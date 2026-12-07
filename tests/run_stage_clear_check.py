@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
-"""Stage 0 cleared, and stage 1 started, with the mouse only (OGRE-66, OGRE-148). Usage: run_stage_clear_check.py <ogre-exe> <install-dir>
+"""Stages 0 and 1 cleared with the mouse only (OGRE-66, OGRE-148, OGRE-149). Usage: run_stage_clear_check.py <ogre-exe> <install-dir>
 
 Needs a real install (never the ROM); CTest registers it only when OGRE_TEST_INSTALL is set. Plays the new game from a
 cold boot with tools/stage_route.py: only --click events (no --script pad input, no --auto-dismiss), through the title,
-name entry, tarot questions and card, the world map, the stage-0 map (march, towns and temples, Lans at the hidden
-Walled City, the boss meeting and battle), the "Congratulations" stage-clear screen, DATA SAVE, the world map, the
-stage-1 selection and the stage-1 map, where a click on the unit opens its window. Checks:
-  * every checkpoint routine of the route is reached (town scripts, the four boss meetings, the battle round, the
-    stage clear 05:A4D5) and the stage clear screen is on a screenshot (not blank, bright text);
-  * at the end of the run the stage number $15FC is 1, the stage-0 clear flag $1723 is set, and the unit window of
-    the stage-1 map is on a screenshot;
+name entry, tarot questions and card, the world map, stage 0 to its clear, DATA SAVE, stage 1 (unit deployment, marches,
+battles, boss) to its clear, DATA SAVE and the stage-2 selection. Checks:
+  * every checkpoint routine of the route is reached (town scripts, boss meetings, battle rounds, two stage clears
+    05:A4D5) and both stage-clear screens are on screenshots (bright text);
+  * the stage-1 unit window is on a screenshot;
+  * at the end of the run the stage number $15FC is 2 and the clear flags $1723 (stage 0) and $1724 (stage 1) are set;
   * the command line carries clicks only (no --script, --auto-dismiss, --poke16 or --hold16).
-About 100 s interpreted.
+About 6 minutes interpreted.
 """
 import os
 import re
@@ -74,24 +73,25 @@ def png_pixels(path):
 
 
 with tempfile.TemporaryDirectory() as out:
-    shot, window, dump = "clear.png", "window.png", os.path.join(out, "wram.bin")
+    clears = ["clear%d.png" % i for i in range(len(stage_route.CLEAR_FRAMES))]
+    window, dump = "window.png", os.path.join(out, "wram.bin")
     err = stage_route.run(exe, inst, out, extra=["--dump-wram", dump],
-                          shots=[(stage_route.CLEAR_FRAME + 700, shot), (stage_route.LAST_FRAME - 100, window)])
+                          shots=[(f + 700, n) for f, n in zip(stage_route.CLEAR_FRAMES, clears)]
+                          + [(stage_route.WINDOW_FRAME, window)])
     for what, addr, need in stage_route.CHECKPOINTS:
         n = len(re.findall(r"call %s frame" % re.escape(addr), err))
         check("%s (%s): %d, need %d" % (what, addr, n, need), n >= need)
-    m = re.search(r"call 05:A4D5 frame (\d+)", err)
-    check("stage clear before the end of the run", bool(m) and int(m.group(1)) < stage_route.LAST_FRAME - 700)
-    path = os.path.join(out, shot)
-    rows = png_pixels(path) if os.path.exists(path) else None
-    check("stage-clear screenshot was written", rows is not None)
-    if rows:
-        # "YOU COMPLETED THIS MAP." / "BONUS MONEY": orange-yellow text (red and green high, blue low) on a dark map
-        text = sum(1 for row in rows for (r, g, b) in row if r > 200 and g > 140 and b < 90)
-        check("stage-clear screen shows the Congratulations text (%d orange pixels)" % text, text > 150)
+    for stage, name in enumerate(clears):
+        path = os.path.join(out, name)
+        rows = png_pixels(path) if os.path.exists(path) else None
+        check("stage-%d clear screenshot was written" % stage, rows is not None)
+        if rows:
+            # "YOU COMPLETED THIS MAP." / "BONUS MONEY": orange-yellow text (red and green high, blue low) on a dark map
+            text = sum(1 for row in rows for (r, g, b) in row if r > 200 and g > 140 and b < 90)
+            check("stage-%d clear screen shows the Congratulations text (%d orange pixels)" % (stage, text), text > 150)
     wram = open(dump, "rb").read() if os.path.exists(dump) else b""
-    check("stage 1 is being played ($15FC = 1) after stage 0 was cleared ($1723)",
-          len(wram) > 0x1723 and wram[0x15FC] == 1 and wram[0x1723] == 1)
+    check("stage 2 is being played ($15FC = 2) after stages 0 and 1 were cleared ($1723, $1724)",
+          len(wram) > 0x1724 and wram[0x15FC] == 2 and wram[0x1723] == 1 and wram[0x1724] == 1)
     path = os.path.join(out, window)
     rows = png_pixels(path) if os.path.exists(path) else None
     check("stage-1 screenshot was written", rows is not None)
@@ -102,4 +102,5 @@ with tempfile.TemporaryDirectory() as out:
     cmd = stage_route.command(exe, inst, out)
     check("only --click input: no --script, no --auto-dismiss, no --poke", not any(
         a in cmd for a in ("--script", "--auto-dismiss", "--poke16", "--hold16")))
+    check("every click fits the --click limit (4096)", cmd.count("--click") <= 4096)
 sys.exit(1 if fail else 0)

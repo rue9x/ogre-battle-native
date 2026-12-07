@@ -124,7 +124,7 @@ try:
         d = tempfile.mkdtemp(dir=tmp)
         return R.run(exe, os.path.abspath(inst), d, frames=frames, extra=extra)
     trace = ["--trace-call", "05:8971", "--trace-call", "05:AA7F", "--trace-call", "0C:8062", "--trace-call", "04:AAFB"]
-    err = route(R.LAST_FRAME, trace)
+    err = route(R.STAGE0_FRAMES, trace)
     lib = [f for f, a in calls(err, "05:8971")]
     check("liberation: 05:8971 runs once at the stage clear", len(lib) == 1, str(lib))
     f0 = lib[0] if lib else 0
