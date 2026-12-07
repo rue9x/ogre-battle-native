@@ -157,10 +157,7 @@ void cpu_reset(void);
 
 static void power_on(void) {
     mem_init();
-    ppu_reset();
-    apu_reset();
-    timing_reset();
-    cpu_reset();
+    soft_reset();
 }
 
 static void usage(void) {

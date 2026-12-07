@@ -122,6 +122,8 @@ extern uint64_t g_line_base;
 extern uint8_t g_nmi_pending, g_irq_line;
 
 void timing_reset(void);
+void soft_reset(void);          // reset button: CPU, PPU, APU, timing; WRAM and SRAM kept
+void request_soft_reset(void);  // soft_reset at the start of the next frame (safe from a hook)
 void process_events(void);
 
 // PPU

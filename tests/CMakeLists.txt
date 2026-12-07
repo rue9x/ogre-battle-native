@@ -264,6 +264,13 @@ if(OGRE_TEST_INSTALL)
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL})
 endif()
 
+# Last screen (OGRE-139): a left click resets to the boot screens. Needs an install; builds final.state (about 55 s); also loads a save after the reset.
+if(OGRE_TEST_INSTALL)
+  add_test(NAME final_screen
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_final_screen_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL})
+endif()
+
 # A stage added by a mod (OGRE-68): world map, start, clear, Data Save / Continue, save state, from a cold boot with the example
 # mod examples/mods/new-stage. Needs an install. With OGRE_TEST_RECOMP (a recompiled build) it also compares hashes with --interp.
 if(OGRE_TEST_INSTALL)

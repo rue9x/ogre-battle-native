@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "cpu.h"
+#include "snes.h"
 #include "recomp.h"
 #include "hooks.h"
 
@@ -98,7 +99,19 @@ void cpu_reset(void) {
     cpu.pc = rd16(0xfffc);
 }
 
+// Console reset: CPU, PPU, APU and timing restart; WRAM and SRAM keep their contents, like the reset button.
+void soft_reset(void) {
+    ppu_reset();
+    apu_reset();
+    timing_reset();
+    cpu_reset();
+}
+
+static int reset_requested;
+void request_soft_reset(void) { reset_requested = 1; }
+
 void run_frame(void) {
+    if (reset_requested) { reset_requested = 0; soft_reset(); }
     g_frame_done = 0;
     while (!g_frame_done) {
         if (g_cyc >= g_next_event) process_events();

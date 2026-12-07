@@ -46,6 +46,7 @@ void name_entry_install(void);
 void options_screen_install(void);
 void unit_picker_install(void);
 void music_mode_install(void);
+void final_screen_install(void);
 
 void hooks_install_all(void) {
     text_engine_install();
@@ -62,4 +63,5 @@ void hooks_install_all(void) {
     options_screen_install();
     unit_picker_install();
     music_mode_install();
+    final_screen_install();
 }
