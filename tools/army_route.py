@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Army management by mouse only (OGRE-72): shop, items, equipment, status, formation and class change.
+"""Army management by mouse only (OGRE-72): shop, items, equipment, status, formation, class and leader change.
 
 usage: army_route.py                       print the --click arguments of the route (one per line, "F:x,y[,r|m|h]")
        army_route.py <ogre> <install> <out-dir>   build the start state and run every checkpoint, print the result
@@ -24,10 +24,10 @@ choice list: `,h` only moves the pointer):
               SELL ITEM -> CURE, amount 1, "Are you sure?" Yes
   army        X menu -> EDIT UNITS (the army screen) -> VIEW STATUS (unit, character: the unit info page, closed by a
               click), FORMATION (unit 1: all five characters moved to new places, "Are you sure?" Yes),
-              CHANGE CLASS (unit 2, its first character, class CLERIC, Yes)
+              CHANGE CLASS (unit 2, its first character, class CLERIC, Yes), CHANGE LEADER (unit 2)
 
 Each checkpoint runs the route up to a frame, dumps WRAM and checks the game's own RAM (item list `$157E`, money
-`$1578`, equipment list `$F5BC`, unit member order `$0E82`, class ids `$085A`) or a routine hit (`--trace-call`).
+`$1578`, equipment list `$F5BC`, unit member order `$0E82`, class ids `$085A`, leader flags `$08FA`) or a routine hit (`--trace-call`).
 """
 import os
 import subprocess
@@ -152,9 +152,22 @@ ADD_PAGES_STEPS = ADD_STEPS[:5] + [
 ]
 ADD_PAGES_DONE = 540 + 100
 
+# CHANGE LEADER (unit 2: the lead goes to the lower character of its left column), same format as ADD_STEPS. Frames count from the
+# first step, with the army screen's icon bar up and the pointer on CHANGE CLASS. The game asks no "Are you sure?": picking
+# a character who may lead stores it, and the character list stays open.
+CHANGE_LEADER_STEPS = [
+    (0, "RIGHT", [(0, 167, 117, "h")]),                      # CHANGE LEADER icon (the 7th of the bar)
+    (20, "A", [(20, 167, 117, "")]),                         # open: the unit picker
+    (100, "DOWN", [(100, 30, 115, "h")]),                    # unit 2
+    (120, "A", [(120, 30, 115, "")]),                        # confirm it
+    (240, "DOWN", [(240, 24, 71, "h")]),                     # the lower character of the left column
+    (260, "A", [(260, 24, 71, "")]),                         # make it the leader
+]
+CHANGE_LEADER_DONE = 260 + 100
 
-def add_clicks(base, cancel=None, steps=ADD_STEPS):
-    """Click events of ADD CHARACTER from frame `base`; with `cancel` = step index, that step is a right click instead."""
+
+def step_clicks(base, steps, cancel=None):
+    """Click events of `steps` from frame `base`; with `cancel` = step index, that step is a right click instead."""
     out = []
     for i, (t, _, cl) in enumerate(steps):
         if cancel is not None and i == cancel:
@@ -163,7 +176,7 @@ def add_clicks(base, cancel=None, steps=ADD_STEPS):
     return out
 
 
-def add_script(cancel=None, steps=ADD_STEPS):
+def step_script(steps, cancel=None):
     """Pad script lines "from to BUTTON" of the same steps; `cancel` = step index: that step presses B."""
     out = []
     for i, (t, key, _) in enumerate(steps):
@@ -232,7 +245,7 @@ def build_route():
     # --- ADD CHARACTER: unit 2 has a free slot now; Cymbal comes back from the stock into it ----------------------------
     ad = a + 760
     r.marks["before_add"] = ad - 10
-    r.clicks += add_clicks(ad)
+    r.clicks += step_clicks(ad, ADD_STEPS)
     r.marks["added"] = ad + ADD_DONE
     # --- FORMATION of unit 5: its five characters go to new places in the right panel, "Are you sure?" Yes ---------------
     f = ad + ADD_DONE + 40
@@ -256,7 +269,13 @@ def build_route():
     r.at(c + 280, 64, 190, "h")
     r.at(c + 290, 64, 190)        # "This character will become a CLERIC. Is that OK?" Yes
     r.marks["classed"] = c + 400
-    r.marks["end"] = c + 420
+    r.at(c + 420, 128, 100, "r")  # back out of the character list: the icon bar
+    # --- CHANGE LEADER of unit 2 ------------------------------------------------------------------------------------
+    ld = c + 520
+    r.marks["before_leader"] = ld - 10
+    r.clicks += step_clicks(ld, CHANGE_LEADER_STEPS)
+    r.marks["led"] = ld + CHANGE_LEADER_DONE
+    r.marks["end"] = ld + CHANGE_LEADER_DONE + 20
     return r
 
 

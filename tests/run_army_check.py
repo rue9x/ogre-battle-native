@@ -17,6 +17,8 @@ checkpoint frame (the route is run up to that frame, WRAM is dumped) or by a rou
             same add with the pad; a right click at each of its steps leaves the same state as B
   formation the unit member order `$0E82..` changes
   class     exactly one class id of `$085A..` changes
+  leader    CHANGE LEADER by clicks: the leader flag (bit 7 of `$08FA..`) moves to another character of unit 2; roster
+            and flags equal the pad's; a right click at each step from the unit pick leaves the same state as B
 About 3 minutes interpreted.
 """
 import os
@@ -117,11 +119,15 @@ with tempfile.TemporaryDirectory() as out:
           len(stock(wa)) == len(stock(wb)) + 1)
 
     # ADD CHARACTER: from the state before it, the click route and the pad script must leave the same roster
-    pre = os.path.join(out, "pre_add.state")
-    army_route.run(exe, inst, out, state, m["before_add"] + 1, extra=["--save-state", "%d:%s" % (m["before_add"], pre)])
+    def save_at(mark):
+        path = os.path.join(out, mark + ".state")
+        army_route.run(exe, inst, out, state, m[mark] + 1, extra=["--save-state", "%d:%s" % (m[mark], path)])
+        return path
+
+    pre = save_at("before_add")
     SETTLE = 70      # frames the army screen needs after a state load before it takes input
 
-    def from_pre(frames, clicks=(), script=(), pokes=()):
+    def from_pre(frames, clicks=(), script=(), pokes=(), pre=pre):
         cmd = [exe, "--data", inst, "--user", os.path.join(out, "user"), "--no-sram", "--no-mods", "--headless",
                str(frames), "--load-state", pre, "--dump-wram", os.path.join(out, "w.bin")]
         for f, a, v in pokes:
@@ -137,6 +143,11 @@ with tempfile.TemporaryDirectory() as out:
         with open(os.path.join(out, "w.bin"), "rb") as fh:
             return fh.read()
 
+    def pad(steps, cancel=None):
+        """The pad script of `steps`, shifted by SETTLE."""
+        return ["%d %d %s" % (SETTLE + int(f), SETTLE + int(t), k)
+                for f, t, k in (l.split() for l in army_route.step_script(steps, cancel))]
+
     def screen(w):
         """roster, stock list and the widget table of the picker"""
         return (bytes(w[0x0E82:0x0EA4]), bytes(w[0x0F35:0x0F60]), bytes(w[0x004A:0x004C]), bytes(w[0x0424:0x0426]),
@@ -144,18 +155,16 @@ with tempfile.TemporaryDirectory() as out:
 
     end = SETTLE + army_route.ADD_DONE + 20
     w_before = from_pre(SETTLE + 10)
-    w_click = from_pre(end, army_route.add_clicks(SETTLE))
-    w_pad = from_pre(end, script=["%d %d %s" % (SETTLE + int(l.split()[0]), SETTLE + int(l.split()[1]), l.split()[2])
-                                  for l in army_route.add_script()])
+    w_click = from_pre(end, army_route.step_clicks(SETTLE, army_route.ADD_STEPS))
+    w_pad = from_pre(end, script=pad(army_route.ADD_STEPS))
     check("add: the stock list shrinks by one (%d -> %d)" % (len(stock(w_before)), len(stock(w_click))),
           len(stock(w_click)) == len(stock(w_before)) - 1)
     check("add: unit 2 has one more member", w_click[0x0E83:0x0EA4] != w_before[0x0E83:0x0EA4])
     check("add: the click route gives the same roster, stock and screen as the pad", screen(w_click) == screen(w_pad))
     check("add: the pad run really added (not an identical no-op)", screen(w_pad) != screen(w_before))
     for i in range(3, len(army_route.ADD_STEPS)):
-        cs = from_pre(end, army_route.add_clicks(SETTLE, cancel=i))
-        ps = from_pre(end, script=["%d %d %s" % (SETTLE + int(l.split()[0]), SETTLE + int(l.split()[1]), l.split()[2])
-                                   for l in army_route.add_script(cancel=i)])
+        cs = from_pre(end, army_route.step_clicks(SETTLE, army_route.ADD_STEPS, i))
+        ps = from_pre(end, script=pad(army_route.ADD_STEPS, i))
         check("add: right click at step %d (%s) is the same as B" % (i, army_route.ADD_STEPS[i][1]),
               screen(cs) == screen(ps))
 
@@ -166,9 +175,8 @@ with tempfile.TemporaryDirectory() as out:
     steps = army_route.ADD_PAGES_STEPS
     end = SETTLE + army_route.ADD_PAGES_DONE + 20
     w_before = from_pre(SETTLE + 150, pokes=pokes)
-    w_click = from_pre(end, army_route.add_clicks(SETTLE, steps=steps), pokes=pokes)
-    w_pad = from_pre(end, script=["%d %d %s" % (SETTLE + int(l.split()[0]), SETTLE + int(l.split()[1]), l.split()[2])
-                                  for l in army_route.add_script(steps=steps)], pokes=pokes)
+    w_click = from_pre(end, army_route.step_clicks(SETTLE, steps), pokes=pokes)
+    w_pad = from_pre(end, script=pad(steps), pokes=pokes)
     check("pages: the stock list has %d characters" % len(stock(w_before)), len(stock(w_before)) == 50)
     gone = list(stock(w_before))
     for c in stock(w_click):
@@ -188,6 +196,32 @@ with tempfile.TemporaryDirectory() as out:
     diff = [i for i in range(100) if wa[0x085A + i] != wb[0x085A + i]]
     check("class: exactly one class id changed (character %s: %s -> %s)" % (
         diff, [wb[0x085A + i] for i in diff], [wa[0x085A + i] for i in diff]), len(diff) == 1)
+
+    # CHANGE LEADER: same comparison; the leader of a unit is the member with bit 7 of $08FA[character] set
+    pre = save_at("before_leader")
+    steps = army_route.CHANGE_LEADER_STEPS
+
+    def result(w):
+        return screen(w) + (bytes(w[0x08FA:0x095E]),)
+
+    def leaders(w):
+        return {i for i in range(100) if w[0x08FA + i] & 0x80}
+
+    end = SETTLE + army_route.CHANGE_LEADER_DONE + 20
+    w_before = from_pre(SETTLE + 10, pre=pre)
+    w_click = from_pre(end, army_route.step_clicks(SETTLE, steps), pre=pre)
+    w_pad = from_pre(end, script=pad(steps), pre=pre)
+    old, new = leaders(w_before) - leaders(w_click), leaders(w_click) - leaders(w_before)
+    check("leader: the leader flag moves from character %s to %s" % (sorted(old), sorted(new)), len(old) == len(new) == 1)
+    check("leader: the click route gives the same roster, leader flags and screen as the pad",
+          result(w_click) == result(w_pad))
+    for i in range(3, len(steps)):
+        cs = from_pre(end, army_route.step_clicks(SETTLE, steps, i), pre=pre)
+        ps = from_pre(end, script=pad(steps, i), pre=pre)
+        check("leader: right click at step %d (%s) is the same as B" % (i, steps[i][1]),
+              result(cs) == result(ps) and leaders(cs) == leaders(w_before))
+    wa = at("led")
+    check("leader: the whole route ends with the same leaders", leaders(wa) == leaders(w_click))
 
     cmd = army_route.command(exe, inst, out, state, 10)
     check("only --click input after the start state (no --script, --auto-dismiss, --poke)", not any(
