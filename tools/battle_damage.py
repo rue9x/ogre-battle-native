@@ -8,7 +8,11 @@ Each `dmgbase` line (the attacker base, 03:C1D5) and `dmghit` line (one per targ
 (alignment `$F8B5`, daylight `$F926`, terrain, powers, the two rand(8) draws, the resistance byte); the daylight is also predicted from the clock; the prediction uses only those and
 two ROM tables (terrain speed, `damage_base` words). The output has no ROM data. Attack codes below 0xA0 and 0xA3, 0xAA and above use the
 generic line (03:BD42; 0xA3 x1.5); 0xA0 and 0xA2 heal (03:BDBE), 0xA4 deals 999 (03:BE9E), 0xA9 halves the HP (03:BE7F), docs/BATTLE.md 4.2.
-The codes 0xA1, 0xA5..0xA8 do no HP change. `dmgheal` lines (03:C30E) carry dp $04 before the cap at max HP. Exit status 0 when every value matches.
+The codes 0xA1, 0xA5..0xA8 do no HP change. `dmgheal` lines (03:C30E) carry dp $04 before the cap at max HP.
+
+Status effects (docs/BATTLE.md 11): `card` lines give the effect id $F937 (the Tarot card of the hand), which every later `cardcode`,
+`status` and hit line must show; `status` lines carry the target's $F982 before and after, predicted from the card or the attack code.
+Of the card hits only the fixed damage of cards 1, 2 and 12 is predicted. Exit status 0 when every value matches.
 """
 import os
 import re
@@ -130,6 +134,69 @@ def hit_damage(rom, h):
     return r if r > 0 else 1
 
 
+# the fixed damage word $04 of the card handlers 03:D250, 03:D25A and 03:D3ED (docs/BATTLE.md 11)
+CARD_DAMAGE = {1: 50, 2: 999, 12: 999}
+# attack code -> the $F982 bit its handler of the table 03:BD76 sets
+CODE_STATUS = {0xA1: 0x04, 0xA6: 0x10, 0xA7: 0x08, 0xA8: 0x10, 0xAA: 0x20}
+
+
+def status_after(s):
+    """$F982 of the target after its handler, from a `status` line (card handlers 03:D1EC, attack code handlers 03:BD76)."""
+    before = s["before"]
+    if not s["card"]:
+        return before | CODE_STATUS.get(s["code"], 0)
+    card = s["effect"]
+    if card == 3:
+        return before & 0xBF                  # 03:D274: one more attack
+    if card == 4:
+        return before | 0x10                  # 03:D2B2
+    if card == 5:
+        return before | 0x08 if s["roll"] <= s["thr"] else before   # 03:D354
+    if card == 13:
+        return before & 0xC7                  # 03:D428: cure
+    if card == 20 and not s["fail"]:
+        return (before & 0x3F) | 0x80         # 03:D5B3: defeated
+    return before
+
+
+def check_status(rom, text):
+    """-> (status lines checked, hit lines whose effect id was checked, mismatches, set of (card flag, effect or code, bits changed))."""
+    effect = None
+    ns = nh = 0
+    bad, seen = [], set()
+    for line in text.splitlines():
+        m = re.match(r"^(card|cardcode|status|dmghit|dmgheal) frame (\d+) (.*)$", line)
+        if not m:
+            continue
+        kind, frame = m.group(1), m.group(2)
+        d = {k: int(v) for k, v in re.findall(r"(\w+)=(\d+)\b", m.group(3))}
+        if kind == "card":
+            hand = bytes.fromhex(re.search(r"hand=([0-9A-F]+)", line).group(1))
+            if hand[d["idx"]] != d["effect"]:
+                bad.append("card frame %s: effect %d, hand has %d" % (frame, d["effect"], hand[d["idx"]]))
+            effect = hand[d["idx"]]
+            continue
+        if effect is None:
+            effect = d["effect"]              # no card played yet: $F937 keeps the value of the state
+        if d["effect"] != effect:
+            bad.append("%s frame %s: effect %d, predicted %d" % (kind, frame, d["effect"], effect))
+        if kind == "cardcode":
+            if d["code"] != rom(0x03CF27 + effect):
+                bad.append("cardcode frame %s: card %d code %d, table %d" % (frame, effect, d["code"], rom(0x03CF27 + effect)))
+        elif kind == "status":
+            ns += 1
+            want = status_after(d)
+            # damage inside the same handler can defeat the target (03:C2A8 keeps the low six bits)
+            if d["after"] != want and not (d["after"] & 0x80 and d["after"] == (want & 0x3F) | 0x80):
+                bad.append("status frame %s: predicted %d, observed %d (%s)" % (frame, want, d["after"], d))
+            seen.add((d["card"], effect if d["card"] else d["code"], d["before"] ^ d["after"]))
+        else:
+            nh += 1
+            if d["card"] and effect in CARD_DAMAGE and d["dmg"] != CARD_DAMAGE[effect]:
+                bad.append("%s frame %s: card %d damage predicted %d, observed %d" % (kind, frame, effect, CARD_DAMAGE[effect], d["dmg"]))
+    return ns, nh, bad, seen
+
+
 LINE = re.compile(r"^(dmgbase|dmghit|dmgheal) frame \d+ (.*)$")
 
 
@@ -152,6 +219,8 @@ def check(rom, text):
             want = base_damage(rom, d)
             nb += 1
             got = d["base"]
+        elif d.get("card"):
+            continue                          # a card handler's own damage, not this formula (check_status)
         else:
             want = special_damage(rom, d)
             if "f949" in d and not d["self"] and d["code"] not in (0xA0, 0xA2, 0xA4, 0xA9) and d["base"] != table_base(d["code"], d["f949"]):
@@ -182,6 +251,11 @@ def selftest():
     assert special_damage(rom, dict(sp, code=0xA9, hp=1)) == 1
     h = dict(h, base=44, code=0xA3)
     assert special_damage(rom, h) == 36 + 18
+    st = dict(card=0, code=0xA6, effect=0, before=0x44, roll=0, thr=0, fail=0)
+    assert status_after(st) == 0x54 and status_after(dict(st, code=0x10)) == 0x44
+    assert status_after(dict(st, card=1, effect=13, before=0x78)) == 0x40 and status_after(dict(st, card=1, effect=5, roll=6, thr=5)) == 0x44
+    log = "card frame 1 idx=1 effect=4 hand=0004\nstatus frame 2 card=1 effect=4 code=178 tgt=5 before=1 after=17 fail=0 roll=0 thr=0"
+    assert check_status(rom, log)[:3] == (1, 0, []) and check_status(rom, log.replace("after=17", "after=1"))[2]
     print("selftest ok")
 
 
@@ -190,8 +264,12 @@ if __name__ == "__main__":
         selftest()
         sys.exit(0)
     rom = Rom(sys.argv[1]).byte
-    nb, nh, bad, codes = check(rom, open(sys.argv[2]).read())
+    text = open(sys.argv[2]).read()
+    nb, nh, bad, codes = check(rom, text)
+    ns, ne, sbad, _ = check_status(rom, text)
+    bad += sbad
     for b in bad:
         print(b)
     print("battle damage: %d bases, %d hits checked, %d mismatches; attack codes %s" % (nb, nh, len(bad), sorted(codes)))
-    sys.exit(1 if bad or not nh else 0)
+    print("status effects: %d checked, effect id of %d hit lines" % (ns, ne))
+    sys.exit(1 if bad or not (nh or ns) else 0)

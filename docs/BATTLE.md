@@ -155,8 +155,8 @@ other bytes as an address): not used by any class and not tested.
 * Fields added to the trace: `aali`, `apow` (attacker alignment and `$F8A1` power), `srnd` (the draw of `03:BE02`), `hp` (target HP before the hit), `f947`,
   `f949`, `self`. The CTest `battle_damage` plays nine more battles in which a mod gives unit 1 and / or unit 100 one or two codes (12 codes: `0xA0`, `0xA2`,
   `0xA3`, `0xA4`, `0xA9..0xB0`), and `tools/battle_damage.py` predicts every hit (zero mismatches).
-* Still not predicted: the HP cap of the heal (only `$04` before it is checked), `0xA1`, `0xA5..0xA8` (no HP change here, status effects are out
-  of scope), and `0xB1` and up (not used, see above).
+* Still not predicted: the HP cap of the heal (only `$04` before it is checked) and `0xB1` and up (not used, see above). The status flags of
+  `0xA1`, `0xA6..0xA8` and `0xAA` are in section 11.
 
 ## 5. Effect animation
 
@@ -234,6 +234,8 @@ count can only shrink (the lists do not move). An entry may be any code, also a 
 
 * A per-code MP-like cost: none exists in the battle code (no resource is spent).
 * The special attack handlers (codes `0xA0` and up) are decoded in 4.2 except the ones listed there; the other readers of `$F8B5` listed in 4.1 (`03:D2FD` ..) are not, the formation-menu use of `$F901` (`02:8658`, `$1271 & $1F`) and the `$F92E` value 4 handler `03:8E71`.
+* Status effects: the success roll of section 11.2, the damage of the card handlers other than the fixed values, and what the flag `$08` does
+  beyond its two readers (11.3).
 * The content of the warp data of `anim_flags` bits 0..1.
 * New attack codes: a code the lists do not name has no name (`attack_names` FF branch) and no effect, unless a mod gives it
   both with `[attacks]` (docs/MODDING.md "New attack codes"): its own name and the effect row and effect handler of an existing
@@ -308,28 +310,26 @@ battle "squad steps": agility 23 / 54 / 80 / 96 give +4 +3 -3 -3 and, without th
 
 **Later writers of `$F8C9`** (battle effects, not squad rule; the key base is read from `$F8C9` at each round start): `03:BA89` and `03:D449` set it back to `$F88D`
 (the squad value) when a status ends; `03:BE50`, `03:BECF`, `03:D2D1` set it to 0 when a unit is disabled (bits `$10` / `$20` below; the key is 0 anyway while
-the bit is set); `03:D4CE` adds `$32` (clamped at 0 when negative; the effect handler at `03:D4BC`, entry 16 of the table `03:D1EC`, below). The predictor uses the squad
+the bit is set); `03:D4CE` adds `$32` (clamped at 0 when negative; the handler of card 16 at `03:D4BC`, section 11). The predictor uses the squad
 value and reports a slot whose `$F8C9` differs while it can act, so a run with such an effect would show up as a mismatch line.
 
-**`$F982` flags** (WRAM `7E:F982 + slot`; written only in bank 03; the table `03:D1EC` is the per-target effect handler list indexed by `$F937` = `$0DBE[target]`, called at `03:D012`,
-`JSR ($D1EC,X)`; entries by word index; the routines `03:BE1A`, `BE26`, `BE6A`, `BEA5` are entries of a second word table at `03:BD76..BD8A`, its index source not traced):
+**`$F982` flags** (WRAM `7E:F982 + slot`; written only in bank 03). Two handler tables set them: the attack code table `03:BD76` (index
+code - `0xA0`, 4.2) and the Tarot card table `03:D1EC` (index `$F937`, the card id; section 11).
 
 | Bit | Meaning | Set by | Cleared by |
 |---|---|---|---|
 | `$01` | enemy side slot (`03:83CA` tests it together with `$80`) | `03:82FA` (battle start, when `$F933` is not 0) | never in battle |
 | `$04` | status flag, not read by the turn code | `03:BE21` (routine `03:BE1A`) | not seen |
-| `$08` | status flag, not read by the turn code | `03:BE71` (`03:BE6A`), `03:D364` (effect 5, `03:D2D9`, after a random roll) | `03:D42A` |
-| `$10` | cannot act (key 0, picker skips it): the unit is disabled by an effect, its remaining attacks are taken off `$F941`, `$F8C9` = 0 | `03:BE31` (`03:BE26`), `03:D2B2` (effect 4, `03:D294`) | `03:BA6B` (`03:BA5F`: attacks back on `$F941`, `$F8C9` = `$F88D`), `03:D42A` |
+| `$08` | status flag, not read by the turn code | `03:BE71` (`03:BE6A`), `03:D364` (card 5, `03:D2D9`, after a random roll) | `03:D42A` |
+| `$10` | cannot act (key 0, picker skips it): the unit is disabled by an effect, its remaining attacks are taken off `$F941`, `$F8C9` = 0 | `03:BE31` (`03:BE26`), `03:D2B2` (card 4, `03:D294`) | `03:BA6B` (`03:BA5F`: attacks back on `$F941`, `$F8C9` = `$F88D`), `03:D42A` |
 | `$20` | cannot act, the second kind (same effect on `$F941` and `$F8C9`; with `$10` also set the attacks are not taken off twice) | `03:BEB0` (`03:BEA6`) | `03:D42A` |
-| `$40` | the attack count is used up (key 0, section 6 / 9) | `03:C9D8` | `03:D274` (effect 3, `03:D26A`: +1 attack count, `$F941` + 1 unless a bit of `$B0` is set) |
-| `$80` | the unit is defeated and leaves the battle: `$08FA` bit 0 set, `$F93F` (player) / `$F940` (enemy) + 1 | `03:C2A8` (`$3F` kept, `$80` set), `03:D5B3` (effect 20, `03:D590`, for a class `$07BA` below `$52`, `$F931` bit 0) | `03:C66F` finishes it to `$C0` (only if the high bits are `$80`; attack count 0, `$F941` reduced by the unused attacks unless `$30` is set) |
+| `$40` | the attack count is used up (key 0, section 6 / 9) | `03:C9D8` | `03:D274` (card 3, `03:D26A`: +1 attack count, `$F941` + 1 unless a bit of `$B0` is set) |
+| `$80` | the unit is defeated and leaves the battle: `$08FA` bit 0 set, `$F93F` (player) / `$F940` (enemy) + 1 | `03:C2A8` (`$3F` kept, `$80` set), `03:D5B3` (card 20, `03:D590`, for a class `$07BA` below `$52`, `$F931` bit 0) | `03:C66F` finishes it to `$C0` (only if the high bits are `$80`; attack count 0, `$F941` reduced by the unused attacks unless `$30` is set) |
 
-Effect 13 (`03:D41B`) clears the three bits `$38` and, for `$10` / `$20`, gives the attacks back and restores `$F8C9` (`03:D449`): a cure. Initial value 0 for all ten
-slots (`03:81AF`). Grade: read from the code (no attack was played that sets `$04` / `$08` / `$20`; `$80` and `$40` are seen in game as the flags of the traces). The names of the
-effects (which attack code gives which `$F937`) are not decoded; `$0DBE[unit]` is filled by earlier phases (`03:CE76` writes `$FF`, `02:` and `04:` code also writes it).
-Only the high nibble (`$F0`) matters for the turn order (sort key and picker); the low nibble bits do not change it.
+Card 13 (`03:D41B`) clears the three bits `$38` and, for `$10` / `$20`, gives the attacks back and restores `$F8C9` (`03:D449`): a cure. Initial value 0 for all ten
+slots (`03:81AF`). Grade: `$04`, `$08`, `$10`, `$20`, `$40` and `$80` are all seen in game (section 11). Only the high nibble (`$F0`) matters for the turn order (sort key and picker); the low nibble bits do not change it.
 
-Predictor: see above. Not decoded (turn order): which attack code gives which effect id `$F937`, so which attack sets `$04` / `$08` / `$10` / `$20`.
+Predictor: see above.
 
 ## 10. Target stance: `$F901` states and unit record field `$0F` (OGRE-136)
 
@@ -362,3 +362,81 @@ The word names the game gives the stances in the command bar were not read; the 
 creation routine `03:EB83` is called through `JSR $1199` from `05:826D`, `05:9184`, `05:BF8A` and `04:F810`; its only reader of `$0F`
 is `03:EB95`, which stores it to `$F901` for the new squad. Other `$0F` accesses in banks 03..05 are scratch uses. `--trace-turns`
 also prints `target frame N att=SS mode=MM cand=slot:HP,...` at `03:8D9E` and `chosen frame N slot=SS` at `03:8DA8`.
+
+## 11. Status effects: `$F937`, the Tarot cards and the status attack codes (OGRE-141)
+
+**No attack code sets `$F937`.** `$F937` is the **id of a Tarot card** (0..21). The relation runs the other way: the card picks an attack
+code (table `03:CF27`) for its name and animation. Attack codes set the target flags `$F982` through their own handlers (11.2).
+Grades: **verified (game)** where the CTest `battle_damage` plays it, otherwise **verified (code)**.
+
+**Writers of `$F937`.** The ROM has two store instructions with this operand (static search of banks 00..1F):
+
+| Address | Writes | When |
+|---|---|---|
+| `03:CDB5` | `$0DBE[$F9C8]`, the chosen card of the hand (index `$1271`, + 7 for the second page, `03:CD77`) | a card is played from the battle command bar; verified (game) |
+| `04:F8AE` | a random card 0..21 that is not in the hand (loop `04:F8A6..F8C9`) | a card draw; `04:F29D` then stores it to `$0DBE[$07A2]`; verified (code) |
+
+`$0DBE` is the hand of 15 card ids (`FF` = empty; filled with `FF` at `04:EFB3`, `03:CE76` removes a played card). The value stays in `$F937`
+after the battle phase, so a `--trace-damage` line of an ordinary attack shows the last card.
+
+### 11.1 Card -> attack code and effect
+
+`03:CF18` stores `$F93A = 03:CF27[card]`; `03:CF3E` reads the target byte `03:CF8D[card]` to `$0690` (bit 0 the side `$F934`, bit 4 heal, bit 1 the
+original leaders, class `$07BA` >= `$52`, are not affected, bit 7 the other side follows). The loop `03:CFD3..D028` then calls
+`03:D1EC[card]` for each target; carry set = no effect. A handler may replace `$F93A` (for the damage cards with a generic code).
+
+| Card | Code | Handler | Effect | Game |
+|---|---|---|---|---|
+| 0 | `63` | `03:D218` | damage, element 0 (card damage routines `03:DD5A`, `03:DC8D`) | seen |
+| 1 | `A0` | `03:D250` | heal 50 | seen |
+| 2 | `A2` | `03:D25A` | heal 999 | seen |
+| 3 | `B8` | `03:D26A` | clears `$40`, attack count + 1 | seen |
+| 4 | `B2` | `03:D294` | sets `$10` (no roll), `$F8C9` = 0 | seen |
+| 5 | `B3` | `03:D2D9` | sets `$08` when `rand(10) <= limit` (`03:D354`) | seen |
+| 6 | `B6` | `03:D36F` | damage, code `50`, element 4 | seen |
+| 7 | `B9` | `03:D37A` | `$F931 \|= $40` (the 30% of 4.1) | |
+| 8 | `6A` | `03:D386` | damage, code `48`, element 2 | seen |
+| 9 | `BA` | `03:D391` | `$F931 \|= $08` and skips two battle states | |
+| 10 | `67` | `03:D3CC` | damage, element 1 | seen |
+| 11 | `BB` | `03:D3D7` | `$F931 \|= $20` (the 30% of 4.1) | |
+| 12 | `A4` | `03:D3ED` | damage 999 when the target HP is at most half of max HP | miss seen |
+| 13 | `BC` | `03:D41B` | cure: clears `$08`, `$10`, `$20` | seen |
+| 14 | `6F` | `03:D451` | damage, code `4C`, element 3 | seen |
+| 15 | `A3` | `03:D45C` | damage x1.5, element 4; some targets are immune (`03:D463..D480`) | seen |
+| 16 | `BD` | `03:D4BC` | `$F8C9` + 50 (turn order) | |
+| 17 | `BE` | `03:D4D6` | mirrors the target's battlefield position (table `03:D529`) | |
+| 18 | `B1` | `03:D533` | damage from the target's alignment, both sides | seen |
+| 19 | `B7` | `03:D585` | damage, code `20`, element 5 | seen |
+| 20 | `C0` | `03:D590` | target is defeated (`$80`) unless it is a leader (`$08FA` bit 7) or class >= `$52` | miss seen |
+| 21 | `BF` | `03:D5C3` | `$F931 \|= $10`: enemy magic below `0xA0` and codes `0xA6..0xA8` miss (`03:B920..B940`) | |
+
+The card names were not read.
+
+### 11.2 Attack code -> status
+
+Before the hits, `03:B725..B97D` filters the target list: a target that fails is dropped, so its handler never runs. Codes `0xA0..0xA2` are
+not filtered. Codes `0xA3..0xAA` have their own test: attacker and target scores (`03:BC65`), the difference picks a limit, and the target
+is kept when `rand(10) <= limit` (`03:B828..B8CC`); `0xA7` also needs a target class below `$4E` or `$63..$65` (`03:B8EE`), and a player's
+`0xA9` / `0xAA` do not take the original leaders (`03:B909`). Then the handler of `03:BD76[code - 0xA0]` runs per target:
+
+| Code | Name | Handler (write) | Flag |
+|---|---|---|---|
+| `0xA1` | KISS | `03:BE1A` (`03:BE21`) | `$04`: + 8 to the attack base and the defence (4.1) |
+| `0xA6` | STUN | `03:BE26` (`03:BE31`) | `$10`: cannot act. A later hit can end it (`03:B9A8..BA6B`, a roll) |
+| `0xA7` | CHARM | `03:BE6A` (`03:BE71`) | `$08` |
+| `0xA8` | CHARM | `03:BE26` (`03:BE31`) | `$10`, the same handler as STUN |
+| `0xAA` | PETRIFY | `03:BEA5` (`03:BEB0`) | `$20`: cannot act; then the generic physical line (4.2). It leaves the loop, so only the first target gets it |
+
+Names are the `attack_names` rows. The other codes of the table set none of these flags.
+
+### 11.3 What the flags do
+
+`$10` and `$20` stop the unit from acting (section 9). `$04` adds 8 in the damage line. `$08` is read at `03:9132` (the three bytes
+`$0662..$0664` of the attack's display data are flipped) and `03:91FB` (the strike counts `$F975`, `$F976` are halved).
+
+### 11.4 Trace and predictor
+
+`--trace-damage` adds `card` (`03:CDB5`), `cardcode` (`03:CFA3`) and `status` lines (target slot, `$F982` before and after), and `effect=` /
+`card=` fields on the hit lines. `tools/battle_damage.py` predicts the effect id of every line from the card played, the code from
+`03:CF27`, every `$F982` change and the fixed damage of cards 1, 2 and 12. The CTest `battle_damage` plays codes `0xA1`, `0xA6`, `0xA7`,
+`0xA8`, `0xAA` and cards 1..5, 12, 13 and 20.

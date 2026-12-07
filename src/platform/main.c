@@ -98,8 +98,9 @@ static int trace_target_chosen(void) {
 // flags and power word, the draw, the resistance byte ([dp $10]+dp $0C, bank dp $12), element $F93B, side $F934, modifier flags $F931,
 // the stance word index $F901[id], the base dp $02 and the damage dp $04, then for the special codes (docs/BATTLE.md 4.2) the attacker's
 // alignment aali, magic power apow ($F8A1), the draw of 03:BE02 srnd and the target's HP before the hit hp ($099A + 2 * roster id), $F947 and $F949 (the base before the code table
-// of 03:BFD3) and self = 1 when the hit is the attacker's own (03:C3FD, hooks 03:C44D and 03:C46F).
-static unsigned rnd_att, rnd_tgt, rnd_spec, self_hit;
+// of 03:BFD3) and self = 1 when the hit is the attacker's own (03:C3FD, hooks 03:C44D and 03:C46F). Both hit lines also carry effect =
+// $F937 (the Tarot card of the battle, docs/BATTLE.md 11) and card = 1 when a card handler makes the hit.
+static unsigned rnd_att, rnd_tgt, rnd_spec, self_hit, in_card, fx_before, fx_pending, card_roll, card_thr;
 
 static int trace_dmgrnd_att(void) { rnd_att = cpu.a & 0xff; return 0; }
 static int trace_dmgrnd_tgt(void) { rnd_tgt = cpu.a & 0xff; return 0; }
@@ -111,6 +112,37 @@ static unsigned dp16(unsigned o) { return dp8(o) | dp8(o + 1) << 8; }
 static unsigned slot_power(unsigned slot) { unsigned p = (dp16(0x0D) + 2 * slot) & 0xffff; return g_wram[p] | g_wram[(p + 1) & 0xffff] << 8; }
 
 static unsigned slot_power_at(unsigned base, unsigned slot) { return g_wram[base + 2 * slot] | g_wram[base + 2 * slot + 1] << 8; }
+
+// --trace-damage also logs the status effects (docs/BATTLE.md 11). Hooks fire at interpreter block starts only. "card" at 03:CDB5: the
+// hand index $F9C8, the card id A about to be stored in $F937 and the 15 hand bytes $0DBE. "cardcode" at 03:CFA3: $F93A as the table
+// 03:CF27 set it. "status" after one target's handler: a card (03:D00A before, 03:D015 after; fail = carry, roll/thr = the draw and limit
+// of card 5 at 03:D354) or a special attack code (03:BDAF before, A = target slot; 03:BDB7 after; code 0xAA leaves the loop through
+// 03:BD4C). tgt is the slot, before/after $F982.
+static int trace_card(void) {
+    fprintf(stderr, "card frame %u idx=%u effect=%u hand=", g_frame_count - lz_base, g_wram[0xF9C8], cpu.a & 0xff);
+    for (int i = 0; i < 15; i++) fprintf(stderr, "%02X", g_wram[0x0DBE + i]);
+    fputc('\n', stderr);
+    return 0;   // let the original code run
+}
+
+static int trace_cardcode(void) {
+    fprintf(stderr, "cardcode frame %u effect=%u code=%u\n", g_frame_count - lz_base, g_wram[0xF937], g_wram[0xF93A]);
+    return 0;
+}
+
+static unsigned dp8(unsigned o);
+static void trace_status(int card, int fail) {
+    unsigned t = dp8(0x16);
+    fprintf(stderr, "status frame %u card=%d effect=%u code=%u tgt=%u before=%u after=%u fail=%d roll=%u thr=%u\n", g_frame_count - lz_base, card,
+            g_wram[0xF937], g_wram[0xF93A], t, fx_before, g_wram[0xF982 + t], fail, card_roll, card_thr);
+}
+
+static int trace_fxbefore_card(void) { in_card = 1; card_roll = card_thr = 0; fx_before = g_wram[0xF982 + dp8(0x16)]; return 0; }
+static int trace_fxafter_card(void) { trace_status(1, cpu.fc); in_card = 0; return 0; }
+static int trace_fxroll(void) { card_roll = cpu.a & 0xff; card_thr = dp8(0); return 0; }
+static int trace_fxbefore(void) { in_card = 0; card_roll = card_thr = 0; fx_pending = 1; fx_before = g_wram[0xF982 + (cpu.a & 0xff)]; return 0; }
+static int trace_fxafter(void) { fx_pending = 0; trace_status(0, 0); return 0; }
+static int trace_fxafter_aa(void) { return fx_pending && g_wram[0xF93A] == 0xAA ? trace_fxafter() : 0; }
 
 static int trace_dmgbase(void) {
     unsigned a = g_wram[0xF939];
@@ -124,12 +156,12 @@ static int trace_hit(const char *tag) {
     unsigned t = g_wram[0xF9C8 + dp8(8)];
     unsigned rid = g_wram[0x0E81 + g_wram[0xF98C + t]], side = g_wram[0xF934];
     unsigned id = side ? g_wram[0xF93E] : g_wram[0xF93D];
-    fprintf(stderr, "%s frame %u code=%u att=%u tgt=%u tcls=%u tali=%u day=%u terrain=%u tflags=%u tpow=%u rnd=%u res=%u elem=%u side=%u mod=%u stance=%u base=%u dmg=%u aali=%u apow=%u srnd=%u hp=%u f947=%u f949=%u self=%u\n",
+    fprintf(stderr, "%s frame %u code=%u att=%u tgt=%u tcls=%u tali=%u day=%u terrain=%u tflags=%u tpow=%u rnd=%u res=%u elem=%u side=%u mod=%u stance=%u base=%u dmg=%u aali=%u apow=%u srnd=%u hp=%u f947=%u f949=%u self=%u effect=%u card=%u\n",
             tag, g_frame_count - lz_base, g_wram[0xF93A], g_wram[0xF939], t, g_wram[0x085A + rid], g_wram[0xF8B5 + t], g_wram[0xF926], g_wram[0xF925],
             g_wram[0xF982 + t], slot_power(t), rnd_tgt, rd8((dp8(0x12) << 16) | ((dp16(0x10) + dp8(0x0C)) & 0xffff)), g_wram[0xF93B], side,
             g_wram[0xF931], g_wram[0xF901 + id], dp16(2), dp16(4),
             g_wram[0xF8B5 + g_wram[0xF939]], slot_power_at(0xF8A1, g_wram[0xF939]), rnd_spec, g_wram[0x099A + 2 * rid] | g_wram[0x099B + 2 * rid] << 8,
-            g_wram[0xF947] | g_wram[0xF948] << 8, g_wram[0xF949] | g_wram[0xF94A] << 8, self_hit);
+            g_wram[0xF947] | g_wram[0xF948] << 8, g_wram[0xF949] | g_wram[0xF94A] << 8, self_hit, g_wram[0xF937], in_card);
     self_hit = 0;
     return 0;   // let the original code run
 }
@@ -173,7 +205,7 @@ static void usage(void) {
             "  --headless N        run N frames without a window\n"
             "  --script FILE       scripted joypad input: 'from to BUTTON,BUTTON' per line\n"
             "  --shot F:FILE.png   save a screenshot at frame F (repeatable)\n"
-            "  --trace-damage      log the inputs and the result of each hit's damage line to stderr\n"
+            "  --trace-damage      log the inputs and the result of each hit's damage line and status effect to stderr\n"
             "  --trace-turns       log each battle turn pick (previous attacker, round list, sort keys) to stderr\n"
             "  --trace-sfx         log each sound effect request (frame, slot A/B ids, caller address) to stderr\n"
             "  --trace-lz          log each run of the LZ decoder (frame, source offset, tilemap block name) to stderr\n"
@@ -388,6 +420,14 @@ int main(int argc, char **argv) {
             hook_register(HOOK_KEY(3, 0xC24E, mx & 1, mx >> 1), trace_dmgbase, "trace_dmgbase");
             hook_register(HOOK_KEY(3, 0xC27B, mx & 1, mx >> 1), trace_dmghit, "trace_dmghit");
             hook_register(HOOK_KEY(3, 0xC30E, mx & 1, mx >> 1), trace_dmgheal, "trace_dmgheal");
+            hook_register(HOOK_KEY(3, 0xCDB5, mx & 1, mx >> 1), trace_card, "trace_card");
+            hook_register(HOOK_KEY(3, 0xCFA3, mx & 1, mx >> 1), trace_cardcode, "trace_cardcode");
+            hook_register(HOOK_KEY(3, 0xD00A, mx & 1, mx >> 1), trace_fxbefore_card, "trace_fxbefore_card");
+            hook_register(HOOK_KEY(3, 0xD015, mx & 1, mx >> 1), trace_fxafter_card, "trace_fxafter_card");
+            hook_register(HOOK_KEY(3, 0xD354, mx & 1, mx >> 1), trace_fxroll, "trace_fxroll");
+            hook_register(HOOK_KEY(3, 0xBDAF, mx & 1, mx >> 1), trace_fxbefore, "trace_fxbefore");
+            hook_register(HOOK_KEY(3, 0xBDB7, mx & 1, mx >> 1), trace_fxafter, "trace_fxafter");
+            hook_register(HOOK_KEY(3, 0xBD4C, mx & 1, mx >> 1), trace_fxafter_aa, "trace_fxafter_aa");
         }
     if (do_trace_sfx)
         for (int mx = 0; mx < 4; mx++) hook_register(HOOK_KEY(0x0C, 0x8157, mx & 1, mx >> 1), trace_sfx, "trace_sfx");
