@@ -112,11 +112,14 @@ if(OGRE_TEST_INSTALL)
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL})
 endif()
 
-# World-map OPTIONS screen by mouse only (OGRE-150): needs an install, no save state.
+# Both OPTIONS screens by mouse only (OGRE-150 world map, OGRE-151 stage map): need an install, no save state.
 if(OGRE_TEST_INSTALL)
   add_test(NAME options_mouse
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_options_check.py
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL})
+  add_test(NAME stage_options_mouse
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_options_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} stage)
 endif()
 
 # Ending selection (docs/CAMPAIGN.md section 4): needs an install and the user's save state ogre.state (neither is in

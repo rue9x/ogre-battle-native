@@ -1,8 +1,8 @@
 // Options: five settings rows, shown in two places that share the same settings:
-//   * the stage map's OPTIONS screen (bank 04), and
-//   * the options panel on the world map's X menu (bank 06), further down in this file.
+//   * the OPTIONS screen of the world map's scroll menu (bank 04), and
+//   * the options panel of the stage map's X menu (bank 06), further down in this file.
 //
-// Stage map version:
+// World map version:
 //
 // 04:AE41 runs every frame. $CC is the highlighted row; up/down change it and 04:AE8B redraws
 // the row highlight and all values (it falls through to 04:AF08). Left/right call the row's
@@ -75,7 +75,7 @@ static int options_poll(void) {
     return 0;
 }
 
-// ------------------------------------------------------------------ world-map options panel
+// ------------------------------------------------------------------ stage-map options panel
 // 06:BBF7 runs every frame inside a subroutine: $0474 is the highlighted row; up/down change it
 // and loop back to 06:BBC4 (which redraws). Left/right leave the subroutine through 06:BC82 /
 // 06:BC8B, returning -1 / +1 for the caller to apply to the row's setting; B leaves via 06:BC34.

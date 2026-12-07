@@ -1,7 +1,7 @@
 """Shared helpers of the mouse-against-pad checks (run_save_check.py, run_options_check.py).
 
 Importing it reads <ogre-exe> <install-dir> from the command line. A flow is a list of steps, run once with clicks and once
-with the pad from the same start. The WRAM bytes left out of a comparison are listed at SOUND and PAD below.
+with the pad from the same start. The WRAM bytes left out of a comparison are listed at SOUND, PAD and STAGE_BUSY below.
 """
 import os
 import subprocess
@@ -15,6 +15,9 @@ import army_route
 HAND = (190, 88)     # on the world-map hand as it rests: a pointer here neither moves it nor scrolls, and is on no icon
 SOUND = (0x00D2,)    # count of sound commands sent to the APU: a hover moves a menu highlight silently, the pad beeps
 PAD = (0x00AA, 0x00AC, 0x1FEA)    # the game's pad registers and a stack copy: only the pad run pressed a button
+# The stage map is live: a frame ends inside its main loop, at an instruction that depends on how much ran before, and a
+# hook skips instructions. These scratch bytes change from one frame to the next with no input, as does the stack.
+STAGE_BUSY = (0x001C, 0x001F, 0x006B, 0x165E) + tuple(range(0x1E00, 0x2000))
 
 # One step: (frame, pad button, click events (frame, x, y, kind)). The pointer visits the icons the pad steps over, so both
 # runs play the same cursor sounds. The pad press is one frame before the click: the game sees a button a frame late.
@@ -93,7 +96,7 @@ def same(name, m, p, ignore=()):
     check(name + (" (WRAM %s)" % " ".join(diff[:8]) if diff else ""), not diff and m[1:] == p[1:])
 
 
-def compare_cancel(name, steps, end, boot=(), at=(20, 20), first=0, title=None, title_ignore=(), **kw):
+def compare_cancel(name, steps, end, boot=(), at=(20, 20), first=0, title=None, title_ignore=(), ignore=(), **kw):
     """Right click against B at every step from `first`; `title` is the step on the title screen, where neither acts."""
     for i, (_, key, _) in enumerate(steps):
         if i < first:
@@ -101,7 +104,7 @@ def compare_cancel(name, steps, end, boot=(), at=(20, 20), first=0, title=None, 
         m = run(clicks=list(boot) + mouse(steps, i, at), frames=end, **kw)
         p = run(clicks=boot, script=pad(steps, i), frames=end, **kw)
         same("%s: right click at step %d (%s) is the same as B" % (name, i, key), m, p,
-             SOUND + PAD + (title_ignore if i == title else ()))
+             SOUND + PAD + ignore + (title_ignore if i == title else ()))
         idle = run(clicks=list(boot) + mouse(steps[:i]), frames=end, **kw)
         check("%s: B at step %d %s" % (name, i, "does nothing" if i == title else "leaves that screen"),
               (p[2] == idle[2]) == (i == title))
