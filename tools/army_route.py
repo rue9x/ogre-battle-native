@@ -267,12 +267,94 @@ def build_item_state(exe, inst, out, state, army=False):
 
 
 
-def step_clicks(base, steps, cancel=None):
-    """Click events of `steps` from frame `base`; with `cancel` = step index, that step is a right click instead."""
+# The army screen of the world-map scroll menu (OGRE-145): no stage is running, so no unit is deployed ("OUT"). The icon
+# bar has ADD CHARACTER only when the stock has characters: 8 icons (first centred at x=71) with the FIRESEAL stock, 7
+# (from x=79) with an empty one, as in a new game. Same step format as ADD_STEPS; frames count from the icon bar being up
+# with the pointer on VIEW STATUS.
+ICONS = ("view", "add", "remove", "formation", "erase", "class", "leader", "item")
+# FORMATION of unit 5: (pick in the left panel, drop in the right panel). The pad picks and drops in this order by itself,
+# except for one DOWN before the second drop.
+FORMATION_MOVES = (((56, 78), (148, 54)), ((56, 62), (148, 80)), ((88, 70), (180, 54)), ((56, 94), (180, 70)),
+                   ((88, 86), (180, 88)))
+
+
+def click_step(t, key, x, y):
+    """A pad press at `t` and the hover + click on (x, y) that does the same."""
+    return (t, key, [(t - 10, x, y, "h"), (t, x, y, "")])
+
+
+def world_flow(name, seven=False):
+    """(steps, frames until done) of VIEW STATUS, REMOVE CHARACTER, FORMATION or CHANGE LEADER on that screen."""
+    icons = [i for i in ICONS if not (seven and i == "add")]
+    n, x = icons.index(name), (79 if seven else 71) + 16 * icons.index(name)
+    steps = [(20 * i, "RIGHT", []) for i in range(n)]
+    o = 20 * n + 10
+    steps.append(click_step(o, "A", x, 117))                 # the icon: the unit picker
+    if name == "formation":                                  # unit 5
+        steps += [(o + 90, "DOWN", []), (o + 110, "RIGHT", [(o + 110, 120, 120, "h")]), (o + 130, "A", [(o + 130, 120, 120, "")])]
+        t = o + 230
+        for k, (pick, drop) in enumerate(FORMATION_MOVES):
+            steps.append(click_step(t, "A", *pick))
+            if k == 1:
+                steps.append((t + 30, "DOWN", []))
+            steps.append(click_step(t + 60, "A", *drop))
+            t += 100
+        steps.append(click_step(t + 40, "A", 64, 175))       # "Are you sure?" Yes
+        return steps, t + 160
+    steps += [(o + 90, "DOWN", [(o + 90, 30, 115, "h")]), (o + 110, "A", [(o + 110, 30, 115, "")])]   # unit 2
+    t = o + 210
+    if name == "view":                                       # the status page follows the pointer
+        steps += [(t, "LEFT", [(t, 24, 58, "h")]), (t + 100, "B", [(t + 100, 128, 100, "r")]),
+                  (t + 160, "B", [(t + 160, 128, 100, "r")])]
+        return steps, t + 260
+    if name == "remove":
+        steps += [(t, "LEFT", [(t, 24, 58, "h")]), (t + 20, "A", [(t + 20, 24, 58, "")]),
+                  click_step(t + 120, "A", 64, 176)]         # "Are you sure?" Yes
+        return steps, t + 220
+    steps += [(t, "LEFT", []), (t + 20, "DOWN", [(t + 20, 24, 71, "h")]),     # the lower character of the left column
+              (t + 40, "A", [(t + 40, 24, 71, "")])]                          # make it the leader
+    return steps, t + 140
+
+
+# The army screen of the stage map: unit 1 is deployed and shows "OUT" in this picker; the game does not let it be picked.
+OUT_UNIT_STEPS = [
+    (0, "RIGHT", []),
+    (20, "RIGHT", [(20, 103, 117, "h")]),                    # REMOVE CHARACTER icon
+    click_step(40, "A", 103, 117),                           # open: the unit picker
+    click_step(140, "A", 30, 55),                            # unit 1
+]
+OUT_UNIT_DONE = 140 + 100
+
+
+def build_world_states(exe, inst, out):
+    """Cold boot by clicks to the world map, then scroll menu -> EDIT UNITS. Returns {seven: state file}; the 7-icon
+    state has the stock list emptied (a poke) before the army screen opens."""
+    world = os.path.join(out, "world.state")
+    frame = WORLD_MAP + 20
+    base = [exe, "--data", inst, "--user", os.path.join(out, "user-world"), "--no-sram", "--no-mods", "--headless"]
+    cmd = base + [str(frame + 5), "--save-state", "%d:%s" % (frame, world)]
+    for c in start_clicks():
+        if int(c.split(":")[0]) < STAGE_AT:
+            cmd += ["--click", c]
+    subprocess.run(cmd, capture_output=True, text=True, timeout=1200)
+    states = {}
+    for seven in (False, True):
+        states[seven] = os.path.join(out, "world-army%d.state" % (7 if seven else 8))
+        cmd = base + ["305", "--load-state", world, "--save-state", "300:%s" % states[seven]]
+        for c in ("30:128,100,r", "80:109,105,h", "100:109,105"):
+            cmd += ["--click", c]
+        if seven:
+            cmd += ["--poke16", "50:F35=65535"]
+        subprocess.run(cmd, capture_output=True, text=True, timeout=1200)
+    return states
+
+
+def step_clicks(base, steps, cancel=None, at=(128, 100)):
+    """Click events of `steps` from frame `base`; with `cancel` = step index, that step is a right click at `at` instead."""
     out = []
     for i, (t, _, cl) in enumerate(steps):
         if cancel is not None and i == cancel:
-            return out + ["%d:128,100,r" % (base + t)]
+            return out + ["%d:%d,%d,r" % ((base + t,) + at)]
         out += ["%d:%d,%d%s" % (base + f, x, y, "," + k if k else "") for f, x, y, k in cl]
     return out
 
@@ -328,6 +410,7 @@ def build_route():
     r.at(t + 540, 119, 118)       # EDIT UNITS: the army screen
     a = t + 660
     r.marks["army"] = a
+    r.marks["before_view"] = a - 10
     # --- army screen from the X menu: VIEW STATUS (unit 2, its character: the unit info page) -----------------------
     r.at(a, 71, 117)              # VIEW STATUS (the army screen's icon bar starts at x=63 here: 8 icons)
     r.at(a + 50, 30, 115)         # unit 2

@@ -85,9 +85,11 @@ checks that the command line has no `--script`, `--auto-dismiss`, `--poke16` or 
 
 Findings that a route of your own needs:
 
-- The army screen reached from the X menu of a stage map has **8 icons** (VIEW STATUS, ADD CHARACTER, REMOVE CHARACTER, FORMATION,
-  ERASE CHARACTER, CHANGE CLASS, CHANGE LEADER, ITEM) from x=63; from the world-map scroll menu it has 7 (no ADD CHARACTER) from x=71.
-  Units that are out on the map show "OUT" in the picker (the route uses units 2 and 5).
+- The army screen's icon bar is VIEW STATUS, ADD CHARACTER, REMOVE CHARACTER, FORMATION, ERASE CHARACTER, CHANGE CLASS,
+  CHANGE LEADER, ITEM, from the X menu of a stage map and from the world-map scroll menu alike. With **8 icons** the first is
+  centred at x=71; ADD CHARACTER is missing when the stock is empty (as in a new game), leaving **7 icons** from x=79.
+- A unit that is out on the stage map shows "OUT" in the picker of REMOVE CHARACTER, FORMATION and CHANGE LEADER and cannot
+  be picked (the route's unit 1; it uses units 2 and 5, which are not deployed). On the world map no unit is deployed.
 - FORMATION: the left panel is the unit, the right panel is the new arrangement. Pick a character (click), drop it in the right panel
   (click on a free slot; large characters need two slots), until the left panel is empty: then "Are you sure?" appears. Nothing is
   stored before the Yes.
@@ -152,7 +154,15 @@ Fixed on the way: the picker's loop takes up to 5 frames while the game animates
 lifetime above covers it); and the character list of the stock, whose widgets are kind `$FF` like a middle-column
 panel, got panel-sized click areas, so a click picked the first character.
 
-Not covered (open): a game where the unit is not deployed ("OUT").
+The army screen of the world-map scroll menu (right click on the scroll, EDIT UNITS) needs no extra hook: VIEW STATUS,
+REMOVE CHARACTER, FORMATION and CHANGE LEADER run by clicks to the end, with 8 icons and with 7 (`world_flow` and
+`build_world_states` in `tools/army_route.py`; the 7-icon state empties the stock with one poke before the screen opens).
+CTest `army_mouse` compares army data and screen with the pad run; with 8 icons also a right click with B at each step
+from the unit pick. A unit panel under the pointer takes the picker's cursor, so a right click elsewhere on the picker can
+leave another unit highlighted than B does. `army_mouse` also checks that a click on a deployed ("OUT") unit does what
+the pad's A does there: nothing.
+
+ERASE CHARACTER was checked on the stage-map army screen only.
 
 ## Opening the battle command bar by mouse
 
