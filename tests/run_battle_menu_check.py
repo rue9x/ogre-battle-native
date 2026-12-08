@@ -20,6 +20,7 @@ pad, frame by frame (--hash), leaving out the frames in which the input itself i
      leaves the setting alone; with F93E poked to 0 the icon turns it OFF. From RIGHT x3 in both runs, a click equals A
      (screenshots, hashes outside the input and the banner, WRAM). The pointer alone (hover, click) gives the same
      setting, screenshots and WRAM apart from the sound count (a hover is silent, the pad beeps) and unused stack bytes
+     A second click on the icon, after the banner, turns it ON again (OGRE-160): same comparisons, and the pointer alone
   5. right click equals B with ANIMATION selected (the bar closes) and while the "ANIMATION OFF" banner is up
   6. TACTICS, the second icon: for each plan (BEST, STRONG, LEADER, WEAK; plan byte $7E:F901) a click on the line equals
      A (byte, screenshots, WRAM; hashes outside the input for STRONG
@@ -159,6 +160,19 @@ def animation(tmp):
         same("ANIMATION, %s: hover and click equal the pad" % name, h, a, SOUND + STACK)
         one = run(tmp, tag + "o", clicks=[(850, "128,100,r"), (1060, "152,119")], pokes=pokes)
         check("ANIMATION, %s: one click without hover, same setting" % name, setting(one) == want)
+
+    # Back ON: the banner returns to the bar with the icon still selected, so a second A / click flips it again.
+    kw = {"pokes": free, "at": (1100, 1180)}    # the "OFF" and the "ON" banner
+    a = run(tmp, "onp", script=nav + [(1059, "A"), (1139, "A")], **kw)
+    m = run(tmp, "onm", script=nav, clicks=[(1060, "152,119"), (1140, "152,119")], **kw)
+    h = run(tmp, "onh", clicks=hover + [(1060, "152,119"), (1140, "152,119")], **kw)
+    off = run(tmp, "onf", script=nav + [(1059, "A")], **kw)
+    check("ANIMATION back ON: one A leaves it OFF", setting(off) == (1, 1) and off[0][1180] != a[0][1180])
+    for name, got in (("A", a), ("click", m), ("pointer alone", h)):
+        check("ANIMATION back ON: second %s sets $D8/$165D to 0" % name, setting(got) == (0, 0))
+    same("ANIMATION back ON: click equals A", m, a)
+    check("ANIMATION back ON: click equals A, frame hashes", same_hashes(a[1], m[1], list(busy) + list(range(1139, 1210))))
+    same("ANIMATION back ON: pointer alone equals the pad", h, a, SOUND + STACK)
 
     b = run(tmp, "bp", script=nav + [(1059, "B")], pokes=free)
     r = run(tmp, "bm", script=nav, clicks=[(1060, "20,20,r")], pokes=free)

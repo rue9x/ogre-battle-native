@@ -290,7 +290,12 @@ WRAM, frame hashes), and a right click equals B both with the icon selected (the
 Hovering over the icons ends in the same setting, screenshots and WRAM, apart from the sound count `$D2` (the hover is
 silent) and unused stack bytes.
 
-Not covered: turning ANIMATION back ON, a fight where `$7E:F93E` is not `$19` without the poke, what `$7E:F93E` holds, and
+A second A or click after the banner turns it ON again (OGRE-160; `$D8` and `$165D` back to 0), also without a fix. The
+test compares both runs the same way (setting, screenshots of the "OFF" and "ON" banners, WRAM, frame hashes outside the
+two inputs and banners), and hover with two clicks against the pad. The first banner must be over before the second
+click: the test clicks 80 frames after the first one, and a click during the banner was not tried.
+
+Not covered: a fight where `$7E:F93E` is not `$19` without the poke, what `$7E:F93E` holds, and
 how the fight looks with ANIMATION OFF.
 
 TACTICS (second icon, centre `120,119`; OGRE-155) needed no fix. The list has four lines, 12 pixels apart: BEST
