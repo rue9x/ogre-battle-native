@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Right click opens the battle command bar during a fight (OGRE-118, docs/UI.md).
+"""The battle command bar by mouse during a fight (OGRE-118, OGRE-154, OGRE-155, docs/UI.md).
 Usage: run_battle_menu_check.py <ogre-exe> <install-dir> <ogre.state>
 
 Needs a real install and the repo-root save state (the user's own files), so CTest registers it only when
@@ -15,6 +15,13 @@ pad, frame by frame (--hash), leaving out the frames in which the input itself i
      (screenshots, hashes outside the input and the banner, WRAM). The pointer alone (hover, click) gives the same
      setting, screenshots and WRAM apart from the sound count (a hover is silent, the pad beeps) and unused stack bytes
   5. right click equals B with ANIMATION selected (the bar closes) and while the "ANIMATION OFF" banner is up
+  6. TACTICS, the second icon: for each plan (BEST, STRONG, LEADER, WEAK; plan byte $7E:F901) a click on the line equals
+     A (byte, screenshots, WRAM; hashes outside the input for STRONG
+     and LEADER: after BEST and WEAK unused stack bytes stay different), and the pointer alone gives the same plan. Before BEST, which
+     is the plan the fight starts with, F901 is poked to 3. Right click equals B with the list open and on the bar after it
+  7. RETREAT, the third icon: no prompt, the unit leaves the fight at once. A click equals A (screenshots and WRAM during
+     the retreat and on the stage map), and so does the pointer alone. Right click equals B with RETREAT selected (the bar
+     closes) and during the retreat (neither stops it)
 """
 import hashlib
 import os
@@ -29,6 +36,8 @@ exe, inst, state = sys.argv[1:4]
 FRAMES = 1300
 PADS = PAD + (0x00AB,)    # also the high byte of the held buttons (A, B)
 STACK = tuple(range(0x1F9B, 0x1FA0))    # leftovers below the stack pointer: a hook skips the pad branch's calls
+LIST_STACK = tuple(range(0x1F90, 0x1FA8))    # the same, after a plan list or the bar's B
+MAP_STACK = tuple(range(0x1E00, 0x2000))    # the stack, on the way back to the stage map
 
 
 def pixels(path):
@@ -42,8 +51,8 @@ def pixels(path):
     return hashlib.md5(zlib.decompress(idat)).hexdigest()
 
 
-def run(tmp, tag, script=(), clicks=(), pokes=()):
-    cmd = [exe, "--data", inst, "--user", os.path.join(tmp, "u"), "--no-sram", "--no-mods", "--headless", str(FRAMES),
+def run(tmp, tag, script=(), clicks=(), pokes=(), frames=FRAMES, at=(960, 1100)):
+    cmd = [exe, "--data", inst, "--user", os.path.join(tmp, "u"), "--no-sram", "--no-mods", "--headless", str(frames),
            "--load-state", state, "--auto-dismiss", "--hash"]
     if script:
         path = os.path.join(tmp, tag + ".scr")
@@ -56,7 +65,7 @@ def run(tmp, tag, script=(), clicks=(), pokes=()):
         cmd += ["--poke16", p]
     dump = os.path.join(tmp, tag + ".bin")
     cmd += ["--dump-wram", dump]
-    shots = {f: "%s_%d.png" % (tag, f) for f in (960, 1100, FRAMES - 1)}
+    shots = {f: "%s_%d.png" % (tag, f) for f in at + (frames - 1,)}
     for f, n in shots.items():
         cmd += ["--shot", "%d:%s" % (f, os.path.join(tmp, n))]
     err = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
@@ -121,6 +130,54 @@ with tempfile.TemporaryDirectory() as tmp:
     r = run(tmp, "cm", script=nav, clicks=[(1060, "152,119"), (1090, "20,20,r")], pokes=free)
     same("right click during the banner equals B", r, b)
     check("right click during the banner equals B, frame hashes", same_hashes(b[1], r[1], busy))
+
+    # TACTICS: slot 1, centre (120, 119). The list has one line per plan, 12 pixels apart from y = 36; a pick goes back
+    # to the bar.
+    open_list = [(850, "A"), (980, "RIGHT"), (999, "A")]
+    tac_hover = [(850, "128,100,r"), (980, "120,119,h"), (1000, "120,119")]
+    picked = range(1099, 1115)    # the input; the game does not re-read the pad until the list has closed
+    for k, plan in enumerate(("BEST", "STRONG", "LEADER", "WEAK")):
+        line = "48,%d" % (36 + 12 * k)
+        nav = open_list + [(1030 + 20 * i, "DOWN") for i in range(k)]
+        pokes = ["1090:f900=768"] if k == 0 else []    # F900 stays 0, F901 = 3
+        kw = {"pokes": pokes, "at": (1096, 1130)}
+        a = run(tmp, "t%dp" % k, script=nav + [(1099, "A")], **kw)
+        m = run(tmp, "t%dm" % k, script=nav, clicks=[(1100, line)], **kw)
+        h = run(tmp, "t%dh" % k, clicks=tac_hover + [(1070, line + ",h"), (1100, line)], **kw)
+        check("TACTICS %s: A sets the plan byte to %d" % (plan, k), a[2][0xF901] == k)
+        same("TACTICS %s: click equals A" % plan, m, a, LIST_STACK)
+        if plan in ("STRONG", "LEADER"):
+            check("TACTICS %s: click equals A, frame hashes" % plan, same_hashes(a[1], m[1], picked))
+        check("TACTICS %s: pointer alone sets the same plan" % plan, h[2][0xF901] == k)
+        same("TACTICS %s: pointer alone equals the pad" % plan, h, a, SOUND + LIST_STACK)
+
+    for name, script, clicks, at in (
+            ("with the plan list open", [(1099, "B")], [(1100, "20,20,r")], (1096, 1130)),
+            ("on the bar after a pick", [(1099, "A"), (1149, "B")], [(1100, "48,36"), (1150, "20,20,r")], (1130, 1180))):
+        b = run(tmp, "tbp", script=open_list + script, at=at)
+        r = run(tmp, "tbm", script=open_list, clicks=clicks, at=at)
+        idle = run(tmp, "tbi", script=open_list + script[:-1], at=at)
+        same("TACTICS: right click %s equals B" % name, r, b, LIST_STACK)
+        check("TACTICS: B %s leaves that screen, plan unchanged" % name,
+              b[0][at[1]] != idle[0][at[1]] and b[2][0xF901] == idle[2][0xF901])
+
+    # RETREAT: slot 2, centre (136, 119). 1060 is the retreat in the fight, 2399 the stage map after it.
+    nav = [(850, "A"), (980, "RIGHT"), (1000, "RIGHT")]
+    kw = {"frames": 2400, "at": (1060, 1200)}
+    idle = run(tmp, "ri", script=nav, **kw)
+    a = run(tmp, "rp", script=nav + [(1029, "A")], **kw)
+    check("RETREAT: A changes the fight and the stage map", all(a[0][f] != idle[0][f] for f in a[0]))
+    same("RETREAT: click equals A", run(tmp, "rm", script=nav, clicks=[(1030, "136,119")], **kw), a, MAP_STACK)
+    h = run(tmp, "rh", clicks=[(850, "128,100,r"), (980, "120,119,h"), (1000, "136,119,h"), (1030, "136,119")], **kw)
+    same("RETREAT: pointer alone equals the pad", h, a, SOUND + MAP_STACK)
+    b = run(tmp, "rbp", script=nav + [(1029, "B")], **kw)
+    r = run(tmp, "rbm", script=nav, clicks=[(1030, "20,20,r")], **kw)
+    same("RETREAT: right click with the icon selected equals B", r, b, MAP_STACK)
+    check("RETREAT: B closes the bar, no retreat", b[0][1060] != idle[0][1060] and b[0][2399] != a[0][2399])
+    b = run(tmp, "rlp", script=nav + [(1029, "A"), (1059, "B")], **kw)
+    r = run(tmp, "rlm", script=nav, clicks=[(1030, "136,119"), (1060, "20,20,r")], **kw)
+    same("RETREAT: right click during the retreat equals B", r, b, MAP_STACK)
+    check("RETREAT: B does not stop the retreat", b[0] == a[0])
 
 
 sys.exit(status())

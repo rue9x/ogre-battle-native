@@ -114,13 +114,13 @@ Lord's unit and five others attacking) was lost.
 | Destination of the first unit: edge scroll to the south-west, click on the enemy headquarters | mouse (`world_map.c`) | hovers `2,100`, `128,222`; `128,100` | run |
 | Message pages ("has met with the enemy!", "has finished moving") | mouse (`prompts.c`) | `90,175`, `91,191` | run |
 | Fight: opening the command bar | **fixed** (`battle_menu.c`, second wait state `03:8828`) | `200,200,r` | pad comparison |
-| Command bar: TACTICS and the list (LEADER), TAROT CARD and the card list | mouse, existing hooks | `120,118`, `48,60`, `104,118`, `80,36` | run; card list: pad comparison |
+| Command bar: TACTICS and the list (LEADER), TAROT CARD and the card list | mouse, existing hooks | `120,118`, `48,60`, `104,118`, `80,36` | run; card list and every TACTICS plan: pad comparison |
 | The picked tarot card (use / back) | **fixed** (`prompts.c`, `03:CE51`) | `80,36`; right click = back | pad comparison |
 | "Congratulations" | no input | none | `05:A4D5`, screenshot |
 | DATA SAVE, world-map menu row | mouse (`save_slots.c`, `scroll_map.c`) | `128,130`, `128,100,r` | run, `$1725` = 1 |
 
 The route now ends on the world map after the stage-2 clear (`$15FC` = 2, `$1725` = 1). Selecting and playing stage 3 is
-not covered. The ANIMATION icon was checked later (OGRE-154, below).
+not covered. The ANIMATION icon (OGRE-154) and the RETREAT icon (OGRE-155) were checked later (below).
 
 Tips for writing a route of your own:
 
@@ -268,6 +268,21 @@ silent) and unused stack bytes.
 
 Not covered: turning ANIMATION back ON, a fight where `$7E:F93E` is not `$19` without the poke, what `$7E:F93E` holds, and
 how the fight looks with ANIMATION OFF.
+
+TACTICS (second icon, centre `120,119`; OGRE-155) needed no fix. The list has four lines, 12 pixels apart: BEST
+`48,36`, STRONG `48,48`, LEADER `48,60`, WEAK `48,72`. A pick stores 0 to 3 in `$7E:F901` and returns to the bar.
+`battle_menu_mouse` checks every line: a click equals A (plan byte, screenshots, WRAM), and so do hover and click alone.
+Before BEST, the plan the fight starts with, the test pokes `$7E:F901` to 3. Right click equals B with the list open and
+on the bar after a pick. Frame hashes are compared for STRONG and LEADER only: after BEST and WEAK a few unused stack
+bytes (a hook skips the calls of the pad branch) stay different, so the hashes cannot match.
+
+RETREAT (third icon, centre `136,119`; OGRE-155) needed no fix. There is no prompt: the unit leaves the fight at once
+and the game returns to the stage map. A click equals A in screenshots and WRAM, during the retreat and on the map, apart
+from the stack. Right click equals B with the icon selected (the bar closes) and during the retreat (neither stops it).
+Frame hashes are not compared: the pad's held-button byte `$AB` stays set to the end of the run.
+
+Not covered: the fifth icon (absent in this fight), how each plan changes the targets, TACTICS and RETREAT in the second
+fight state `03:8828` by pad comparison, and a fight where RETREAT is refused or asks a question.
 
 ## Notes
 
