@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The battle command bar by mouse during a fight (OGRE-118, OGRE-154 to OGRE-157, docs/UI.md).
+"""The battle command bar by mouse during a fight (OGRE-118, OGRE-154 to OGRE-158, docs/UI.md).
 Usage: run_battle_menu_check.py <ogre-exe> <install-dir> <ogre.state>
        run_battle_menu_check.py <ogre-exe> <install-dir> <stage2-state> step
 
@@ -25,8 +25,9 @@ pad, frame by frame (--hash), leaving out the frames in which the input itself i
      A (byte, screenshots, WRAM; hashes outside the input for STRONG
      and LEADER: after BEST and WEAK unused stack bytes stay different; in the stage-2 fight BEST, STRONG and WEAK), and the pointer alone gives the same plan. Before BEST, which
      is the plan the fight starts with, F901 is poked to 3. Right click equals B with the list open and on the bar after it
-  7. RETREAT, the third icon: no prompt, the unit leaves the fight at once. A click equals A (screenshots and WRAM during
-     the retreat and on the stage map), and so does the pointer alone. Right click equals B with RETREAT selected (the bar
+  7. RETREAT, the third icon: never refused and never asks (state 03:DB30 reads no pad), the unit leaves the fight at
+     once. A click equals A (screenshots and WRAM during the retreat and on the stage map; frame hashes before the input;
+     in the stage-0 fight also with $AB set like the pad's for the first 24 frames of the retreat), and so does the pointer alone (OGRE-158). Right click equals B with RETREAT selected (the bar
      closes) and during the retreat (neither stops it)
   8. BEFRIEND, the fifth icon (stage-0 state only): shown only when $7E:F93E is $23 (a neutral monster fight) and bit 1
      of $7E:F931 is clear. F93E is poked to $23 before the bar opens; the icons then start 8 pixels further left. Hover
@@ -211,7 +212,22 @@ def retreat(tmp):
     idle = run(tmp, "ri", script=nav, **kw)
     a = run(tmp, "rp", script=nav + shift([(1029, "A")]), **kw)
     check("RETREAT: A changes the fight and the stage map", all(a[0][f] != idle[0][f] for f in a[0]))
-    same("RETREAT: click equals A", run(tmp, "rm", script=nav, clicks=shift([(1030, "136,119")]), **kw), a, MAP_STACK)
+    # The one exit: $F928 = 1 (the player side left), $F92A = 1 (battle over); $F929, which would leave elsewhere, is 0.
+    check("RETREAT: A ends the battle", tuple(a[2][0xF928:0xF92B]) == (1, 0, 1))
+    m = run(tmp, "rm", script=nav, clicks=shift([(1030, "136,119")]), **kw)
+    same("RETREAT: click equals A", m, a, MAP_STACK)
+    # Per-frame hashes (WRAM, picture, A, X, S): equal up to the input. After it the pad's A stays in $AB, since the game
+    # stops reading the pad. During the retreat nothing else in WRAM differs.
+    check("RETREAT: click equals A, frame hashes before the input",
+          all(a[1].get(f) and a[1].get(f) == m[1].get(f) for f in range(100, 1030 + T0)))
+    for f in (1045, 1100):
+        n = {"frames": f + T0, "at": ()}
+        pm = run(tmp, "rwm", script=nav, clicks=shift([(1030, "136,119")]), **n)
+        same("RETREAT: click equals A at frame %d" % (f + T0), pm, run(tmp, "rwp", script=nav + shift([(1029, "A")]), **n))
+    if not STEP:    # in the stage-2 fight stack bytes, A and X differ in single frames as well
+        held = run(tmp, "rk", script=nav, clicks=shift([(1030, "136,119")]), pokes=["1034:aa=32768"], **kw)
+        check("RETREAT: click equals A, frame hashes with $AB set",
+              all(a[1].get(f) and a[1].get(f) == held[1].get(f) for f in range(1034, 1058)))
     h = run(tmp, "rh", clicks=shift([(850, "128,100,r"), (980, "120,119,h"), (1000, "136,119,h"), (1030, "136,119")]), **kw)
     same("RETREAT: pointer alone equals the pad", h, a, SOUND + MAP_STACK)
     b = run(tmp, "rbp", script=nav + shift([(1029, "B")]), **kw)

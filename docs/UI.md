@@ -300,10 +300,21 @@ Before BEST, the plan the fight starts with, the test pokes `$7E:F901` to 3. Rig
 on the bar after a pick. Frame hashes are compared for STRONG and LEADER only: after BEST and WEAK a few unused stack
 bytes (a hook skips the calls of the pad branch) stay different, so the hashes cannot match.
 
-RETREAT (third icon, centre `136,119`; OGRE-155) needed no fix. There is no prompt: the unit leaves the fight at once
-and the game returns to the stage map. A click equals A in screenshots and WRAM, during the retreat and on the map, apart
-from the stack. Right click equals B with the icon selected (the bar closes) and during the retreat (neither stops it).
-Frame hashes are not compared: the pad's held-button byte `$AB` stays set to the end of the run.
+RETREAT (third icon, centre `136,119`; OGRE-155, OGRE-158) needed no fix. The game never refuses it and never asks a
+question, so there is no message page and no YES / NO. The icon is always on the bar (`03:CB02` marks slots 2 and 3
+available without a test), the confirm `03:CB90` tests nothing, and the retreat states `03:DB30` and `03:DC32` read no
+pad. The unit leaves the fight at once and the game returns to the stage map: `03:DE20` sets `$7E:F92A` to 1, with
+`$7E:F928` = 1. `03:DE20` would leave by `07:E6E3` instead if `$7E:F929` were not 0, but the direct stores to it found in
+the ROM all write 0. Tarot card 9 (docs/BATTLE.md) also runs `03:DB30`, with bit 3 of `$7E:F931` set, so that the
+enemy leaves; that is a card, not this icon. The only bar condition is on opening it: `03:CA03` shows no bar when
+`$7E:F946` is set (the battle is ending). All of this is read from the code; the one path is what the tests play.
+
+A click equals A in screenshots and WRAM, during the retreat and on the map, apart from the stack. Right click equals B
+with the icon selected (the bar closes) and during the retreat (neither stops it). Frame hashes are equal up to the
+input. After it the pad's held-button byte `$AB` stays set, while the mouse leaves it 0; during the retreat no other WRAM
+byte differs. With `$AB` poked in the mouse run, the stage-0 hashes are equal for the first 24 frames of the retreat.
+Later frames (and the stage-2 fight) also differ in unused stack bytes, scratch bytes and the A and X registers, which
+the hash includes.
 
 In the second fight state `03:8828` (OGRE-156) both needed no fix either. CTest `battle_menu_step_mouse` replays the
 stage-2 mouse route up to a fight that waits only there, opens the bar by right click and repeats the TACTICS and RETREAT
@@ -323,7 +334,7 @@ the picture), and right click equals B with the icon selected (the bar closes) a
 not compared: the pad's `$AB` and unused stack bytes stay different.
 
 Not covered: a real neutral monster fight (the test pokes the condition), a failed BEFRIEND (the run shows "SUCCESS!"),
-whether the monster joins, how each plan changes the targets, and a fight where RETREAT is refused or asks a question.
+whether the monster joins, and how each plan changes the targets.
 
 ## Notes
 
