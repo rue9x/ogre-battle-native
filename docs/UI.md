@@ -120,7 +120,7 @@ Lord's unit and five others attacking) was lost.
 | DATA SAVE, world-map menu row | mouse (`save_slots.c`, `scroll_map.c`) | `128,130`, `128,100,r` | run, `$1725` = 1 |
 
 The route now ends on the world map after the stage-2 clear (`$15FC` = 2, `$1725` = 1). Selecting and playing stage 3 is
-not covered. The ANIMATION icon of the command bar was not checked in this item.
+not covered. The ANIMATION icon was checked later (OGRE-154, below).
 
 Tips for writing a route of your own:
 
@@ -256,6 +256,18 @@ click uses it (A) and a right click goes back to the list (B) (`prompts.c`, OGRE
 (`ogre.state`, the stage-0 fight, `--auto-dismiss`): the open bar and the Tarot card list after a click on the first icon
 have the same screenshot and the same frame hashes as the pad (A, A), apart from the frames of the input itself; with no
 input there is no bar.
+
+The ANIMATION icon (fourth, centre `152,119`; OGRE-154) needed no fix: a click runs the same routine as A (`03:CBC0`),
+which flips `$D8` (0 = ON, 1 = OFF), copies it to the option byte `$165D`, shows the banner "ANIMATION ON" / "OFF" for a
+moment and returns to the bar with the icon still selected. There is no separate choice screen. When `$7E:F93E` is `$19`,
+as in the stage-0 fight of `ogre.state`, the game skips the flip: neither the pad nor the mouse changes the setting there.
+`battle_menu_mouse` checks that case, and the flip with `$7E:F93E` poked to 0: a click equals A (setting, screenshots,
+WRAM, frame hashes), and a right click equals B both with the icon selected (the bar closes) and during the banner.
+Hovering over the icons ends in the same setting, screenshots and WRAM, apart from the sound count `$D2` (the hover is
+silent) and unused stack bytes.
+
+Not covered: turning ANIMATION back ON, a fight where `$7E:F93E` is not `$19` without the poke, what `$7E:F93E` holds, and
+how the fight looks with ANIMATION OFF.
 
 ## Notes
 
