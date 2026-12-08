@@ -71,21 +71,28 @@ if(OGRE_TEST_ROM)
 endif()
 
 # Stage 0 cleared by mouse only, from a cold boot (OGRE-66; tools/stage_route.py): needs an install, no save state.
-# stage_clear_mouse also saves the stage-2 map to the build directory; stage2_clear_mouse (OGRE-152) plays on from it.
+# stage_clear_mouse also saves the stage-2 map to the build directory; stage2_clear_mouse (OGRE-152) plays on from it,
+# and stage3_clear_mouse (OGRE-153) from the world map that one saves.
 if(OGRE_TEST_INSTALL)
   set(STAGE2_STATE ${CMAKE_CURRENT_BINARY_DIR}/stage2_map.state)
+  set(STAGE3_STATE ${CMAKE_CURRENT_BINARY_DIR}/stage3_map.state)
   add_test(NAME stage_clear_mouse
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_stage_clear_check.py
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE2_STATE})
   add_test(NAME stage2_clear_mouse
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_stage2_clear_check.py
-                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE2_STATE})
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE2_STATE} ${STAGE3_STATE})
+  add_test(NAME stage3_clear_mouse
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_stage3_clear_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE3_STATE})
   set_tests_properties(stage_clear_mouse PROPERTIES FIXTURES_SETUP stage2_map)
   # TACTICS and RETREAT in the second fight state 03:8828, in a stage-2 fight (OGRE-156).
   add_test(NAME battle_menu_step_mouse
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_battle_menu_check.py
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE2_STATE} step)
-  set_tests_properties(stage2_clear_mouse battle_menu_step_mouse PROPERTIES FIXTURES_REQUIRED stage2_map)
+  set_tests_properties(battle_menu_step_mouse PROPERTIES FIXTURES_REQUIRED stage2_map)
+  set_tests_properties(stage2_clear_mouse PROPERTIES FIXTURES_REQUIRED stage2_map FIXTURES_SETUP stage3_map)
+  set_tests_properties(stage3_clear_mouse PROPERTIES FIXTURES_REQUIRED stage3_map)
 endif()
 
 # Event screens stage 0 does not use, by mouse only from a cold boot (OGRE-74; tests/event_screens_mod): needs an install.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage 2 cleared with the mouse only (OGRE-152). Usage: run_stage2_clear_check.py <ogre-exe> <install-dir> <stage2-state>
+"""Stage 2 cleared with the mouse only (OGRE-152). Usage: run_stage2_clear_check.py <ogre-exe> <install-dir> <stage2-state> <stage3-state-out>
 
 The state is the stage-2 map of tools/stage_route.py, written by run_stage_clear_check.py (CTest fixture stage2_map).
 Plays tools/stage_route.py ROUTE2 from it with --click events only. Checks:
@@ -8,6 +8,7 @@ Plays tools/stage_route.py ROUTE2 from it with --click events only. Checks:
   * in one fight of the route the mouse does what the pad does on the battle command bar (src/game/battle_menu.c,
     prompts.c): right click = A opens the bar, click = A on TAROT CARD and on a card, a click uses the shown card
     like A, and a right click puts it back like B.
+The world map after the clear is saved to <stage3-state-out> for run_stage3_clear_check.py.
 About 3 minutes interpreted.
 """
 import os
@@ -15,7 +16,7 @@ import subprocess
 import sys
 import tempfile
 
-exe, inst, state = sys.argv[1:4]
+exe, inst, state, next_state = sys.argv[1:5]
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 import stage_route
 from png_rows import png_pixels
@@ -41,7 +42,8 @@ def route(out):
     battle = os.path.join(out, "battle.state")
     clicks = stage_route.expand(stage_route.ROUTE2)
     extra = ["--load-state", state, "--dump-wram", dump,
-             "--save-state", "%d:%s" % (stage_route.BATTLE2_FRAME, battle)]
+             "--save-state", "%d:%s" % (stage_route.BATTLE2_FRAME, battle),
+             "--save-state", "%d:%s" % (stage_route.LAST2_FRAME - 1, next_state)]
     shots = [(stage_route.CLEAR2_FRAME + 700, "clear.png")]
     cmd = stage_route.command(exe, inst, out, shots, stage_route.LAST2_FRAME, extra, clicks)
     check("only --click input: no --script, no --auto-dismiss, no --poke", not any(
@@ -73,6 +75,8 @@ def fight(out, battle, tag, clicks=(), pad=()):
 
 
 with tempfile.TemporaryDirectory() as out:
+    if os.path.exists(next_state):
+        os.remove(next_state)
     check("the stage-2 map state exists (run stage_clear_mouse first)", os.path.exists(state))
     battle = route(out) if os.path.exists(state) else None
     if battle and os.path.exists(battle):

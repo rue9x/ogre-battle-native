@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stages played by mouse only: from a cold boot through stage 0 (OGRE-66), 1 (OGRE-148, OGRE-149) and 2 (OGRE-152).
+"""Stages played by mouse only: from a cold boot through stage 0 (OGRE-66), 1 (OGRE-148, OGRE-149), 2 (OGRE-152) and 3 (OGRE-153).
 
 usage: stage_route.py                  print the --click arguments (one per line, "F:x,y[,r|m|h]")
        stage_route.py <ogre> <install> run the route headless and report the checkpoints
@@ -32,6 +32,11 @@ unit and three more units march to the enemy headquarters; the battles are autom
 Stage 2 (ROUTE2): the Lord's unit stays at the headquarters, six units are deployed at the enemy headquarters. The army
 is worn down on the way, so the route uses the battle command bar in some fights (tactics LEADER and a tarot card). It
 ends on the world map after the clear and DATA SAVE.
+
+Stage 3 (ROUTE3): the Lord's unit stays at the headquarters and seven units march to the enemy
+headquarters. The boss stands in the back row, which only some attacks reach, so each unit gets the LEADER tactic in one
+of its first fights. Unit positions, battles and damage depend on the frame of every click: a changed click in this or
+an earlier route usually means searching the later clicks again.
 """
 import os
 import subprocess
@@ -370,6 +375,112 @@ ROUTE2 = """
 73662:128,100,r              # world map: right click closes the menu row
 """
 
+# Stage 3 (OGRE-153). Frames count from the world map after stage 2: the save state of ROUTE2 frame LAST2_FRAME.
+ROUTE3 = """
+20:150,124,h                 # world map: hover, click on stage 3 (Pogrom Forest); "SCENE 4 Advance" runs by itself
+100:150,124
+2502:128,100,r               # map menu row
+# --- seven units are deployed straight at the enemy headquarters; the Lord stays at the base -------------
+2878:86,118,h
+2908:86,118
+3678:128,122                 # 8. TINKER (a line of the unit list)
+4178:128,100
+4578:64,175
+# --- destination of the first unit: edge scroll, then the enemy headquarters -----------------------------
+4778:2,100,h
+4976:128,222,h
+5106:128,112,h
+5228:150,108
+# --- 2. LANS ---------------------------------------------------------------------------------------------
+5528:86,118,h
+5558:86,118
+5728:110,28
+5928:128,100
+6128:64,175
+6328:150,108
+# --- 3. WARREN -------------------------------------------------------------------------------------------
+6628:86,118,h
+6658:86,118
+6828:110,28
+7028:128,100
+7228:64,175
+7428:150,108
+# --- 6. HOLLINE ------------------------------------------------------------------------------------------
+7728:86,118,h
+7758:86,118
+7928:110,60
+8128:128,100
+8328:64,175
+8528:150,108
+# --- 4. PLUM ---------------------------------------------------------------------------------------------
+8828:86,118,h
+8858:86,118
+9028:110,28
+9228:128,100
+9428:64,175
+9628:150,108
+# --- 7. BRUNO --------------------------------------------------------------------------------------------
+9928:86,118,h
+9958:86,118
+10128:110,44
+10328:128,100
+10528:64,175
+10728:150,108
+# --- 5. PAD ----------------------------------------------------------------------------------------------
+11028:86,118,h
+11058:86,118
+11228:110,28
+11428:128,100
+11628:64,175
+11828:150,108
+12128:200,200,r              # closes the menu row; the march starts
+# --- battles: message pages (90,175); in a unit's fight the command bar (right click) -> TACTICS -> LEADER -> close ------
+13962:90,175
+14326:200,200,r
+14497:120,118
+14647:48,60
+14767:200,200,r
+17607:90,175
+21226:90,175
+23617:90,175
+23918:200,200,r
+24089:120,118
+24239:48,60
+24359:200,200,r
+26936:90,175
+27243:90,175
+27548:200,200,r
+27719:120,118
+27869:48,60
+27989:200,200,r
+30921:90,175
+33068:90,175
+33400:90,175
+33697:200,200,r
+33868:120,118
+34018:48,60
+34138:200,200,r
+37407:90,175
+40088:90,175
+43732:90,175
+46637:90,175
+46834:90,175
+46988:90,175
+47202:90,175
+50263:90,175
+50566:200,200,r
+50737:120,118
+50887:48,60
+51007:200,200,r
+54174:90,175
+54476:200,200,r
+54647:120,118
+54797:48,60
+54917:200,200,r
+# --- stage 3 clear: Congratulations (no input), DATA SAVE, the world map ------------------------------------------------
+62221:128,130                # DATA SAVE: slot 1
+63001:128,100,r              # world map: right click closes the menu row
+"""
 
 def expand(text=ROUTE, offset=0):
     out = []
@@ -401,6 +512,14 @@ LAST_FRAME = 146500             # the stage-2 map
 BATTLE2_FRAME = 29990           # stage 2 (ROUTE2 frames): a fight, just before the command bar is first opened
 CLEAR2_FRAME = 68735            # stage 2: `05:A4D5` fires here
 LAST2_FRAME = 74900             # stage 2: the world map after DATA SAVE
+CLEAR3_FRAME = 58074            # stage 3 (ROUTE3 frames): `05:A4D5` fires here
+LAST3_FRAME = 64000             # stage 3: the world map after DATA SAVE
+
+
+def cold_boot():
+    """The clicks of all four stages for one run from a cold boot. The CTests split the run at the save states of frames
+    LAST_FRAME - 1 and LAST2_FRAME - 1 (stage 2 frames); a state is written after its frame, so both give this run."""
+    return expand() + expand(ROUTE2, LAST_FRAME) + expand(ROUTE3, LAST_FRAME + LAST2_FRAME)
 
 
 def command(exe, install, out, shots=(), frames=LAST_FRAME, extra=(), clicks=None):
@@ -421,14 +540,13 @@ def run(exe, install, out, shots=(), frames=LAST_FRAME, extra=(), clicks=None):
 
 if __name__ == "__main__":
     if len(sys.argv) == 1:
-        print("\n".join(expand() + expand(ROUTE2, LAST_FRAME)))
+        print("\n".join(cold_boot()))
     else:
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
-            err = run(sys.argv[1], sys.argv[2], tmp, frames=LAST_FRAME + LAST2_FRAME,
-                      clicks=expand() + expand(ROUTE2, LAST_FRAME))
+            err = run(sys.argv[1], sys.argv[2], tmp, frames=LAST_FRAME + LAST2_FRAME + LAST3_FRAME, clicks=cold_boot())
             for what, addr, need in CHECKPOINTS:
-                if addr == "05:A4D5":       # stage 2 as well
-                    what, need = "stage clear: Congratulations (stages 0, 1 and 2)", need + 1
+                if addr == "05:A4D5":       # stages 2 and 3 as well
+                    what, need = "stage clear: Congratulations (stages 0 to 3)", need + 2
                 n = err.count("call %s " % addr)
                 print("%-50s %s x%d (need %d)" % (what, addr, n, need))
