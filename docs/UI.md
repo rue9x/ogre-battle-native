@@ -330,7 +330,8 @@ bytes stay different.
 
 BEFRIEND (fifth icon, centre `160,119`; OGRE-157) needed no fix. The game shows it only when `$7E:F93E` is `$23` and
 bit 1 of `$7E:F931` is clear (`03:CA73`). `$23` is what `05:9188` passes to the battle start for a neutral monster
-fight (`05:91E8` picks the monster from the stage's `encounters` row; read in the code, not played). With five icons the
+fight. `05:90B3` makes that roll on the stage map: for a unit standing on the terrain of one of the stage's three
+`encounters` records, a chance of 0 to 25 percent that grows with the unit's luck. With five icons the
 bar starts at x = 88, so all centres move 8 pixels left: TAROT CARD `96`, TACTICS `112`, RETREAT `128`, ANIMATION `144`,
 BEFRIEND `160` (all at y `119`). A pick runs battle state 10 (`03:DA03`), which sets that bit of `$7E:F931` (the icon is
 gone for the rest of the fight) and shows the result. `battle_menu_mouse` pokes `$7E:F93E` to `$23` in the stage-0 fight:
@@ -338,8 +339,20 @@ hover equals RIGHT, a click equals A (screenshots, and WRAM during the result me
 the picture), and right click equals B with the icon selected (the bar closes) and on the result message. Frame hashes are
 not compared: the pad's `$AB` and unused stack bytes stay different.
 
-Not covered: a real neutral monster fight (the test pokes the condition), a failed BEFRIEND (the run shows "SUCCESS!"),
-whether the monster joins, and how each plan changes the targets.
+A real neutral fight needed no fix either (OGRE-161). CTest `befriend_neutral_mouse` sends the stage-2 units on their
+march (`ROUTE2` deployment), then only closes message pages until a neutral monster attacks one of them on a mountain;
+nothing is poked. It picks BEFRIEND twice, by mouse and by pad, at two frames, since the game's roll (`03:DA03`)
+depends on the frame:
+
+- Failure (`03:DAEC`): there is no message. The fight goes on, nobody joins, and the bar opened again has four icons.
+- Success (`03:DAB1`): "SUCCESS!", then on the stage map "You have recruited a neutral character to the Rebel Forces!".
+  After that page is closed, one roster entry (class bytes at `$085A`) holds the monster's class, 74.
+
+Both give the same screenshots, `$7E:F931`, WRAM and roster as the pad, apart from the pad registers and stack bytes (and
+the sound count `$D2` for hover and click alone). Frame hashes are not compared, for the same reason as above.
+
+Not covered: neutral fights on other stages, terrains and monster classes, a recruit with a full army, and how each plan
+changes the targets.
 
 ## Notes
 

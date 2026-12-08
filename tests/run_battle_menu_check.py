@@ -2,11 +2,22 @@
 """The battle command bar by mouse during a fight (OGRE-118, OGRE-154 to OGRE-158, docs/UI.md).
 Usage: run_battle_menu_check.py <ogre-exe> <install-dir> <ogre.state>
        run_battle_menu_check.py <ogre-exe> <install-dir> <stage2-state> step
+       run_battle_menu_check.py <ogre-exe> <install-dir> <stage2-state> neutral
 
 With "step" the state is the stage-2 map (CTest fixture stage2_map). The script replays tools/stage_route.py ROUTE2 up to
 a stage-2 fight, in which the game waits for A in the second fight state 03:8828 (checked by coverage: 03:8828 runs
 before the bar opens, 03:86F4 does not), and runs only the TACTICS and RETREAT checks (6 and 7) there, 750 frames
 earlier than below and without --auto-dismiss. The plan byte there is $7E:F904. About 3 minutes interpreted.
+
+With "neutral" (OGRE-161) the state is the stage-2 map too. The script sends the units of ROUTE2 on their march and
+then only closes message pages, until a neutral monster attacks one of them on a mountain (no poke; $7E:F93E is $23 in
+the fight). BEFRIEND is then picked at two frames, one where the game's roll fails and one where it succeeds, each time
+by mouse (right click, click or hover and click) and by pad (A, RIGHT x4, A):
+  - failure: no message, the fight goes on; same screenshots and WRAM, F931 bit 1 set, same roster, and the bar opened
+    again has four icons
+  - success: "SUCCESS!", then on the stage map "You have recruited a neutral character"; same screenshots, F931, WRAM
+    during the message and army data afterwards (the monster's class in the roster)
+About 3 minutes interpreted.
 
 Needs a real install and the repo-root save state (the user's own files), so CTest registers it only when
 OGRE_TEST_INSTALL and OGRE_TEST_STATE are set. The state starts a stage-0 fight; with --auto-dismiss the fight
@@ -47,6 +58,7 @@ import stage_route    # tools/, on the path through mouse_pad
 
 exe, inst, state = sys.argv[1:4]
 STEP = sys.argv[4:] == ["step"]
+NEUTRAL = sys.argv[4:] == ["neutral"]
 T0 = -750 if STEP else 0    # frames of this fight's checks against those of the stage-0 fight
 FRAMES = 1300 + T0
 PLAN = 0xF904 if STEP else 0xF901    # the plan byte: $7E:F901 + unit id (0 in the stage-0 fight, 3 in the stage-2 one)
@@ -54,6 +66,10 @@ HASHED = ("BEST", "STRONG", "WEAK") if STEP else ("STRONG", "LEADER")    # plans
 STEP_FRAME = stage_route.BATTLE2_FRAME + 200    # ROUTE2 frame from which this fight only waits in 03:8828
 PADS = PAD + (0x00AB,)    # also the high byte of the held buttons (A, B)
 STACK = tuple(range(0x1F9B, 0x1FA0))    # leftovers below the stack pointer: a hook skips the pad branch's calls
+# The neutral fight: ROUTE2 up to MARCH_FRAME (all units deployed and marching), then a click on the message place every
+# 400 frames. A neutral monster attacks at frame 28848; its message is closed at 29000.
+MARCH_FRAME, MESSAGE_FRAME, NEUTRAL_FRAME = 7302, 29000, 29300
+ROSTER = range(0x85A, 0x85A + 125)    # class of each character
 LIST_STACK = tuple(range(0x1F90, 0x1FA8))    # the same, after a plan list or the bar's B
 MAP_STACK = tuple(range(0x1E00, 0x2000))    # the stack, on the way back to the stage map
 
@@ -76,7 +92,7 @@ def shift(events):
 
 def run(tmp, tag, script=(), clicks=(), pokes=(), frames=FRAMES, at=(960 + T0, 1100 + T0)):
     cmd = [exe, "--data", inst, "--user", os.path.join(tmp, "u"), "--no-sram", "--no-mods", "--headless", str(frames),
-           "--load-state", state, "--hash"] + ([] if STEP else ["--auto-dismiss"])
+           "--load-state", state, "--hash"] + ([] if STEP or NEUTRAL else ["--auto-dismiss"])
     if script:
         path = os.path.join(tmp, tag + ".scr")
         with open(path, "w") as f:
@@ -127,6 +143,60 @@ def stage2_fight(tmp):
             ran = {line.strip()[2:] for line in fh}    # lines are flags, bank, address in hex
         check("the fight waits in 03:8828, not in 03:86F4", "038828" in ran and "0386F4" not in ran)
     return battle
+
+
+def neutral_fight(tmp):
+    """The state of the neutral monster fight, from the stage-2 map by mouse."""
+    battle = os.path.join(tmp, "neutral.state")
+    clicks = [c for c in stage_route.expand(stage_route.ROUTE2) if int(c.split(":")[0]) <= MARCH_FRAME]
+    clicks += ["%d:90,175" % f for f in range(MARCH_FRAME + 200, MESSAGE_FRAME - 200, 400)] + ["%d:90,175" % MESSAGE_FRAME]
+    stage_route.run(exe, inst, tmp, frames=NEUTRAL_FRAME + 1, clicks=clicks,
+                    extra=["--load-state", state, "--save-state", "%d:%s" % (NEUTRAL_FRAME, battle)])
+    check("the neutral fight state was saved", os.path.exists(battle))
+    return battle
+
+
+def neutral(tmp):
+    # (name, bar opened, icon picked): the roll depends on the frame of the pick
+    for name, o, p in (("failed", 50, 270), ("successful", 850, 1060)):
+        right = [(o + 130 + 20 * i, "RIGHT") for i in range(4)]
+        nav = [(o, "A")] + right
+        hover = [(o, "128,100,r")] + [(t, "%d,119,h" % (112 + 16 * min(i, 3))) for i, (t, _) in enumerate(right)]
+        kw = {"frames": p + 280, "at": (p - 5, p + 90)}
+        idle = run(tmp, "ni", script=nav, **kw)
+        a = run(tmp, "np", script=nav + [(p - 1, "A")], **kw)
+        m = run(tmp, "nm", script=nav, clicks=[(p, "160,119")], **kw)    # opened by A, picked by mouse
+        h = run(tmp, "nh", clicks=hover + [(p, "160,119")], **kw)
+        # a real neutral fight: F93E = $23 and five icons from x = 88, without any poke
+        check("%s: a neutral fight with five icons" % name,
+              (idle[2][0xF93E], idle[2][0xF932], idle[2][0x460]) == (0x23, 0x1F, 88))
+        check("%s BEFRIEND: A uses the icon" % name, a[2][0xF931] & 2 and not idle[2][0xF931] & 2)
+        for how, got, ignore in (("click", m, LIST_STACK), ("pointer alone", h, SOUND + LIST_STACK)):
+            same("%s BEFRIEND: %s equals the pad" % (name, how), got, a, ignore)
+            check("%s BEFRIEND: %s gives the same F931 and roster" % (name, how),
+                  got[2][0xF931] == a[2][0xF931] and all(got[2][i] == a[2][i] for i in ROSTER))
+        # later in the fight (failed), or after it: the recruit message on the map, closed at p + 800 (A or a click)
+        later = {"frames": p + 1000, "at": (p + 700,)}
+        done = name == "successful"
+        al = run(tmp, "npl", script=nav + [(p - 1, "A")] + ([(p + 799, "A")] if done else []), **later)
+        ml = run(tmp, "nml", script=nav, clicks=[(p, "160,119")] + ([(p + 800, "90,175")] if done else []), **later)
+        il = run(tmp, "nil", script=nav, **later)
+        joined = [(al[2][i], il[2][i]) for i in ROSTER if al[2][i] != il[2][i]]
+        if name == "successful":
+            # one roster entry takes the monster's class (74, encounters row 2); the recruit message is on the map
+            check("successful BEFRIEND: the monster joins %s" % joined, [j[0] for j in joined] == [74])
+            check("successful BEFRIEND: the map with the recruit message differs from no pick", al[0] != il[0])
+        else:
+            check("failed BEFRIEND: nothing joins, still in the fight", not joined and al[2][0xF93E] == 0x23)
+        diff = wram_diff(ml[2], al[2], PADS + MAP_STACK)
+        check("%s BEFRIEND: later screenshots and WRAM equal the pad's %s" % (name, " ".join(diff[:8])),
+              ml[0] == al[0] and not diff)
+        if name == "failed":    # the icon is gone: the bar opened again has four icons, from x = 96
+            again = {"frames": p + 350, "at": (p + 340,)}
+            ar = run(tmp, "nrp", script=nav + [(p - 1, "A"), (p + 300, "A")], **again)
+            mr = run(tmp, "nrm", script=nav, clicks=[(p, "160,119"), (p + 300, "128,100,r")], **again)
+            check("failed BEFRIEND: the bar has four icons afterwards",
+                  (ar[2][0xF932], ar[2][0x460]) == (0x1E, 96) == (mr[2][0xF932], mr[2][0x460]) and ar[0] == mr[0])
 
 
 def same_hashes(a, b, skip):
@@ -302,10 +372,14 @@ def befriend(tmp):
 with tempfile.TemporaryDirectory() as tmp:
     if STEP:
         state = stage2_fight(tmp)
+    elif NEUTRAL:
+        state = neutral_fight(tmp)
+        if os.path.exists(state):
+            neutral(tmp)
     else:
         animation(tmp)
         befriend(tmp)
-    if os.path.exists(state):
+    if not NEUTRAL and os.path.exists(state):
         tactics(tmp)
         retreat(tmp)
 

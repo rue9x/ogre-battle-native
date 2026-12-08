@@ -91,6 +91,11 @@ if(OGRE_TEST_INSTALL)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_battle_menu_check.py
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE2_STATE} step)
   set_tests_properties(battle_menu_step_mouse PROPERTIES FIXTURES_REQUIRED stage2_map)
+  # BEFRIEND in a real neutral monster fight, met on the stage-2 map (OGRE-161).
+  add_test(NAME befriend_neutral_mouse
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_battle_menu_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE2_STATE} neutral)
+  set_tests_properties(befriend_neutral_mouse PROPERTIES FIXTURES_REQUIRED stage2_map)
   set_tests_properties(stage2_clear_mouse PROPERTIES FIXTURES_REQUIRED stage2_map FIXTURES_SETUP stage3_map)
   set_tests_properties(stage3_clear_mouse PROPERTIES FIXTURES_REQUIRED stage3_map)
 endif()
