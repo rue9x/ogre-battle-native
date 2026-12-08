@@ -33,6 +33,7 @@ input, **gap** = still keyboard / pad only.
 | Last screen ("Chaos Frame / Conquest", Tarot card) | after the copyright screen, about 12000 frames after the credits start | no input: the game waits forever here (no reset in 100000 frames; A, B, START, X, Y, SELECT held for 60 frames do nothing). Reset the console to leave. The loop is `05:A4AB` (wait one frame via `05:A898`, repeat); a left click requests a soft reset (CPU, PPU, APU, timing restart at the reset vector; WRAM and the save file kept), which runs the boot screens and the title again (`src/game/final_screen.c`) | `final.state`: right and middle clicks leave the per-frame hash unchanged; a left click reaches the title setup `05:AD4F` again (CTest `final_screen`) |
 | Stages 0 and 1 played to their stage clears, then on to the stage-2 map (stages 2 and 3 to their clears: CTests `stage2_clear_mouse` and `stage3_clear_mouse`, see "Playing a stage by mouse") | `tools/stage_route.py` (cold boot, 146500 frames, `--click` only; CTest `stage_clear_mouse`) | mouse: unit window (MOVE icon), march destination on the map, "unit / town" choice box, town and temple scripts, Warren's boss meetings, the battle, the stage clear, DATA SAVE, the stage selection and, in stage 1, DEPLOY UNIT, battles and the boss (see "Playing a stage by mouse"). Fixed on the way: the town info plaque (`05:CE48`, `prompts.c`, new) closes on a click; the "Do you wish to pull a card?" / "keep this card?" boxes took clicks at the wrong place (`text_engine.c`: rows of a box drawn over the zoomed-in town count from the scene's text origin); the map cursor now registers its click target owner (`world_map.c`) | the run reaches `05:B801` (town) 3 times, `05:B881` (boss meeting) 4 times, `05:B8A6` (after the battle round) and `05:A4D5` (Congratulations) twice; the test also checks a screenshot of both Congratulations screens (orange text pixels), the unit window on a screenshot of the stage-1 map, and at the end `$15FC` = 2, `$1723` = 1 and `$1724` = 1. Screens checked by eye on screenshots: unit window, march, town plaque, "You liberated", card questions, Warren's pages, Lans (`Lans:My name is Lans...`), the battle, bonus money |
 | Army management (shop, items, use and dispose item, equipment, status, formation, stock, class change) | `tools/army_route.py` (cold boot as name `FIRESEAL`, stage 29 map, `--click` only; CTest `army_mouse`). The start state carries one preparation, see below | mouse: the unit on the stage map -> unit window -> a character (the unit info page, `02:D293`, waits at `02:EC3B` / `02:EC3E` and now closes on a click: before, the page never closed and the route stopped there; `prompts.c`) -> BUY ITEM (CURE, amount: wheel up twice with the pointer off the digits, click, "OK?") -> X menu (right click) -> ITEMS -> EQUIP ITEM (SONIC, then DURANDAL: the game swaps) -> SELL ITEM (CURE); USE ITEM and DISPOSE ITEM, see "Army management by mouse only" -> EDIT UNITS (army screen: 8 icons from x=63 here, VIEW STATUS, REMOVE CHARACTER, FORMATION, CHANGE CLASS, CHANGE LEADER, ERASE CHARACTER) | the route is checked in the game's RAM at checkpoint frames: money `$1578` (24 bit) -1200 (3 CURE bought with the wheel, pad path checked equal) / +200, item list `$157E` (id, count), equipment list `$F5BC` (SONIC then DURANDAL), stock list `$0F35..` +1 (REMOVE CHARACTER), leader flag `$08FA..` bit 7 moves (CHANGE LEADER), unit member order `$0E82..` changes (FORMATION), one character gone (ERASE CHARACTER), one class id of `$085A..` changes (Maleena MONK 26 -> CLERIC 24), and a routine hit: `02:D293` opens the info page, `02:EC3B` waits about 60 frames, then stops (the click). Shop price 400 / sell price 200 / 5 buy items (CURE, HEAL, BELL, REVIVE, SUMMONS) are the game's own |
+| Stage-map unit window: TACTICS, EDIT (formation, erase, class change), status cards, header | stage map: click a unit | mouse (`widget_menu.c`, `prompts.c`) | `unit_window_mouse` (stage-0 map from a cold boot), see "The unit window of the stage map" |
 | Town event, temple, recruit screens (stage 0) | the route above: Warren, the two liberated places (cards, tutorials), the hidden Walled City of Zeltenia (Lans, `recruit 01`) | mouse (the pages and yes/no lists use the generic text hooks) | same run |
 | Event screens of stages 1-29, by opcode (`docs/EVENTS.md`; OGRE-74). The screens that take input are the four rows below; every other opcode shows no screen that waits (flags, branches, Goth, Chaos Frame, alignment, `take_item`, pictures and their fades, `hide_*`, `set_unit_sprite`, the music and `nop`s) | scripts of all stages | see the rows | the opcode list and use counts come from the exported listing (`events.txt`) |
 | Dialogue page (`say`, `say_ext`, opcodes `>= $60`, 05:BF93) | every stage | mouse: text window wait `00:DBB5` / `00:E73C` (`prompts.c`); stage 0 plays it in every script | `stage_clear_mouse`, and `event_screens_mouse` (markers 1, 2) |
@@ -142,9 +143,35 @@ What made stage 3 winnable:
 - The stage-2 route leaves the army at level 2 or 3. No change to the army or to the earlier routes was needed.
 - The result depends on the frame of every click. The clicks were found by trying variations of the deployment order and
   start frame; from the same start, between none of 28 and one in three cleared the stage. A change to any earlier click usually means searching again.
-- The unit window on the stage map also has TACTICS (click the unit, then the second icon). The route does not use it.
+- The unit window on the stage map also has TACTICS (see "The unit window of the stage map"). The route sets the tactic in the fights instead.
 
 Not covered: stage 4 and later, liberating towns on stage 3 and playing a tarot card there.
+
+### The unit window of the stage map
+
+Click a unit of your army on the stage map (with a town under it, the unit icon of the choice box). The window is a widget
+menu (`widget_menu.c`): hover focuses, left click confirms, right click is B. CTest `unit_window_mouse`
+(`tests/run_unit_window_check.py`, needs `OGRE_TEST_INSTALL`) works the Lord's unit on the stage-0 map by mouse and by
+pad from one state. After every step it compares the picture and the WRAM, and a right click with B at every step. All of
+it uses hooks that already existed. MOVE is covered by the stage routes above.
+
+| Widget or screen | Mouse input | Result | Verified by |
+|---|---|---|---|
+| MOVE (first icon) | `111,119` | destination on the map | run (stage routes) |
+| TACTICS (second icon): list BEST, STRONG, LEADER, WEAK | `127,119`, then a line `110,62` / `76` / `90` / `104`; right click closes the list | tactic byte `$7E:F901 + unit id`; the list opens on the plan in force | pad comparison, all four plans |
+| EDIT (third icon): sub-bar FORMATION, ERASE CHARACTER, CHANGE CLASS | `143,119`; right click closes the sub-bar | sub-bar in the same three places | pad comparison |
+| FORMATION: unit panel and new panel | `111,119`, a character on the left, a free place on the right, until the left panel is empty, then "Are you sure?" Yes (`64,175`); right click = B | places of the unit | pad comparison, army data changed |
+| ERASE CHARACTER: character, "permanently erased?" | `127,119`, a character, YES / NO (`64,191` / `90,191`); "You cannot erase the Opinion Leader." closes on a click | character gone from the unit | pad comparison, Lord refused, No, Yes |
+| CHANGE CLASS: character, class list, "Is that OK?" | `143,119`, a character marked OK, a class line, YES; right click closes the character list. "Sorry! This character cannot become any other class." closes on a click | class `$085A + character` | pad comparison, one refusal, one change |
+| Character places of the window: status card | click the character; any click closes the card (`prompts.c`, `02:EC3E`) | none | pad comparison, two characters |
+| Header (top left of the window) | `96,48`, each click: unit name, cost, terrain | none | pad comparison, three clicks |
+
+- A refusal in ERASE CHARACTER or CHANGE CLASS, and "No" to the erase question, go back to the sub-bar.
+- A right click goes where the pointer is. A pointer moved to another widget first moves the focus, as a d-pad press
+  before B would.
+- The window of a marching unit has the same three icons (checked by eye, not by the test).
+- The stage map is live, so the test leaves out scratch and animation bytes whose value depends on where a frame ends
+  (`BUSY` in the test, with the pad registers, the stack and the sound count). Army data, tactics and widgets are compared.
 
 Tips for writing a route of your own:
 
