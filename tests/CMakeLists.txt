@@ -81,7 +81,11 @@ if(OGRE_TEST_INSTALL)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_stage2_clear_check.py
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE2_STATE})
   set_tests_properties(stage_clear_mouse PROPERTIES FIXTURES_SETUP stage2_map)
-  set_tests_properties(stage2_clear_mouse PROPERTIES FIXTURES_REQUIRED stage2_map)
+  # TACTICS and RETREAT in the second fight state 03:8828, in a stage-2 fight (OGRE-156).
+  add_test(NAME battle_menu_step_mouse
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_battle_menu_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE2_STATE} step)
+  set_tests_properties(stage2_clear_mouse battle_menu_step_mouse PROPERTIES FIXTURES_REQUIRED stage2_map)
 endif()
 
 # Event screens stage 0 does not use, by mouse only from a cold boot (OGRE-74; tests/event_screens_mod): needs an install.

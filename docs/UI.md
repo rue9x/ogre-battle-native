@@ -270,7 +270,7 @@ Not covered: turning ANIMATION back ON, a fight where `$7E:F93E` is not `$19` wi
 how the fight looks with ANIMATION OFF.
 
 TACTICS (second icon, centre `120,119`; OGRE-155) needed no fix. The list has four lines, 12 pixels apart: BEST
-`48,36`, STRONG `48,48`, LEADER `48,60`, WEAK `48,72`. A pick stores 0 to 3 in `$7E:F901` and returns to the bar.
+`48,36`, STRONG `48,48`, LEADER `48,60`, WEAK `48,72`. A pick stores 0 to 3 in `$7E:F901` (unit id 0 here) and returns to the bar.
 `battle_menu_mouse` checks every line: a click equals A (plan byte, screenshots, WRAM), and so do hover and click alone.
 Before BEST, the plan the fight starts with, the test pokes `$7E:F901` to 3. Right click equals B with the list open and
 on the bar after a pick. Frame hashes are compared for STRONG and LEADER only: after BEST and WEAK a few unused stack
@@ -281,8 +281,15 @@ and the game returns to the stage map. A click equals A in screenshots and WRAM,
 from the stack. Right click equals B with the icon selected (the bar closes) and during the retreat (neither stops it).
 Frame hashes are not compared: the pad's held-button byte `$AB` stays set to the end of the run.
 
-Not covered: the fifth icon (absent in this fight), how each plan changes the targets, TACTICS and RETREAT in the second
-fight state `03:8828` by pad comparison, and a fight where RETREAT is refused or asks a question.
+In the second fight state `03:8828` (OGRE-156) both needed no fix either. CTest `battle_menu_step_mouse` replays the
+stage-2 mouse route up to a fight that waits only there, opens the bar by right click and repeats the TACTICS and RETREAT
+checks above. Every plan and RETREAT give the same screenshots and WRAM as the pad, apart from the pad registers and
+stack bytes (and the sound count `$D2` for hover and click alone). The plan byte is `$7E:F901` plus the unit id,
+`$7E:F904` in that fight. Frame hashes of a click and A are equal for BEST, STRONG and WEAK; after LEADER unused stack
+bytes stay different.
+
+Not covered: the fifth icon (absent in both fights), how each plan changes the targets, and a fight where RETREAT is
+refused or asks a question.
 
 ## Notes
 
