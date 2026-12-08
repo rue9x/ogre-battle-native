@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The battle command bar by mouse during a fight (OGRE-118, OGRE-154, OGRE-155, OGRE-156, docs/UI.md).
+"""The battle command bar by mouse during a fight (OGRE-118, OGRE-154 to OGRE-157, docs/UI.md).
 Usage: run_battle_menu_check.py <ogre-exe> <install-dir> <ogre.state>
        run_battle_menu_check.py <ogre-exe> <install-dir> <stage2-state> step
 
@@ -28,6 +28,10 @@ pad, frame by frame (--hash), leaving out the frames in which the input itself i
   7. RETREAT, the third icon: no prompt, the unit leaves the fight at once. A click equals A (screenshots and WRAM during
      the retreat and on the stage map), and so does the pointer alone. Right click equals B with RETREAT selected (the bar
      closes) and during the retreat (neither stops it)
+  8. BEFRIEND, the fifth icon (stage-0 state only): shown only when $7E:F93E is $23 (a neutral monster fight) and bit 1
+     of $7E:F931 is clear. F93E is poked to $23 before the bar opens; the icons then start 8 pixels further left. Hover
+     selects it, a click equals A (screenshots and WRAM), and so does the pointer alone. Right click equals B with
+     BEFRIEND selected and on the result message. With F931 bit 1 set, or without the poke, there is no fifth icon
 """
 import hashlib
 import os
@@ -220,11 +224,57 @@ def retreat(tmp):
     check("RETREAT: B does not stop the retreat", b[0] == a[0])
 
 
+def befriend(tmp):
+    # BEFRIEND: slot 4, centre (160, 119). With five icons the bar starts at x = 88 instead of 96. 1055 is the bar with
+    # the icon selected, 1150 the result message. WRAM is compared at 1339, still in the fight: later the
+    # live stage map's scratch bytes differ, so there only the picture (1599) is compared.
+    neutral = ["849:f93e=35"]    # $7E:F93E = $23, as 05:91BB passes it for a neutral monster fight
+    nav = [(850, "A")] + [(980 + 20 * i, "RIGHT") for i in range(4)]
+    hover = [(850, "128,100,r")] + [(980 + 20 * i, "%d,119,h" % (112 + 16 * min(i, 3))) for i in range(4)]
+    kw = {"frames": 1340, "pokes": neutral, "at": (1055, 1150)}
+
+    def icons(result):
+        return result[2][0xF932] & 1, result[2][0x460], result[2][0x7A2]    # fifth slot, bar x, selection
+
+    for name, pokes, want in (("a neutral fight", neutral, (1, 88)), ("this fight as it is", [], (0, 96)),
+                              ("after it was used (F931 bit 1)", neutral + ["849:f931=2"], (0, 96))):
+        got = run(tmp, "fc", script=[(850, "A")], pokes=pokes, frames=1000, at=(960,))
+        check("BEFRIEND: %s: fifth icon %s" % (name, "shown" if want[0] else "absent"), icons(got)[:2] == want)
+
+    # the pointer visits TACTICS, RETREAT, ANIMATION, BEFRIEND, as four RIGHT presses do
+    p = run(tmp, "fvp", script=nav, **dict(kw, frames=1056, at=()))
+    h = run(tmp, "fvh", clicks=hover, **dict(kw, frames=1056, at=()))
+    check("BEFRIEND: hover selects the fifth icon", icons(h) == (1, 88, 4))
+    same("BEFRIEND: hover equals RIGHT", h, p, SOUND + STACK)
+
+    idle = run(tmp, "fi", script=nav, **kw)
+    a = run(tmp, "fp", script=nav + [(1059, "A")], **kw)
+    m = run(tmp, "fm", script=nav, clicks=[(1060, "160,119")], **kw)
+    check("BEFRIEND: A uses the icon (F931 bit 1) and shows the result", a[2][0xF931] & 2 and a[0][1150] != idle[0][1150])
+    same("BEFRIEND: click equals A", m, a, LIST_STACK)
+    am = run(tmp, "fpm", script=nav + [(1059, "A")], pokes=neutral, frames=1600, at=())
+    mm = run(tmp, "fmm", script=nav, clicks=[(1060, "160,119")], pokes=neutral, frames=1600, at=())
+    check("BEFRIEND: click equals A on the stage map after it", am[0] == mm[0])
+    same("BEFRIEND: pointer alone equals the pad",
+         run(tmp, "fh", clicks=hover + [(1060, "160,119")], **kw), a, SOUND + LIST_STACK)
+    one = run(tmp, "fo", clicks=[(850, "128,100,r"), (1060, "160,119")], **kw)
+    check("BEFRIEND: one click without hover uses it", one[2][0xF931] & 2)
+
+    b = run(tmp, "fbp", script=nav + [(1059, "B")], **kw)
+    r = run(tmp, "fbm", script=nav, clicks=[(1060, "20,20,r")], **kw)
+    same("BEFRIEND: right click with the icon selected equals B", r, b, LIST_STACK)
+    check("BEFRIEND: B closes the bar, icon not used", b[0][1150] != idle[0][1150] and not b[2][0xF931] & 2)
+    b = run(tmp, "frp", script=nav + [(1059, "A"), (1149, "B")], **kw)
+    r = run(tmp, "frm", script=nav, clicks=[(1060, "160,119"), (1150, "20,20,r")], **kw)
+    same("BEFRIEND: right click on the result message equals B", r, b, LIST_STACK)
+
+
 with tempfile.TemporaryDirectory() as tmp:
     if STEP:
         state = stage2_fight(tmp)
     else:
         animation(tmp)
+        befriend(tmp)
     if os.path.exists(state):
         tactics(tmp)
         retreat(tmp)

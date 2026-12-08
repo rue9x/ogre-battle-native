@@ -1,8 +1,8 @@
 // Battle command bar (bank 03).
 //
 // During a battle, A opens a bar of up to five command icons (use a tarot card, change the
-// attack plan, retreat, ...). The game's per-frame routine at 03:CB02 works out which slots are
-// available, moves the selection ($07A2) left/right, and confirms with A (03:CB90) or closes the
+// attack plan, retreat, animation on/off, and BEFRIEND against neutral monsters). The game's
+// per-frame routine at 03:CB02 works out which slots are available, moves the selection ($07A2) left/right, and confirms with A (03:CB90) or closes the
 // bar with B (03:CB74). Here every available icon becomes a clickable object; hovering selects
 // it through the game's own "selection changed" code (03:CB4E: moves the hand, plays the sound),
 // clicking selects and confirms it, right click closes the bar.

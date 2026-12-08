@@ -257,7 +257,7 @@ click uses it (A) and a right click goes back to the list (B) (`prompts.c`, OGRE
 have the same screenshot and the same frame hashes as the pad (A, A), apart from the frames of the input itself; with no
 input there is no bar.
 
-The ANIMATION icon (fourth, centre `152,119`; OGRE-154) needed no fix: a click runs the same routine as A (`03:CBC0`),
+The ANIMATION icon (fourth, centre `152,119`; OGRE-154) needed no fix: a click runs the same routine as A (`03:CBCB`),
 which flips `$D8` (0 = ON, 1 = OFF), copies it to the option byte `$165D`, shows the banner "ANIMATION ON" / "OFF" for a
 moment and returns to the bar with the icon still selected. There is no separate choice screen. When `$7E:F93E` is `$19`,
 as in the stage-0 fight of `ogre.state`, the game skips the flip: neither the pad nor the mouse changes the setting there.
@@ -288,8 +288,18 @@ stack bytes (and the sound count `$D2` for hover and click alone). The plan byte
 `$7E:F904` in that fight. Frame hashes of a click and A are equal for BEST, STRONG and WEAK; after LEADER unused stack
 bytes stay different.
 
-Not covered: the fifth icon (absent in both fights), how each plan changes the targets, and a fight where RETREAT is
-refused or asks a question.
+BEFRIEND (fifth icon, centre `160,119`; OGRE-157) needed no fix. The game shows it only when `$7E:F93E` is `$23` and
+bit 1 of `$7E:F931` is clear (`03:CA73`). `$23` is what `05:9188` passes to the battle start for a neutral monster
+fight (`05:91E8` picks the monster from the stage's `encounters` row; read in the code, not played). With five icons the
+bar starts at x = 88, so all centres move 8 pixels left: TAROT CARD `96`, TACTICS `112`, RETREAT `128`, ANIMATION `144`,
+BEFRIEND `160` (all at y `119`). A pick runs battle state 10 (`03:DA03`), which sets that bit of `$7E:F931` (the icon is
+gone for the rest of the fight) and shows the result. `battle_menu_mouse` pokes `$7E:F93E` to `$23` in the stage-0 fight:
+hover equals RIGHT, a click equals A (screenshots, and WRAM during the result message; on the stage map afterwards only
+the picture), and right click equals B with the icon selected (the bar closes) and on the result message. Frame hashes are
+not compared: the pad's `$AB` and unused stack bytes stay different.
+
+Not covered: a real neutral monster fight (the test pokes the condition), a failed BEFRIEND (the run shows "SUCCESS!"),
+whether the monster joins, how each plan changes the targets, and a fight where RETREAT is refused or asks a question.
 
 ## Notes
 
