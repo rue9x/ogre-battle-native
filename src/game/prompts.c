@@ -26,6 +26,8 @@ static const Prompt PROMPTS[] = {
     {0x05, 0xCE48, 0xCE59, 0xCE59, "town info plaque: close"},
     // unit info page (status window of the army screen): A = next unit (answer $FF), B = close
     {0x02, 0xEC3E, 0xEC62, 0xEC5C, "unit info window: next unit / close"},
+    // status card of an enemy unit's member (stage map): its own wait loop, A and B both close it
+    {0x02, 0xEC6C, 0xEC80, 0xEC7A, "enemy status card: close"},
     // generic "wait for a button" in the text engine (mask in $126B); answer in $126D
     {0x00, 0xE73C, 0xE751, 0xE751, "text window: wait for OK / back", 0x126D, 0x00, 0xFF},
     // battle: the tarot card picked from the command bar is shown: A ($A9) uses it, B ($AA) goes back to the list
@@ -52,7 +54,9 @@ PROMPT_HOOK(4)
 PROMPT_HOOK(5)
 PROMPT_HOOK(6)
 PROMPT_HOOK(7)
-static int (*const PROMPT_HOOKS[])(void) = {prompt_hook_0, prompt_hook_1, prompt_hook_2, prompt_hook_3, prompt_hook_4, prompt_hook_5, prompt_hook_6, prompt_hook_7};
+PROMPT_HOOK(8)
+static int (*const PROMPT_HOOKS[])(void) = {prompt_hook_0, prompt_hook_1, prompt_hook_2, prompt_hook_3, prompt_hook_4, prompt_hook_5, prompt_hook_6, prompt_hook_7,
+                                          prompt_hook_8};
 
 void prompts_install(void) {
     for (unsigned i = 0; i < sizeof PROMPTS / sizeof PROMPTS[0]; i++)

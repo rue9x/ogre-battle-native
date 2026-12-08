@@ -150,6 +150,10 @@ if(OGRE_TEST_INSTALL)
   add_test(NAME unit_window_mouse
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_unit_window_check.py
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL})
+  # The window of an enemy unit and its members' status cards, the same way (OGRE-163).
+  add_test(NAME enemy_window_mouse
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_unit_window_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} enemy)
 endif()
 
 # Ending selection (docs/CAMPAIGN.md section 4): needs an install and the user's save state ogre.state (neither is in
