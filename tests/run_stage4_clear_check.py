@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage 4 cleared with mouse input only (OGRE-159). Usage: run_stage4_clear_check.py <ogre-exe> <install-dir> <stage4-state>
+"""Stage 4 cleared with mouse input only (OGRE-159). Usage: run_stage4_clear_check.py <ogre-exe> <install-dir> <stage4-state> [<stage5-state>]
 
 The state is the world map after stage 3, written by run_stage3_clear_check.py (CTest fixture stage4_map). Plays
 tools/stage_route.py ROUTE4 from it. All input is --click. One preparation is not input: stage_route.STAGE4_POKES raises
@@ -7,6 +7,7 @@ HP, strength, agility and intelligence of the Lord's and LANS's units once, at f
 routes cannot win this stage. The stage clock, the enemies and the clear flags are not written. Checks that the
 stage-clear routine 05:A4D5 runs, the screen shows Congratulations, and that at the end the game itself has set the
 clear flag $1727 (stage 4) while $15FC is still 4.
+The optional last argument saves the world map after DATA SAVE for run_stage5_clear_check.py.
 """
 import os
 import subprocess
@@ -14,6 +15,7 @@ import sys
 import tempfile
 
 exe, inst, state = sys.argv[1:4]
+stage5 = os.path.abspath(sys.argv[4]) if len(sys.argv) > 4 else None
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 import stage_route
 from png_rows import png_pixels
@@ -49,6 +51,8 @@ if os.path.exists(state):
         extra = ["--load-state", state, "--dump-wram", dump]
         for p in stage_route.STAGE4_POKES:
             extra += ["--poke16", p]
+        if stage5:
+            extra += ["--save-state", "%d:%s" % (stage_route.LAST4_FRAME - 1, stage5)]
         shots = [(stage_route.CLEAR4_FRAME + 700, "clear.png")]
         cmd = stage_route.command(exe, inst, out, shots, stage_route.LAST4_FRAME, extra,
                                   stage_route.expand(stage_route.ROUTE4))

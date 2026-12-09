@@ -41,6 +41,9 @@ an earlier route usually means searching the later clicks again.
 Stage 4 (ROUTE4): one unit marches to the enemy headquarters; the Lord's unit stays. The routed army cannot win this
 stage in daylight, so the test strengthens those two units first (STAGE4_POKES, a documented exception to mouse only;
 all input is still clicks). ROUTE4 is not part of cold_boot().
+
+Stage 5 (ROUTE5, OGRE-167): LANS's unit marches to the enemy headquarters and beats Deneb. It plays on from the stage-4
+world map, so the strengthened stats are still there; it writes nothing itself. Not part of cold_boot() either.
 """
 import os
 import subprocess
@@ -534,6 +537,49 @@ STAGE4_POKES = (["1:%X=999" % (base + 2 * i) for base in (0x099A, 0x0ADA) for i 
                 + ["1:%X=%d" % (base + i, 250 * 0x101) for base in (0xF24C, 0xF2EC, 0xF38C)      # u8 each, two per write
                    for i in range(0, 10, 2)])
 
+# Stage 5 (OGRE-167), frames from the stage-4 world map. No pokes of its own: the state still holds STAGE4_POKES' values.
+ROUTE5 = """
+20:160,162,h               # world map: hover, click on stage 5 (Deneb's Garden); "SCENE 6 Glass Pumpkin" runs by itself
+100:160,162
+2503:128,100,r             # map menu row
+2879:86,118,h              # DEPLOY: LANS's unit, "Move?", yes
+2909:86,118
+3079:110,28
+3279:128,100
+3479:64,175
+3679:2,222,h               # scroll to the enemy headquarters (south-west), then off the border
+3793:128,222,h
+3825:128,112,h
+3961:150,125               # destination: the enemy headquarters
+4261:200,200,r             # close the menu row; the march, fights and the boss run by themselves
+# --- messages of the march, the fights and the boss ---
+6015:90,175
+8360:90,175
+9958:90,175
+12464:90,175
+15174:90,175
+16854:90,175
+19220:90,175
+21672:90,175
+22443:90,175
+24440:90,175
+26852:90,175
+28901:90,175
+30810:90,175
+31005:90,175
+31153:90,175
+31321:90,175
+31541:90,175
+31719:90,175
+33121:90,175
+33312:91,191               # Deneb: "Will you forgive me?" NO
+33499:90,175
+33672:90,175
+# --- stage 5 clear: Congratulations (no input), DATA SAVE, the world map ---
+38143:128,130              # DATA SAVE: slot 1
+38923:128,100,r            # world map: right click closes the menu row
+"""
+
 def expand(text=ROUTE, offset=0):
     out = []
     for line in text.splitlines():
@@ -568,6 +614,8 @@ CLEAR3_FRAME = 58074            # stage 3 (ROUTE3 frames): `05:A4D5` fires here
 LAST3_FRAME = 64000             # stage 3: the world map after DATA SAVE
 CLEAR4_FRAME = 29880            # stage 4 (ROUTE4 frames): `05:A4D5` fires here
 LAST4_FRAME = 35900             # stage 4: the world map after DATA SAVE
+CLEAR5_FRAME = 33995            # stage 5 (ROUTE5 frames): `05:A4D5` fires here
+LAST5_FRAME = 39500             # stage 5: the world map after DATA SAVE
 
 
 def cold_boot():

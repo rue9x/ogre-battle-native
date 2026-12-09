@@ -64,7 +64,7 @@ own name-entry codes, found at `04:EDD3` (the typed name is compared with string
 
 `tools/stage_route.py` is the click list of a whole stage-0 run: title, new game, name `A`, the tarot questions and card, the
 world map, the stage-0 map (march, two liberated places, Warren four times, the hidden Walled City of Zeltenia, the boss
-battle), the stage-clear screen, then stages 1 to 4 to their clears (tables below; stage 4 with strengthened units, not part of the cold-boot run). It prints the `--click` arguments of one cold-boot run (`tools/stage_route.py`), or runs headless and counts the
+battle), the stage-clear screen, then stages 1 to 5 to their clears (tables below; stages 4 and 5 with strengthened units, not part of the cold-boot run). It prints the `--click` arguments of one cold-boot run (`tools/stage_route.py`), or runs headless and counts the
 checkpoints (`tools/stage_route.py <ogre> <install>`).
 
 From the stage-0 clear to the stage-1 map (OGRE-148), every screen on the way. All of it uses hooks that already existed:
@@ -240,9 +240,29 @@ WRAM at frames 1250, 2200 and 3000 is equal apart from the pad, stack, scratch a
 last two inputs: the pad's destination A is held at frames 1104 to 1106 and its B on the menu row at 1299 only (found by
 trying every frame; one frame off gave other WRAM and, later, other screens).
 
-Not covered: stage 5 and later. On stage 4: the boss with the army of the earlier routes, tactics, fights of the two
+Not covered on stage 4: the boss with the army of the earlier routes, tactics, fights of the two
 marching units (the test stops before they meet an enemy), the first unit's march and destination click against the pad (both runs start from the same state), other towns, shops and
 temples, NO to either card question, other cards, and the stage clear after this branch.
+
+Stage 5 (Deneb's Garden) to its clear (OGRE-167), `ROUTE5` of `tools/stage_route.py`. Its frames count from the world
+map after stage 4; the clear is at `05:A4D5`, frame 33995. CTest `stage5_clear_mouse` (`tests/run_stage5_clear_check.py`)
+starts from the save state of that map that `stage4_clear_mouse` writes (fixture `stage5_map`; `ctest -R stage5_clear`
+runs the whole chain). Only existing hooks were needed.
+
+**Not a fair fight either.** The stage-5 run writes no memory, but its start state still holds the stats that
+`STAGE4_POKES` raised for stage 4.
+
+| Screen, in order | Mouse status | Route step | Verified by |
+|---|---|---|---|
+| World-map scroll: stage 5, then the "SCENE 6 Glass Pumpkin" card | mouse (`scroll_map.c`); the card needs no input | `160,162` | run, screenshot |
+| DEPLOY UNIT: LANS's unit, cost page, "Deploy this Unit?" yes | mouse, existing hooks | `86,118`, `110,28`, `128,100`, `64,175` | run |
+| Destination: scroll south and west to the enemy headquarters | mouse: border hover (`world_map.c`) | hover `2,222`, `128,222`, `128,112`, click `150,125` | run |
+| Message pages and windows of the march, the fights and Deneb; the fights run by themselves | mouse (`prompts.c`) | `90,175` | run |
+| Deneb's question "Will you forgive me?" | mouse: NO (the box sits lower than the town questions) | `91,191` | run, screenshot |
+| "Congratulations", DATA SAVE, world-map menu row | as in stage 2 | `128,130`, `128,100,r` | run, `$1728` = 1 |
+
+Not covered: stage 6 and later. On stage 5: the boss with the army of the earlier routes, YES to Deneb's question,
+liberating towns, tarot cards, tactics and more than one marching unit.
 
 ### The unit window of the stage map
 
