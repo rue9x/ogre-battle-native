@@ -4,6 +4,8 @@ Usage: run_battle_menu_check.py <ogre-exe> <install-dir> <ogre.state>
        run_battle_menu_check.py <ogre-exe> <install-dir> <stage2-state> step
        run_battle_menu_check.py <ogre-exe> <install-dir> <stage2-state> neutral
        run_battle_menu_check.py <ogre-exe> <install-dir> <stage2-state> full
+       run_battle_menu_check.py <ogre-exe> <install-dir> <stage2-state> full_stock
+       run_battle_menu_check.py <ogre-exe> <install-dir> <stage2-state> full_other
 
 With "step" the state is the stage-2 map (CTest fixture stage2_map). The script replays tools/stage_route.py ROUTE2 up to
 a stage-2 fight, in which the game waits for A in the second fight state 03:8828 (checked by coverage: 03:8828 runs
@@ -29,6 +31,10 @@ with the pad, screenshots after every step and WRAM at the end:
   - YES, leave without erasing (the question returns), then NO
   - NO, and B / right click on the question: "The Neutral character was NOT added", nobody joins
 About 3 minutes interpreted.
+
+With "full_stock" and "full_other" (OGRE-176) the full-army question is answered YES and another character is erased,
+mouse against pad: one of the stock (the picker scrolled to the stock panel), or a member of unit 9, which is not on the
+map. In both the monster (74) takes the erased slot. About 3 minutes each.
 
 Needs a real install and the repo-root save state (the user's own files), so CTest registers it only when
 OGRE_TEST_INSTALL and OGRE_TEST_STATE are set. The state starts a stage-0 fight; with --auto-dismiss the fight
@@ -70,7 +76,9 @@ import stage_route    # tools/, on the path through mouse_pad
 exe, inst, state = sys.argv[1:4]
 STEP = sys.argv[4:] == ["step"]
 NEUTRAL = sys.argv[4:] == ["neutral"]
-FULL = sys.argv[4:] == ["full"]
+FULL = sys.argv[4:5] == ["full"]
+ONLY = {"full_stock": "stock", "full_other": "other unit"}.get(sys.argv[4] if len(sys.argv) > 4 else "")
+FULL = FULL or ONLY is not None
 T0 = -750 if STEP else 0    # frames of this fight's checks against those of the stage-0 fight
 FRAMES = 1300 + T0
 PLAN = 0xF904 if STEP else 0xF901    # the plan byte: $7E:F901 + unit id (0 in the stage-0 fight, 3 in the stage-2 one)
@@ -138,7 +146,9 @@ def setting(result):
 def same(name, mouse, pad, ignore=()):
     """Screenshots and the WRAM at the end."""
     diff = wram_diff(mouse[2], pad[2], PADS + ignore)
-    check(name + (" (WRAM %s)" % " ".join(diff[:8]) if diff else ""), mouse[0] == pad[0] and not diff)
+    shots = [f for f in mouse[0] if mouse[0][f] != pad[0][f]]
+    check(name + (" (WRAM %s)" % " ".join(diff[:8]) if diff else "") + (" (screens at %s)" % shots if shots else ""),
+          not shots and not diff)
 
 
 def stage2_fight(tmp):
@@ -201,7 +211,7 @@ def neutral(tmp):
         else:
             check("failed BEFRIEND: nothing joins, still in the fight", not joined and al[2][0xF93E] == 0x23)
         diff = wram_diff(ml[2], al[2], PADS + MAP_STACK)
-        check("%s BEFRIEND: later screenshots and WRAM equal the pad's %s" % (name, " ".join(diff[:8])),
+        check("%s BEFRIEND: later screenshots and WRAM equal the pad's %s" % (name, " ".join(diff[:60])),
               ml[0] == al[0] and not diff)
         if name == "failed":    # the icon is gone: the bar opened again has four icons, from x = 96
             again = {"frames": p + 350, "at": (p + 340,)}
@@ -211,7 +221,7 @@ def neutral(tmp):
                   (ar[2][0xF932], ar[2][0x460]) == (0x1E, 96) == (mr[2][0xF932], mr[2][0x460]) and ar[0] == mr[0])
 
 
-def full_army(tmp):
+def full_army(tmp, only=None):
     # $07BA: raw class of the 100 character slots, 0 = free. The stage-2 army uses 0 to 50; 02:9430 looks for a free one.
     pokes = ["849:%x=257" % a for a in range(0x7ED, 0x81D, 2)] + ["849:81c=257"]    # slots 51 to 99 = class 1
     slots = range(0x7BA, 0x7BA + 100)
@@ -227,6 +237,16 @@ def full_army(tmp):
     flows = (
         ("erase", unit8 + [(3300, "DOWN", "62,80,h"), (3400, "A", "62,80"), (3600, "A", yes), (3900, "B", back)],
          (1750, 2050, 2350, 2550, 2850, 3150, 3270, 3380, 3550, 3850, 4150)),
+        # a member of unit 9, not one of the units on the map (1, 3 and 5 show OUT): the pad's cursor starts on unit 1 (OGRE-176)
+        ("other unit", chosen + [(2900, "A", page), (3000, "RIGHT", None), (3030, "RIGHT", None), (3060, "DOWN", None), (3090, "DOWN", "200,200,h"), (3200, "A", "200,200"),
+                                 (3300, "DOWN", "22,78,h"), (3400, "A", "22,78"), (3600, "A", yes), (3900, "B", back)],
+         (3150, 3270, 3380, 3550, 3850, 4150)),
+        # a character of the stock: three RIGHT, the third scrolls the picker, against one turn of the wheel (OGRE-176)
+        ("stock", chosen + [(2900, "A", page), (3000, "RIGHT", None), (3030, "RIGHT", None), (3060, "RIGHT", "128,100,d"),
+                            (3120, None, "200,40,h"), (3200, "A", "200,40"), (3300, "RIGHT", "56,48,h"), (3400, "A", "56,48"), (3600, "A", yes),
+                            # the stock list closes at once on a click; the pad's B has to come a frame after the click
+                            (3900, None, back), (3902, "B", None)],
+         (3150, 3270, 3380, 3550, 3850)),
         # the leader's refusal, back to the unit picker, back to the question (after the page again), NO
         ("leader", unit8 + [(3400, "A", "62,62"), (3600, "A", page), (3800, "B", back), (4000, "B", back),
                             (4400, "A", page), (4700, "RIGHT", None), (4730, "A", no)],
@@ -239,20 +259,31 @@ def full_army(tmp):
     )
     got = {}
     for name, steps, at in flows:
+        if name in ("other unit", "stock") and name != only or only and name != only:
+            continue
         kw = {"pokes": pokes, "frames": steps[-1][0] + 500, "at": at}
         a = run(tmp, "ap", script=[(t if t == 850 else t - 1, b) for t, b, _ in steps if b], **kw)
         m = run(tmp, "am", clicks=[(t, c) for t, _, c in steps if c], **kw)
-        same("full army, %s: mouse equals the pad" % name, m, a, SOUND + MAP_STACK)
+        # in the stock flow the map is left in another frame of its main loop: scratch bytes $0A, $73, $0202, $04EE, $14E9
+        same("full army, %s: mouse equals the pad" % name, m, a, SOUND + MAP_STACK + ((0xA, 0x73, 0x202, 0x4EE, 0x14E9) if name == "stock" else ()))
         check("full army, %s: each step changes the screen" % name, len(set(a[0][f] for f in at)) > 1)
         got[name] = a
     before = run(tmp, "ab", pokes=pokes, frames=900, at=())[2]
     check("full army: every one of the 100 slots is taken", all(before[i] for i in slots))
-    changed = [(i - 0x7BA, got["erase"][2][i]) for i in slots if got["erase"][2][i] != before[i]]
-    check("full army, erase: the monster (74) takes the erased member's slot %s" % changed,
-          [c for _, c in changed] == [74])
-    check("full army, erase: the unit lists changed", got["erase"][2][0xE82:0xF35] != before[0xE82:0xF35])
-    for name in ("leader", "leave", "no", "right click on the question"):
-        check("full army, %s: nobody joins, nobody is erased" % name, all(got[name][2][i] == before[i] for i in slots))
+    for name in got:
+        if name in ("erase", "other unit", "stock"):
+            changed = [(i - 0x7BA, got[name][2][i]) for i in slots if got[name][2][i] != before[i]]
+            check("full army, %s: the monster (74) takes the erased member's slot %s" % (name, changed),
+                  [c for _, c in changed] == [74])
+            # $0E82..$0F34 the unit lists, $0F35.. the stock list
+            lists = got[name][2][0xE82:0xF35] != before[0xE82:0xF35]
+            stock = got[name][2][0xF35:0xF9A] != before[0xF35:0xF9A]
+            check("full army, %s: %s changed" % (name, "the stock list" if name == "stock" else "the unit lists"),
+                  stock if name == "stock" else lists)
+            if name == "stock":    # the recruit joins the stock list too, so only the unit lists can stay as they were
+                check("full army, stock: the unit lists kept", not lists)
+        else:
+            check("full army, %s: nobody joins, nobody is erased" % name, all(got[name][2][i] == before[i] for i in slots))
 
 
 def same_hashes(a, b, skip):
@@ -431,7 +462,7 @@ with tempfile.TemporaryDirectory() as tmp:
     elif NEUTRAL or FULL:
         state = neutral_fight(tmp)
         if os.path.exists(state):
-            (full_army if FULL else neutral)(tmp)
+            (full_army(tmp, ONLY) if FULL else neutral(tmp))
     else:
         animation(tmp)
         befriend(tmp)

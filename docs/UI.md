@@ -586,8 +586,21 @@ The test runs erase, leader refusal, leaving without erasing, NO and right click
 (`--click` only) and by pad, with equal screenshots after the steps and equal WRAM at the end, apart from the pad
 registers, the stack and the sound count `$D2`.
 
-Not covered: neutral fights on other stages, terrains and monster classes, erasing a stock character or a member of
-other units from this question, and how each plan changes the targets.
+Two more answers to the question needed no fix (OGRE-176; CTests `befriend_full_erase_stock_mouse`,
+`befriend_full_erase_other_mouse`, same setup, YES at `64,191`, page close at `90,175`). The unit picker lists the units 1
+to 9 in three columns; units on the map show OUT in the member picker (1, 3 and 5 do) and cannot be erased from. Each flow is run by mouse
+(`--click` only) and by pad with equal screenshots after every step and equal WRAM at the end:
+
+- A member of unit 9 (not on the map): hover then click `200,200`, then hover and click the second member at `22,78`, YES
+  at `64,191`, right click to leave. The pad pushes RIGHT, RIGHT, DOWN, DOWN, A, DOWN, A. The unit lists change and the
+  monster (74) takes the freed slot.
+- A stock character: one turn of the wheel down at `128,100` scrolls the picker to the stock panel (the pad's third
+  RIGHT does the same); hover and click `200,40` opens the stock list, then the second character at `56,48`, YES, right
+  click. Only the stock list changes, the unit lists stay, and the monster takes the freed slot. On the way back to the
+  map the pad's B must come a frame after the right click for the end states to match, and the scratch bytes `$0A`,
+  `$73`, `$0202`, `$04EE`, `$14E9` are not compared.
+
+Not covered: neutral fights on other stages, terrains and monster classes, and how each plan changes the targets.
 
 ## Notes
 

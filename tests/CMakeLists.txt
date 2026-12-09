@@ -110,6 +110,15 @@ if(OGRE_TEST_INSTALL)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_battle_menu_check.py
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE2_STATE} full)
   set_tests_properties(befriend_full_army_mouse PROPERTIES FIXTURES_REQUIRED stage2_map)
+  # The erase question of a full army: a stock character, and a member of a unit not on the map (OGRE-176).
+  add_test(NAME befriend_full_erase_stock_mouse
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_battle_menu_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE2_STATE} full_stock)
+  set_tests_properties(befriend_full_erase_stock_mouse PROPERTIES FIXTURES_REQUIRED stage2_map)
+  add_test(NAME befriend_full_erase_other_mouse
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_battle_menu_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE2_STATE} full_other)
+  set_tests_properties(befriend_full_erase_other_mouse PROPERTIES FIXTURES_REQUIRED stage2_map)
   set_tests_properties(stage2_clear_mouse PROPERTIES FIXTURES_REQUIRED stage2_map FIXTURES_SETUP stage3_map)
   set_tests_properties(stage3_clear_mouse PROPERTIES FIXTURES_REQUIRED stage3_map FIXTURES_SETUP stage4_map)
   set_tests_properties(stage4_clear_mouse PROPERTIES FIXTURES_REQUIRED stage4_map FIXTURES_SETUP stage5_map)
