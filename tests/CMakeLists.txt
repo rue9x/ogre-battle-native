@@ -98,6 +98,11 @@ if(OGRE_TEST_INSTALL)
   set_tests_properties(befriend_neutral_mouse PROPERTIES FIXTURES_REQUIRED stage2_map)
   set_tests_properties(stage2_clear_mouse PROPERTIES FIXTURES_REQUIRED stage2_map FIXTURES_SETUP stage3_map)
   set_tests_properties(stage3_clear_mouse PROPERTIES FIXTURES_REQUIRED stage3_map)
+  # A stage-3 town liberated and a tarot card used there, mouse against pad (OGRE-164).
+  add_test(NAME stage3_town_mouse
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_stage3_town_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE3_STATE})
+  set_tests_properties(stage3_town_mouse PROPERTIES FIXTURES_REQUIRED stage3_map)
 endif()
 
 # Event screens stage 0 does not use, by mouse only from a cold boot (OGRE-74; tests/event_screens_mod): needs an install.

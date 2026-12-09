@@ -146,7 +146,28 @@ What made stage 3 winnable:
   start frame; from the same start, between none of 28 and one in three cleared the stage. A change to any earlier click usually means searching again.
 - The unit window on the stage map also has TACTICS (see "The unit window of the stage map"). The route sets the tactic in the fights instead.
 
-Not covered: stage 4 and later, liberating towns on stage 3 and playing a tarot card there.
+A stage-3 town and a tarot card (OGRE-164). The clear route visits no town, so CTest `stage3_town_mouse`
+(`tests/run_stage3_town_check.py`, fixture `stage3_map`) branches off it: TINKER's unit is deployed as in `ROUTE3`, the
+map is scrolled south and the click goes to the Trade City LOLAIMA (town 3) instead. A state saved when the march starts
+is then played once by mouse and once by pad. Only existing hooks were needed.
+
+| Screen, in order | Mouse input |
+|---|---|
+| "You liberated the Trade City LOLAIMA!" | click |
+| "Do you wish to pull a card?", the card and its effect, "Do you wish to keep this card?" | YES `64,175`, clicks on the pages, YES |
+| The town's rumour, "TINKER's Unit has finished moving", "A's unit has met with the enemy!" | clicks |
+| Fight of the Lord's unit at the headquarters: command bar, TAROT CARD | `200,200,r`, `104,118` |
+| Card list: third line, the picked card, use | hover and click `80,60`, click |
+
+Every screen is the same in both runs. After the liberation, with the card kept and after the card is used, WRAM is the
+same apart from pad registers, stack and scratch bytes and the sound count. The town's flag `$1C4D + 2 * town` goes
+from 1 to 0. The card stock `$0DBE` (15 card ids, `$FF` = empty) gains the pulled card and loses the used one. The pad
+closes the rumour page two frames before the click (one frame elsewhere); with one, the enemy units march a few pixels
+apart afterwards.
+
+Not covered: stage 4 and later. On stage 3: the destination click on the town against the pad (both runs start from the
+same march), other towns, shops and temples, NO to either card question, other cards, and the stage clear after this
+branch.
 
 ### The unit window of the stage map
 
