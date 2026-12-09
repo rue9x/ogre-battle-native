@@ -508,8 +508,17 @@ is alive and the other stays dead. `back_list` and `back_monk` press a right cli
 "Are you ready?" in place of that step: the game goes back the same way for both (same screenshots and WRAM), the gold stays 30000 and both stay dead. The
 right click already took the game's own cancel path, so no hook was needed.
 
-Not covered: other temples (stages with temples after stage 0), a right click at the price message, the temple's
-other services, and the unit click and choice box against the pad (both runs start with the window open).
+From the map and at the price (OGRE-180, CTests `temple_revive_unit_mouse` and `temple_revive_back_price_mouse`, arguments `unit` and `back_price`):
+`unit` saves the state at frame 27870, on the stage map with the unit on the temple and the character dead, and runs the whole flow from there.
+Unit click: mouse click `128,112` (the pad's cursor rests there on the unit), pad A. Choice box: first icon UNIT, mouse `118,121`, pad A. The unit
+window opens the same for both (same screenshots), with the hand on MOVE, so the pad needs two RIGHT to reach REVIVE CHARACTER (the mouse hovers
+over TACTICS on the way). The rest is the YES flow above: same screenshots at all 10 checked screens, same WRAM, gold 30000 -> 29220, character alive.
+A click at another point of the unit (`131,105`) opens the same window, but the game's cursor position bytes (`$174D`, `$174F`, `$14E2`, `$14E4`)
+then follow the pointer and differ from the pad's, so the test clicks where the pad's cursor is. `back_price` presses a right click (mouse, `20,20`) or B
+(pad) at the price message: the game goes back to the character list, the same for both (same screenshots and WRAM), the gold stays 30000 and the
+character stays dead. No hook was needed.
+
+Not covered: other temples (stages with temples after stage 0) and the temple's other services.
 
 ## Saving and loading by mouse
 
