@@ -53,6 +53,7 @@ static inline void ram8_set(uint32_t a, uint8_t v) { g_wram[a] = v; }
 #define RAM_WIDGET_KIND 0x04B2   // per widget: kind / action id ($FF for plain slots, e.g. units)
 #define RAM_WIDGET_FOCUS 0x0474  // 16-bit: focused widget
 #define WIDGET_SLOTS 32
+#define RAM_UNIT_WINDOW_ENEMY 0x0473 // non-zero: the unit window last built is an enemy unit's (02:F372)
 // Unit picker (02:AEE1): what each panel shows. Entry $0350 + $1777 + widget: a unit id (< $F0), or $F0 + n for
 // page n of the stock list (ADD CHARACTER with more characters than fit on one panel), $FD..$FF for nothing.
 #define RAM_PANEL_ITEM 0x0350

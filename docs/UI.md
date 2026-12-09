@@ -198,9 +198,25 @@ it uses hooks that already existed. MOVE is covered by the stage routes above.
 ### The window of an enemy unit
 
 Click an enemy unit on the stage map. The window has one place per member: no icon bar and no header. Hover focuses,
-a click on a member opens the status card, any click closes the card, and a right click closes the window. CTest
-`enemy_window_mouse` (`tests/run_unit_window_check.py ... enemy`) opens an enemy unit of four on the stage-29 map, works
-all four cards and closes the window, by mouse and by pad from one state.
+a click on a member opens the status card, any click closes the card, and a right click closes the window.
+`tests/run_unit_window_check.py` opens a window, works every card and closes it, by mouse and by pad from one state, with
+no pokes:
+
+| CTest | Unit | Clicks on |
+|---|---|---|
+| `enemy_window_mouse` | stage 29, four members | HP gauges |
+| `large_window_mouse` | stage 29, three witches and a COCKATRIS (large: it takes two of the five slots) | pictures |
+| `boss_window_mouse` | stage 0, the boss alone (card shows `??` for level and HP) | the picture |
+
+Each place is mirrored against your own units' window: the HP gauge is on the left and the picture is right of it. A boss
+has no gauge. The click target covers both (`widget_menu.c`, only in the loop `02:C9DE` with `$0473` set). Before
+OGRE-165 only the gauge half answered, so a click on a picture did nothing and a boss's card could not be found by sight.
+
+A neutral monster has no window. Only units 0..9 (yours) and 10..19 (enemy) are on the map (`00:B40C`), and `05:9188`
+hands a neutral monster straight to the battle as unit `$23`.
+
+An enemy unit is drawn only when one of yours has come near it (bit 7 of `$19F5 + 2 * unit`), so a boss cannot be clicked
+before that.
 
 Fixed on the way: the status card of an enemy member took no click, so a mouse player was stuck on it. It has its own
 wait loop (`02:EC69`, not the `02:EC3B` loop of your own characters); `prompts.c` now answers a click there with the
@@ -211,8 +227,8 @@ game's own A (`02:EC80`) or B (`02:EC7A`) exit.
 - The test compares 40 frames after each step. Later, after the window has closed, the two runs have marching enemy units
   one movement step apart (`$18C5`, `$18EF`), because of where a frame ends.
 - On the map a right click opens the map menu and B does nothing, so the right click is compared with B only in the window.
-- Not covered: enemy units of other stages (one on stage 1 was opened by hand), units of one, two, three or five members,
-  large monsters, boss and neutral units, and fighting the unit.
+- Not covered: enemy units of other stages (one on stage 1 was opened by hand), units of two, three or five members, other
+  large monsters and other bosses, and fighting the unit.
 
 Tips for writing a route of your own:
 

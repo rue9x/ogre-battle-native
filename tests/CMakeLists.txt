@@ -159,6 +159,12 @@ if(OGRE_TEST_INSTALL)
   add_test(NAME enemy_window_mouse
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_unit_window_check.py
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} enemy)
+  # The same for a unit holding a large monster and for a boss unit (OGRE-165).
+  foreach(kind large boss)
+    add_test(NAME ${kind}_window_mouse
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_unit_window_check.py
+                     $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${kind})
+  endforeach()
 endif()
 
 # Ending selection (docs/CAMPAIGN.md section 4): needs an install and the user's save state ogre.state (neither is in

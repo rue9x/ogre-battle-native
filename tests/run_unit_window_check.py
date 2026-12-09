@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The unit windows of the stage map by mouse only (docs/UI.md). Usage: run_unit_window_check.py <ogre-exe> <install-dir> [enemy]
+"""The unit windows of the stage map by mouse only (docs/UI.md). Usage: run_unit_window_check.py <ogre-exe> <install-dir> [enemy|large|boss]
 
 Needs a real install (never the ROM); CTest registers it only when OGRE_TEST_INSTALL is set. The window of the Lord's unit
 is opened on the stage-0 map from a cold boot with the clicks of tools/stage_route.py. MOVE is covered by the stage
@@ -11,6 +11,10 @@ are listed in mouse_pad.py; the stage map is live, so STAGE_BUSY is left out too
 With `enemy` (OGRE-163) it checks the window of an enemy unit instead, the same way: on the stage-29 map (the cold boot of
 tools/army_route.py, no pokes) the window is opened on an enemy unit, the status card of each of its four members is
 opened and closed, and the window is closed again.
+
+`large` and `boss` (OGRE-165) do the same for two other kinds of enemy unit, also without pokes: `large` is a stage-29
+unit of three witches and a COCKATRIS (a two-slot monster), `boss` is the one-member unit of the stage-0 boss, reached
+with the clicks of tools/stage_route.py. A neutral monster has no unit on the map, so there is no window to check.
 """
 import os
 import sys
@@ -137,28 +141,64 @@ FLOWS = {"TACTICS": PLANS, "status card": CARDS, "header": HEADERS,
          "FORMATION": FORM, "ERASE CHARACTER": ERASING, "CHANGE CLASS": CLASSES}
 
 
-# stage 29: an enemy unit of four marches in from the north; its window has one place per member and nothing else
-ENEMY_FRAME = army_route.START_FRAME + 3000    # cold-boot frame: that unit is on the picture
-ENEMY = (122, 32)                              # on it
-MEMBERS = [(None, (104, 68)), ("RIGHT", (136, 60)), ("DOWN", (136, 84)), ("LEFT", (104, 92))]
-# The map answers a click a few frames after it (world_map.c, SETTLE_FRAMES) while the units march on, so the click that
-# opens the window is 5 frames before the pad press: both then reach the game's command read in the same frame.
-ENEMY_FLOW, CARD_STEPS = [("A", [(-16,) + ENEMY + ("h",), (-6,) + ENEMY + ("",)])], []
-for n, (key, at) in enumerate(MEMBERS):
-    if n:                                      # the window opens with the focus on the first member
-        ENEMY_FLOW.append(hover(key, at))
-    CARD_STEPS.append(len(ENEMY_FLOW))
-    ENEMY_FLOW += [click(at), close(at=at)]
-ENEMY_FLOW.append(BACK)                        # the right click that closes the window
+# An enemy unit's window has one place per member and nothing else. The kinds checked:
+#   cold-boot clicks, frame at which the unit is on the picture, a point on it, its map unit (10..19 are the enemy's),
+#   class numbers of its members in roster order, and the member places as (d-pad key leading there, point).
+# A place is a HP gauge with the member's picture right of it: `enemy` clicks the gauges, `large` and `boss` the pictures
+FOUR = [(None, (104, 68)), ("RIGHT", (136, 60)), ("DOWN", (136, 84)), ("LEFT", (104, 92))]
+PICTURES = [(key, (x + 16, y)) for key, (x, y) in FOUR]
+KINDS = {
+    # stage 29: units march in from the north
+    "enemy": (army_route.start_clicks, army_route.START_FRAME + 3000, (122, 32), 15, None, FOUR),
+    # a little later a unit with a COCKATRIS (class 75) is on the picture; it takes two of the five slots
+    "large": (army_route.start_clicks, army_route.START_FRAME + 3370, (123, 21), 18, 75, PICTURES),
+    # stage 0, the Lord marching north: the boss, roster id 100, alone in its unit
+    "boss": (stage_route.expand, 13200, (60, 30), 10, None, [(None, (120, 76))]),
+}
 
 
-def enemy_state(out):
-    """The stage-29 map with the cursor on an enemy unit, from a cold boot with clicks."""
+def enemy_flow(unit, members):
+    """The steps of one kind, and the indices of the steps that open a status card."""
+    # The map answers a click a few frames after it (world_map.c, SETTLE_FRAMES) while the units march on, so the click
+    # that opens the window is 5 frames before the pad press: both then reach the game's command read in the same frame.
+    flow, cards = [("A", [(-16,) + unit + ("h",), (-6,) + unit + ("",)])], []
+    for n, (key, at) in enumerate(members):
+        if n:                                      # the window opens with the focus on the first member
+            flow.append(hover(key, at))
+        cards.append(len(flow))
+        flow += [click(at), close(at=at)]
+    return flow + [BACK], cards                    # the right click that closes the window
+
+
+def enemy_state(out, kind):
+    """The stage map with the cursor on the enemy unit of `kind`, from a cold boot with clicks."""
+    boot, frame, at = KINDS[kind][:3]
     state = os.path.join(out, "enemy.state")
-    boot = army_route.start_clicks() + ["%d:%d,%d,h" % ((ENEMY_FRAME - 10,) + ENEMY)]
-    run(out, ENEMY_FRAME + 5, clicks=boot, extra=["--save-state", "%d:%s" % (ENEMY_FRAME, state)])
-    check("enemy-unit state was built", os.path.exists(state))
+    clicks = [c for c in boot() if int(c.split(":")[0].split("-")[0]) < frame - 10]
+    run(out, frame + 5, clicks=clicks + ["%d:%d,%d,h" % ((frame - 10,) + at)], extra=["--save-state", "%d:%s" % (frame, state)])
+    check("%s-unit state was built" % kind, os.path.exists(state))
     return state
+
+
+def check_unit(kind, wram):
+    """The cursor is on the intended unit and no other, and that unit holds what `kind` says."""
+    _, _, (x, y), unit, monster, members = KINDS[kind]
+
+    def word(a):
+        return wram[a] | wram[a + 1] << 8
+
+    # 00:B40C: a unit is under the cursor when its picture ($14ED, $1517) starts less than 16 left of and above it
+    under = [u for u in range(10, 20) if 0 < x - word(0x14ED + 2 * u) <= 16 and 0 < y - word(0x1517 + 2 * u) <= 16]
+    check("%s: the cursor is on enemy unit %d only (%s)" % (kind, unit, under), under == [unit])
+    squad = wram[0x19CD + 2 * unit]
+    slots = wram[0xE81 + 5 * squad:0xE81 + 5 * squad + 5]
+    ids = [i for i in slots if i not in (0, 255)]
+    check("%s: the unit has %d members" % (kind, len(members)), len(ids) == len(members))
+    if monster:    # the second slot of a large monster reads 255
+        check("%s: the unit holds a large monster (class %d)" % (kind, monster),
+              [wram[CLASS + i] for i in ids].count(monster) == 1 and 255 in slots)
+    if kind == "boss":
+        check("boss: the member is the stage boss (roster id 100)", ids == [100])
 
 
 def panel(out, shot):
@@ -169,14 +209,16 @@ def panel(out, shot):
     return sum(row.count((132, 41, 49)) for row in png_pixels(path))
 
 
-def check_enemy(out, results, start):
+def check_enemy(out, kind, results, cards, start):
+    name = "%s window" % kind
     shown = [panel(out, r[2]) for r in results]
-    check("enemy window: not on the map before the click", panel(out, start[2]) == 0)
-    check("enemy window: open on every step but the last (%d..%d panel pixels)" % (min(shown[:-1]), max(shown[:-1])),
+    check("%s: not on the map before the click" % name, panel(out, start[2]) == 0)
+    check("%s: open on every step but the last (%d..%d panel pixels)" % (name, min(shown[:-1]), max(shown[:-1])),
           min(shown[:-1]) > 1000)
-    check("enemy window: the right click closes it", shown[-1] == 0)
-    check("enemy window: four different status cards", len({results[i][2] for i in CARD_STEPS}) == 4)
-    check("enemy window: viewing leaves the army data alone", results[-1][0][ARMY] == start[0][ARMY])
+    check("%s: the right click closes it" % name, shown[-1] == 0)
+    check("%s: %d different status cards" % (name, len(cards)), len({results[i][2] for i in cards}) == len(cards))
+    check("%s: every card changes the picture" % name, all(results[i][2] != results[i - 1][2] for i in cards))
+    check("%s: viewing leaves the army data alone" % name, results[-1][0][ARMY] == start[0][ARMY])
 
 
 def window_state(out):
@@ -190,16 +232,23 @@ def window_state(out):
 
 
 def main():
-    enemy = sys.argv[3:] == ["enemy"]
+    kind = sys.argv[3] if len(sys.argv) > 3 else None
+    assert kind is None or kind in KINDS, "unknown mode: %s" % kind
+    enemy = kind is not None
+    flows, cards = FLOWS, []
     with tempfile.TemporaryDirectory() as out, ThreadPoolExecutor(os.cpu_count()) as pool:
-        state = enemy_state(out) if enemy else window_state(out)
+        state = enemy_state(out, kind) if enemy else window_state(out)
         start = run(out, 5, state=state)
+        if enemy:
+            check_unit(kind, start[0])
+            flow, cards = enemy_flow(KINDS[kind][2], KINDS[kind][5])
+            flows = {"%s window" % kind: flow}
 
         def go(clicks=(), script=(), end=0):
             return pool.submit(run, out, end, state=state, clicks=clicks, script=script)
 
         results = {}
-        for name, flow in ({"enemy window": ENEMY_FLOW} if enemy else FLOWS).items():
+        for name, flow in flows.items():
             steps = timed(flow)
             rows = []
             for i, (t, key, _) in enumerate(steps):
@@ -218,7 +267,7 @@ def main():
                 check("%s: step %d, B changes the screen" % (name, i), b[2] != idle[2])
             results[name] = done
         if enemy:
-            check_enemy(out, results["enemy window"], start)
+            check_enemy(out, kind, results["%s window" % kind], cards, start)
             sys.exit(mouse_pad.status())
 
         for n, plan in picks:
