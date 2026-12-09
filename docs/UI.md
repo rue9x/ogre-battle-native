@@ -261,8 +261,17 @@ runs the whole chain). Only existing hooks were needed.
 | Deneb's question "Will you forgive me?" | mouse: NO (the box sits lower than the town questions) | `91,191` | run, screenshot |
 | "Congratulations", DATA SAVE, world-map menu row | as in stage 2 | `128,130`, `128,100,r` | run, `$1728` = 1 |
 
-Not covered: stage 6 and later. On stage 5: the boss with the army of the earlier routes, YES to Deneb's question,
-liberating towns, tarot cards, tactics and more than one marching unit.
+YES to Deneb's question (OGRE-173), CTest `stage5_deneb_yes_mouse` (`tests/run_stage5_deneb_check.py`, same fixture
+`stage5_map`). A state is saved just before the box (`ROUTE5` clicks, frame 33300). From it the mouse answers YES and the
+pad A, and the screens and WRAM match at each step. YES asks a second time, "You'll really forgive me?" (the box sits
+higher: YES at `64,178`, the first at `64,191`), then "Thank you!", the "Congratulations! You liberated VALPARINE!" box,
+the stage clear (`$1728` = 1) and DATA SAVE. A third run answers NO as `ROUTE5` does; YES and NO leave other words and other
+WRAM: `$1271` is 0 after YES and 1 after NO, `$1273`, `$1275` and `$1277` are 1 after YES and 2 after NO. No hook was needed.
+Limits: the test stops at DATA SAVE (the slot click is in `stage5_clear_mouse`); the mouse run moves the pointer off the
+slots at frame 1500, since the last page click leaves it over slot 2 and the cursor would follow it; the stats from
+`STAGE4_POKES` stay; the bonus money after YES is not compared with NO.
+
+Not covered: stage 6 and later. On stage 5: the boss with the army of the earlier routes, liberating towns, tarot cards, tactics and more than one marching unit.
 
 ### The unit window of the stage map
 
