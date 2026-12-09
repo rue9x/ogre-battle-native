@@ -463,8 +463,23 @@ depends on the frame:
 Both give the same screenshots, `$7E:F931`, WRAM and roster as the pad, apart from the pad registers and stack bytes (and
 the sound count `$D2` for hover and click alone). Frame hashes are not compared, for the same reason as above.
 
-Not covered: neutral fights on other stages, terrains and monster classes, a recruit with a full army, and how each plan
-changes the targets.
+A recruit with a full army needed no fix either (OGRE-166). CTest `befriend_full_army_mouse` meets the same fight and
+pokes the 49 free slots of the 100 in `$07BA` to class 1. BEFRIEND itself does not look at the army. After the fight the
+map routine `02:9430` shows "You have recruited a neutral character", finds no free slot, shows "Sorry! No more
+characters may join the Rebel Forces." and asks "Do you wish to erase this character?" (YES / NO):
+
+- NO or B (right click): "The Neutral character was NOT added to the Rebel Forces."
+- YES: "Choose the character you wish to erase.", then the ERASE CHARACTER screen (`02:94AC`). After "permanently
+  erased" YES, one B (right click) leaves it, and the monster takes the freed slot without another message. Unit
+  leaders are refused ("You cannot erase a Unit Leader."). Leaving the screen with every slot still taken brings back
+  "Sorry!" and the question.
+
+The test runs erase, leader refusal, leaving without erasing, NO and right click on the question, each by mouse
+(`--click` only) and by pad, with equal screenshots after the steps and equal WRAM at the end, apart from the pad
+registers, the stack and the sound count `$D2`.
+
+Not covered: neutral fights on other stages, terrains and monster classes, erasing a stock character or a member of
+other units from this question, and how each plan changes the targets.
 
 ## Notes
 
