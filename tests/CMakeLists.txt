@@ -115,6 +115,11 @@ if(OGRE_TEST_INSTALL)
                      $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE${n}_STATE} stage${n})
     set_tests_properties(stage${n}_town_mouse PROPERTIES FIXTURES_REQUIRED stage${n}_map)
   endforeach()
+  # A second unit deployed and two units marched to different destinations, mouse against pad (OGRE-169).
+  add_test(NAME stage4_two_units_mouse
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_two_units_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE4_STATE})
+  set_tests_properties(stage4_two_units_mouse PROPERTIES FIXTURES_REQUIRED stage4_map)
 endif()
 
 # Event screens stage 0 does not use, by mouse only from a cold boot (OGRE-74; tests/event_screens_mod): needs an install.

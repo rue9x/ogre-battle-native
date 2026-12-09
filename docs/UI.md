@@ -212,8 +212,29 @@ The comparisons are those of the stage-3 town. The town's flag goes from 1 to 0 
 it again. The pad moves down the card list three frames before the click's hover (one frame elsewhere); with one, the
 screens are the same but the frame counts `$0A`, `$14E9` and `$165F` end apart on the map after the fight.
 
-Not covered: stage 5 and later. On stage 4: the boss with the army of the earlier routes, tactics, more than one marching
-unit, the march and its destination click against the pad (both runs start from the same state), other towns, shops and
+Two units on the stage-4 map (OGRE-169). CTest `stage4_two_units_mouse` (`tests/run_two_units_check.py`, fixture
+`stage4_map`) deploys LANS's unit and sends it to ANTALYA as above (`STAGE4_POKES`, own units only), saves a state at
+frame 4300 of that run while it marches, and plays a second deployment from it once by mouse and once by pad. Only
+existing hooks were needed.
+
+| Screen, in order (frames from the branch state) | Mouse input | Pad |
+|---|---|---|
+| Map menu row | right click `200,200,r` (frame 100) | X |
+| DEPLOY UNIT, first unit of the list (WARREN) | hover and click `86,118`, click `110,28` | A, A |
+| "It will cost N Goth to deploy this Unit.", "Do you wish to deploy this Unit?" | `128,100`, YES `64,175` | A, A |
+| Destination flag of the new unit | hover and click `155,154` | UP and LEFT held for 20 frames, A |
+| Menu row comes back: close it, both units march | right click `200,200,r` | B |
+
+The pad cursor starts at the new unit's base and lands on `155,154` (`$14DE`, `$14E0`) after the 20 frames; the click is
+placed there. The two destinations differ (ANTALYA, a spot south of it). Ten screenshots are equal in both runs, and the
+WRAM at frames 1250, 2200 and 3000 is equal apart from the pad, stack, scratch and sound bytes of the other tests and
+`$18B3`, `$18DD` (two bytes that swing with the march; the two runs differ by two there). The unit region
+`$0100-$03FF` changes at the deployment and again while the units march. The march is sensitive to the frame of the
+last two inputs: the pad's destination A is held at frames 1104 to 1106 and its B on the menu row at 1299 only (found by
+trying every frame; one frame off gave other WRAM and, later, other screens).
+
+Not covered: stage 5 and later. On stage 4: the boss with the army of the earlier routes, tactics, fights of the two
+marching units (the test stops before they meet an enemy), the first unit's march and destination click against the pad (both runs start from the same state), other towns, shops and
 temples, NO to either card question, other cards, and the stage clear after this branch.
 
 ### The unit window of the stage map
