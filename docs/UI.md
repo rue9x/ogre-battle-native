@@ -343,6 +343,27 @@ Tips for writing a route of your own:
   shows the name and population plaque; the town scripts run when a unit arrives).
 - Edge scrolling: a hover (`,h`) at the border for 12 to 30 frames moves the map, then hover back to the middle.
 
+## Stage 6, the walled city: why MOVE refuses every destination inside the walls (OGRE-177)
+
+**Answer: case (a), the original game's rule. The pad is refused too.** `tools/stage6_city_probe.py <ogre> <install> <stage6-state>` shows it. State: the world map after stage 5; the probe deploys the first unit with the DEPLOY clicks of ROUTE5 (stage click 131,138; the "Move?" answer at 64,175, frame 3479), which leaves the game asking for the destination (unit LANS, movement type `$19A5` = 2, cursor at 620,559). From there the pad alone (held d-pad runs, then A; no click) gives:
+
+| Destination (cursor in 1/16 units, flood cell) | Answer |
+|---|---|
+| small walled place north of the start, 645,246 (cell 40,15) | "Sorry! This unit cannot move there." |
+| city street, 152,228 (cell 9,14) | Sorry |
+| castle in the city centre, 200,258 (cell 12,16) | Sorry |
+| open ground outside the walls, 405,480 (cell 25,30), control | accepted |
+
+The mouse gives the same: hover 128,2 (frames 20-120, the map scrolls north), 128,112, click 155,98 lands on cursor 640,246 in the small walled place and answers Sorry (block `00:AE12` runs once, as for the pad); the sweep of OGRE-175 refused the castle and both castle bridges by mouse. The mouse is not the cause: it moves the game's cursor object and calls its A handler, so the answer depends only on the cursor position.
+
+**The refusing code.** The MOVE order handler (the code around `00:AE08`) sets the unit's destination (`$1955/$197D,unit`, routine `00:C47A`) and builds the route with `00:BC22` (traced: it runs once per A press). `00:BC22` reads the flood fill and walks it back from the destination cell; if the destination cell was never reached (`7E:8F28` cell = `$7FFF`, check at `00:BC4E`) the route length stored in `$19A6,unit` stays 0. Back in the handler, `00:AE0D` reads `$19A6,unit`; zero goes to `00:AE12`, which clears the destination (`$1905,unit` = 0) and shows system message 20 (`LDA #$14`, `JSR $1199` at `00:AE1E`). The flood fill is `00:D4FE` (a Dijkstra over 64 x 64 cells of 2 x 2 tiles with 8 neighbours, called per unit from `00:BCF4` when `$19A5` is 2..9, `$19A5` = movement type). Its inputs: the tile map `7F:8000` (even tile rows) and `7F:A000` (odd rows), the four terrain quarters per tile `7F:C000`, and the cost table `07:D7F1` (20 bytes per movement type, one per terrain 0..19, the dearest of the four quarters wins). A step costs the sum of the cost of the two tiles it crosses; a sum of 256 or more (carry at `00:D627`) cancels the step. Walkers (types 2..9) read 255 on terrain 17 and 18.
+
+**Why the city cannot be entered.** The wall ring of the city, the ring around the small walled place and the gates are tiles `$B0..$BF` (cost 255), whose quarters are terrain 18 (`wall`). The two gate doors of the city (north and south) are rows of tile `$B5` (all four quarters terrain 18) under a bridge of tiles `$AB/$AD/$97`; the door is wall for a walker, so no cell inside is reached. The probe shows the flood reaching 2213 of the 4096 cells and none of the interior. So stage 6 does have terrain 18; the wall tiles are `$B0..$BF`, in which one quarter may be 3 (the dearest quarter decides, so they still cost 255).
+
+**What would enter it (from the tables, not played).** The cost rows of movement types 0 and 1 (flyers) read 7 and 35 on terrain 18 (`07:D7F1`), so a flyer is not stopped by the wall; only classes 74-77 (type 0) and 60-73 (type 1) have those types (`02:FD35`, movement of the slowest member decides, `05:CF72`). Types 0 and 1 are not flooded by `00:BCF4` (it needs 2..9), so they take the other path (`00:BD0F`) that was not traced; a mouse-only route that enters the city must therefore put a squad of flyers on the map by mouse (army screens, `tools/army_route.py`) and march it. Whether the army can recruit such a class before stage 6 is open; no flyer was deployed here.
+
+Limits: the pad runs are the probe's own, so they are not a CTest (the stage-6 state is only written on the OGRE-175 branch); no flyer squad was tried.
+
 ## Army management by mouse only
 
 `tools/army_route.py` is the click list, `tests/run_army_check.py` (CTest `army_mouse`, needs `OGRE_TEST_INSTALL`) runs it and
