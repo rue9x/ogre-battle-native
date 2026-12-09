@@ -37,6 +37,10 @@ Stage 3 (ROUTE3): the Lord's unit stays at the headquarters and seven units marc
 headquarters. The boss stands in the back row, which only some attacks reach, so each unit gets the LEADER tactic in one
 of its first fights. Unit positions, battles and damage depend on the frame of every click: a changed click in this or
 an earlier route usually means searching the later clicks again.
+
+Stage 4 (ROUTE4): one unit marches to the enemy headquarters; the Lord's unit stays. The routed army cannot win this
+stage in daylight, so the test strengthens those two units first (STAGE4_POKES, a documented exception to mouse only;
+all input is still clicks). ROUTE4 is not part of cold_boot().
 """
 import os
 import subprocess
@@ -482,6 +486,54 @@ ROUTE3 = """
 63001:128,100,r              # world map: right click closes the menu row
 """
 
+# Stage 4 (OGRE-159), frames from the stage-3 world map. The army is strengthened first (STAGE4_POKES).
+ROUTE4 = """
+20:188,142,h               # world map: hover, click on stage 4 (Lake Jannenia); "SCENE 5 Advance" runs by itself
+100:188,142
+2502:128,100,r             # map menu row
+2878:86,118,h              # DEPLOY: LANS's unit, "Move?", yes
+2908:86,118
+3078:110,28
+3278:128,100
+3478:64,175
+3678:253,100,h             # scroll to the enemy headquarters (east, north), then off the border
+3788:128,2,h
+3844:128,112,h
+3918:151,85                # destination: the enemy headquarters
+4218:200,200,r             # close the menu row; the march, fights and the boss run by themselves
+# --- messages of the march, the fights and the boss ---
+5560:90,175
+7482:90,175
+7575:90,175
+7814:90,175
+9695:90,175
+11654:90,175
+13357:90,175
+15906:90,175
+17892:90,175
+19874:90,175
+21433:90,175
+23016:90,175
+23109:90,175
+23292:90,175
+25655:90,175
+27517:90,175
+27732:90,175
+27864:90,175
+28004:90,175
+28150:90,175
+28330:90,175
+# --- stage 4 clear: Congratulations (no input), DATA SAVE, the world map ---
+34027:128,130                # DATA SAVE: slot 1
+34807:128,100,r              # world map: right click closes the menu row
+"""
+
+# Test-only pokes of ROUTE4 (owner decision on OGRE-159): HP, maximum HP, strength, agility and intelligence of the ten
+# characters (roster ids 0-9) of the Lord's and LANS's units are raised once, at frame 1. Nothing else is written.
+STAGE4_POKES = (["1:%X=999" % (base + 2 * i) for base in (0x099A, 0x0ADA) for i in range(10)]     # u16 per character
+                + ["1:%X=%d" % (base + i, 250 * 0x101) for base in (0xF24C, 0xF2EC, 0xF38C)      # u8 each, two per write
+                   for i in range(0, 10, 2)])
+
 def expand(text=ROUTE, offset=0):
     out = []
     for line in text.splitlines():
@@ -514,6 +566,8 @@ CLEAR2_FRAME = 68735            # stage 2: `05:A4D5` fires here
 LAST2_FRAME = 74900             # stage 2: the world map after DATA SAVE
 CLEAR3_FRAME = 58074            # stage 3 (ROUTE3 frames): `05:A4D5` fires here
 LAST3_FRAME = 64000             # stage 3: the world map after DATA SAVE
+CLEAR4_FRAME = 29880            # stage 4 (ROUTE4 frames): `05:A4D5` fires here
+LAST4_FRAME = 35900             # stage 4: the world map after DATA SAVE
 
 
 def cold_boot():

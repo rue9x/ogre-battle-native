@@ -72,10 +72,11 @@ endif()
 
 # Stage 0 cleared by mouse only, from a cold boot (OGRE-66; tools/stage_route.py): needs an install, no save state.
 # stage_clear_mouse also saves the stage-2 map to the build directory; stage2_clear_mouse (OGRE-152) plays on from it,
-# and stage3_clear_mouse (OGRE-153) from the world map that one saves.
+# stage3_clear_mouse (OGRE-153) from the world map that one saves, and stage4_clear_mouse (OGRE-159) from the next one.
 if(OGRE_TEST_INSTALL)
   set(STAGE2_STATE ${CMAKE_CURRENT_BINARY_DIR}/stage2_map.state)
   set(STAGE3_STATE ${CMAKE_CURRENT_BINARY_DIR}/stage3_map.state)
+  set(STAGE4_STATE ${CMAKE_CURRENT_BINARY_DIR}/stage4_map.state)
   add_test(NAME stage_clear_mouse
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_stage_clear_check.py
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE2_STATE})
@@ -84,7 +85,10 @@ if(OGRE_TEST_INSTALL)
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE2_STATE} ${STAGE3_STATE})
   add_test(NAME stage3_clear_mouse
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_stage3_clear_check.py
-                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE3_STATE})
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE3_STATE} ${STAGE4_STATE})
+  add_test(NAME stage4_clear_mouse
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_stage4_clear_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE4_STATE})
   set_tests_properties(stage_clear_mouse PROPERTIES FIXTURES_SETUP stage2_map)
   # TACTICS and RETREAT in the second fight state 03:8828, in a stage-2 fight (OGRE-156).
   add_test(NAME battle_menu_step_mouse
@@ -97,7 +101,8 @@ if(OGRE_TEST_INSTALL)
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE2_STATE} neutral)
   set_tests_properties(befriend_neutral_mouse PROPERTIES FIXTURES_REQUIRED stage2_map)
   set_tests_properties(stage2_clear_mouse PROPERTIES FIXTURES_REQUIRED stage2_map FIXTURES_SETUP stage3_map)
-  set_tests_properties(stage3_clear_mouse PROPERTIES FIXTURES_REQUIRED stage3_map)
+  set_tests_properties(stage3_clear_mouse PROPERTIES FIXTURES_REQUIRED stage3_map FIXTURES_SETUP stage4_map)
+  set_tests_properties(stage4_clear_mouse PROPERTIES FIXTURES_REQUIRED stage4_map)
   # A stage-3 town liberated and a tarot card used there, mouse against pad (OGRE-164).
   add_test(NAME stage3_town_mouse
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_stage3_town_check.py
