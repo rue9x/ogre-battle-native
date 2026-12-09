@@ -490,7 +490,14 @@ no monk question), and a click dismisses it. `away` saves the state at frame 122
 start of the stage, the unit not on a temple, character dead): the window has no REVIVE icon, the third icon is EDIT (mouse `143,118`,
 pad RIGHT, A). In both, mouse and pad give the same screenshots and WRAM, the gold is unchanged (100, 30000) and the character is still dead. No hook was needed.
 
-Not covered: other temples (stages with temples after stage 0), other characters or several dead ones, a right click at each step, the temple's
+Two dead characters and right clicks (OGRE-178, CTests `temple_revive_two_mouse`, `temple_revive_back_list_mouse` and `temple_revive_back_monk_mouse`,
+arguments `two`, `back_list`, `back_monk`): the poke also kills the character under the hand when the list opens (HP `$099E` = 0, status `$08FC` = 1), so two of
+the unit are dead. `two` picks the second one in the list (`137,67`, pad RIGHT, A) and says YES: the gold drops 30000 -> 29220 (780), only the picked character
+is alive and the other stays dead. `back_list` and `back_monk` press a right click (mouse, `20,20`) or B (pad) at the character list and at the monk's
+"Are you ready?" in place of that step: the game goes back the same way for both (same screenshots and WRAM), the gold stays 30000 and both stay dead. The
+right click already took the game's own cancel path, so no hook was needed.
+
+Not covered: other temples (stages with temples after stage 0), a right click at the price message, the temple's
 other services, and the unit click and choice box against the pad (both runs start with the window open).
 
 ## Saving and loading by mouse
