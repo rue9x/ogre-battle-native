@@ -362,7 +362,18 @@ The mouse gives the same: hover 128,2 (frames 20-120, the map scrolls north), 12
 
 **What would enter it (from the tables, not played).** The cost rows of movement types 0 and 1 (flyers) read 7 and 35 on terrain 18 (`07:D7F1`), so a flyer is not stopped by the wall; only classes 74-77 (type 0) and 60-73 (type 1) have those types (`02:FD35`, movement of the slowest member decides, `05:CF72`). Types 0 and 1 are not flooded by `00:BCF4` (it needs 2..9), so they take the other path (`00:BD0F`) that was not traced; a mouse-only route that enters the city must therefore put a squad of flyers on the map by mouse (army screens, `tools/army_route.py`) and march it. Whether the army can recruit such a class before stage 6 is open; no flyer was deployed here.
 
-Limits: the pad runs are the probe's own, so they are not a CTest (the stage-6 state is only written on the OGRE-175 branch); no flyer squad was tried.
+### A flyer is let in (OGRE-175)
+
+CTest `stage6_city_mouse` (`tests/run_stage6_city_check.py`, needs the fixture `stage6_map` that `stage5_clear_mouse` writes) deploys LANS's unit as in the probe and asks for the castle in the city centre twice, once with a walker and once with a flyer. The flyer is made by one poke: `--hold16 3400-3690:19A7=0` holds the movement type of the unit (`$19A5` + unit slot 2) at 0 while the "Move?" answer at 64,175 creates the order, so the flood fill for the walker types (`00:BCF4`, types 2..9) is not run for it. The hover list `20:128,2,h`, `120:128,112,h`, `240:2,100,h` scrolls the map NW (the castle is then at screen 122,124) and `400:122,124` clicks it. The pad run holds the d-pad (`5 N LEFT`, `5 M UP`, measured and corrected until the cursor is in the same cell as the mouse's, 135,278 against 137,276 in 1/16 units) and presses A.
+
+| Unit | Mouse and pad | `$1905`/`$192D` (destination) | `$19A8` (route length) |
+|---|---|---|---|
+| walker (type 2) | "Sorry! This unit cannot move there." both | cleared to 0 | 0 |
+| flyer (type 0) | accepted both, the destination is the clicked position (cell 8,17) | same cell | 1 |
+
+The walker's flood fill reaches the open land (over 1500 cells) and not the castle cell. After the accepted order a right click at 200,200 closes the menu row and the flyer marches NW, from cursor position 620,559 towards the city. So the mouse has no bug here: the same click is refused for a walker and accepted for a flyer, as with the pad; flyers are not blocked by the wall (cost 7 on terrain 18).
+
+Not covered: the flyer does not reach the castle in the test. After about 1000 frames it meets an enemy unit at cursor position 494,487 (cell 30,30), the fight runs, and the same enemy units keep forcing the fight ("has met with the enemy!" page after page, the unit stays at 494,487 and its destination is cleared to `$7FFF`), so the march needs the fights won first (OGRE-172). Mouse and pad are compared by the order they give, not by screens (the pointer shows in the mouse screens only); how a flyer class gets into the army by clicks is open (the type is poked); other cells inside the walls were not tried for a flyer.
 
 ## Army management by mouse only
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage 5 cleared with mouse input only (OGRE-167). Usage: run_stage5_clear_check.py <ogre-exe> <install-dir> <stage5-state>
+"""Stage 5 cleared with mouse input only (OGRE-167). Usage: run_stage5_clear_check.py <ogre-exe> <install-dir> <stage5-state> [<stage6-state>]
 
 The state is the world map after stage 4, written by run_stage4_clear_check.py (CTest fixture stage5_map). Plays
 tools/stage_route.py ROUTE5 from it. All input is --click and this run writes no memory; the state still holds the
@@ -12,6 +12,7 @@ import sys
 import tempfile
 
 exe, inst, state = sys.argv[1:4]
+stage6 = os.path.abspath(sys.argv[4]) if len(sys.argv) > 4 else None
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 import stage_route
 from png_rows import png_pixels
@@ -33,6 +34,8 @@ if os.path.exists(state):
         subprocess.run(stage_route.command(exe, inst, out, frames=1, extra=extra, clicks=[]), capture_output=True,
                        timeout=300)
         extra = ["--load-state", state, "--dump-wram", dump]
+        if stage6:
+            extra += ["--save-state", "%d:%s" % (stage_route.LAST5_FRAME - 1, stage6)]
         shots = [(stage_route.CLEAR5_FRAME + 700, "clear.png")]
         cmd = stage_route.command(exe, inst, out, shots, stage_route.LAST5_FRAME, extra,
                                   stage_route.expand(stage_route.ROUTE5))
