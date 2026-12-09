@@ -133,6 +133,13 @@ if(OGRE_TEST_INSTALL)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_two_units_check.py
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE4_STATE})
   set_tests_properties(stage4_two_units_mouse PROPERTIES FIXTURES_REQUIRED stage4_map)
+  # A dead character revived at the stage-0 temple, YES and NO at "Are you ready?", mouse against pad (OGRE-171).
+  add_test(NAME temple_revive_mouse
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_temple_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL})
+  add_test(NAME temple_revive_no_mouse
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_temple_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} no)
 endif()
 
 # Event screens stage 0 does not use, by mouse only from a cold boot (OGRE-74; tests/event_screens_mod): needs an install.

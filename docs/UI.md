@@ -431,6 +431,33 @@ ERASE CHARACTER is covered on both army screens. On the world map `world_flow` r
 CTest `army_mouse` compares army data `$0800..$0F90` and screen with the pad run, and a right click with B at each step
 from the icon. It needed no new hook.
 
+## Reviving a dead character at a temple by mouse (OGRE-171)
+
+CTests `temple_revive_mouse` and `temple_revive_no_mouse` (`tests/run_temple_check.py [no]`, needs `OGRE_TEST_INSTALL`, no state;
+about 1 minute each interpreted). The script plays stage 0 from a cold boot with `--click` only (`tools/stage_route.py`) to the
+Roshfallian Temple on the hill (liberated; the unit stands on it), clicks the unit and its icon in the choice box (unit window open,
+frame 28060), and saves a state. The one preparation is a poke at frame 27700 that kills character 1 of the unit: HP `$099C` = 0 and
+status `$08FB` = 1 (own unit only). From that state one run uses the mouse and one the pad.
+
+Flow (unit window at the temple, mouse position, pad):
+
+| Step | Mouse | Pad |
+|---|---|---|
+| REVIVE CHARACTER, the third icon of the unit window (it shows only at a temple with a dead character in the unit; icons MOVE, TACTICS, REVIVE CHARACTER, EDIT) | hover, click `132,118` | RIGHT (the hand rests on TACTICS), A |
+| the dead character in the unit panel | hover, click `137,67` | RIGHT, A |
+| "It will cost 780 Goth to revive this character." | click anywhere | A |
+| monk: "Are you ready?" YES / NO | YES: hover, click `62,192`; NO: hover, click `90,192` | YES: A; NO: RIGHT, A |
+
+The price is 3 times the character's deployment cost (the monk's own words, `dialogue/119` line 94). Both runs give the same
+screenshot at all 8 checked screens and the same WRAM apart from pad registers, stack and scratch bytes and the sound count. With
+YES the gold `$1578` (24 bit) drops 30000 -> 29220 and the character is alive (HP 93, status bit 0 clear). With NO the gold stays 30000
+and the character stays dead. No new hook was needed: the icon, the character list, the message and the YES / NO list are the game's
+own widgets and already take clicks.
+
+Not covered: other temples (stages with temples after stage 0), other characters or several dead ones, "You don't have enough
+money to revive this character." (message 60), a unit that is not on a temple (no icon), a right click at each step, the temple's
+other services, and the unit click and choice box against the pad (both runs start with the window open).
+
 ## Saving and loading by mouse
 
 The game saves on the world map only; the X menu of a stage map has no save entry.
