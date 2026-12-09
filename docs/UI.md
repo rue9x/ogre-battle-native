@@ -165,9 +165,16 @@ from 1 to 0. The card stock `$0DBE` (15 card ids, `$FF` = empty) gains the pulle
 closes the rumour page two frames before the click (one frame elsewhere); with one, the enemy units march a few pixels
 apart afterwards.
 
+NO to the card questions (OGRE-170). CTests `stage3_town_nopull_mouse` and `stage3_town_nokeep_mouse`
+(`tests/run_town_check.py ... stage3 nopull|nokeep`, same state as above) branch from the same march: NO to "Do you wish to
+pull a card?", or YES to pull and NO to "Do you wish to keep this card?". NO is the right-hand entry of the list
+(mouse `90,175`, hover then click; pad RIGHT, A). The flow runs to "TINKER's Unit has finished moving" and a bit after. Every
+screen is the same in both runs, and WRAM is the same apart from pad registers, stack and scratch bytes and the sound
+count. The town's flag goes from 1 to 0 and the card stock `$0DBE` is unchanged in both branches (the pulled card is
+not kept). Only existing hooks were needed.
+
 Not covered on stage 3: the destination click on the town against the pad (both runs start from the
-same march), other towns, shops and temples, NO to either card question, other cards, and the stage clear after this
-branch.
+same march), other towns, shops and temples, other cards, and the stage clear after this branch. Stage 4 has no NO branch.
 
 Stage 4 (Lake Jannenia) to its clear (OGRE-159), `ROUTE4` of `tools/stage_route.py`. Its frames count from the world map
 after stage 3; the clear is at `05:A4D5`, frame 29880. CTest `stage4_clear_mouse` (`tests/run_stage4_clear_check.py`)

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A town liberated and a tarot card used there, mouse against pad (OGRE-164, OGRE-168, docs/UI.md).
-Usage: run_town_check.py <ogre-exe> <install-dir> <world-map-state> <stage3|stage4>
+Usage: run_town_check.py <ogre-exe> <install-dir> <world-map-state> <stage3|stage4> [nopull|nokeep]
 
 The state is the world map before the stage (CTest fixtures stage3_map, stage4_map). With --click only, the script starts
 the stage, sends one unit to a town as tools/stage_route.py deploys it and saves a state shortly before the town screens.
@@ -14,6 +14,9 @@ At every screen both runs give the same screenshot. After the liberation, with t
 they have the same WRAM apart from the pad registers, stack and scratch bytes and the sound count, the town's flag
 $1C4D + 2 * town is clear (1 before) and the card stock $0DBE (15 ids, $FF = empty) is the same: one card more after the
 town, one fewer after the fight.
+With nopull or nokeep (stage 3 only, OGRE-170) the flow ends after "finished moving": nopull answers NO to "pull a card?",
+nokeep pulls and answers NO to "keep this card?" (the pad moves RIGHT to NO, as the mouse hovers it first). The card
+stock is the same as before the town, and the flag is clear.
 """
 import os
 import sys
@@ -24,6 +27,7 @@ from mouse_pad import PAD, SOUND, STAGE_BUSY, check, mouse, pad, read, run, stat
 import stage_route    # tools/, on the path through mouse_pad
 
 state, stage = sys.argv[3:5]
+variant = sys.argv[5] if len(sys.argv) > 5 else ""
 STOCK = slice(0x0DBE, 0x0DBE + 15)    # tarot cards held, as ids
 IGNORE = SOUND + PAD + (0x00AB,) + STAGE_BUSY    # $AB: high byte of the held buttons
 
@@ -34,6 +38,28 @@ def step(t, key, x, y, kind=""):
 
 def deploy(route, before):
     return [c for c in stage_route.expand(route) if int(c.split(":")[0]) < before]
+
+
+def stage3_no(which):
+    # Same march as stage3(). NO is the right-hand entry of the list at x 90: the pad goes RIGHT, A.
+    clicks = deploy(stage_route.ROUTE3, 4700) + ["4760:128,222,h", "4860:128,112,h", "4890:148,120", "5150:200,200,r"]
+    steps = [step(2500, "A", 128, 100)]    # "You liberated the Trade City"
+    shots = [(2450, "liberated")]
+    if which == "nopull":
+        steps += [step(3050, "RIGHT", 90, 175, "h"), step(3100, "A", 90, 175)]    # "pull a card?" No
+        shots += [(3040, "pull a card?"), (3090, "No selected")]
+    else:
+        steps += [step(3100, "A", 64, 175), step(3500, "A", 128, 100), step(3800, "A", 128, 100),
+                  step(4450, "RIGHT", 90, 175, "h"), step(4500, "A", 90, 175)]    # Yes, the card, its effect, No
+        shots += [(3050, "pull a card?"), (3450, "the card"), (3750, "its effect"), (4400, "keep it?"),
+                  (4490, "No selected")]
+    rumour = len(steps)
+    steps += [step(4900, "A", 128, 100), step(5200, "A", 128, 100)]    # the rumour, "finished moving"
+    shots += [(4850, "the rumour"), (5150, "finished moving"), (5500, "after the town")]
+    script = pad(steps)
+    script[rumour] = "%d %d A" % (steps[rumour][0] - 2, steps[rumour][0])    # as in stage3()
+    return dict(clicks=clicks, pokes=(), save=5250, town=3, steps=steps, script=script, shots=shots,
+                points=[("liberated page", 2450), ("town done", 5500)], used=None)
 
 
 def stage3():
@@ -105,7 +131,7 @@ def stage4():
                 shots=shots, points=points, used=1)
 
 
-s = {"stage3": stage3, "stage4": stage4}[stage]()
+s = stage3_no(variant) if variant else {"stage3": stage3, "stage4": stage4}[stage]()
 flag = 0x1C4D + 2 * s["town"]     # 1 until the town is liberated
 SHOTS, POINTS = s["shots"], s["points"]
 
@@ -136,6 +162,12 @@ with tempfile.TemporaryDirectory() as out:
             diff = wram_diff(m, p, IGNORE)
             check("%s: same WRAM%s" % (name, " (%s)" % " ".join(diff[:8]) if diff else ""), not diff)
             check("%s: same town flag and card stock" % name, m[flag] == p[flag] and m[STOCK] == p[STOCK])
+        if variant:
+            end = got["mouse", "town done"][0]
+            check("the town is liberated (flag 1 -> 0)", end[flag] == 0)
+            check("the card stock is unchanged: %s" % [c for c in base[0][STOCK] if c != 0xFF],
+                  end[STOCK] == base[0][STOCK])
+            sys.exit(status())
         cards = [[c for c in w[STOCK] if c != 0xFF] for w in [base[0]] + [got["mouse", n][0] for n, _ in POINTS[1:]]]
         check("the town is liberated (flag 1 -> 0)", got["mouse", "card kept"][0][flag] == 0)
         check("the town's card is kept (stock %s -> %s)" % (cards[0], cards[1]),

@@ -115,6 +115,13 @@ if(OGRE_TEST_INSTALL)
                      $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE${n}_STATE} stage${n})
     set_tests_properties(stage${n}_town_mouse PROPERTIES FIXTURES_REQUIRED stage${n}_map)
   endforeach()
+  # NO to either card question of the stage-3 town, mouse against pad (OGRE-170).
+  foreach(v nopull nokeep)
+    add_test(NAME stage3_town_${v}_mouse
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_town_check.py
+                     $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE3_STATE} stage3 ${v})
+    set_tests_properties(stage3_town_${v}_mouse PROPERTIES FIXTURES_REQUIRED stage3_map)
+  endforeach()
   # A second unit deployed and two units marched to different destinations, mouse against pad (OGRE-169).
   add_test(NAME stage4_two_units_mouse
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_two_units_check.py
