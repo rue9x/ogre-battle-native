@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A dead character revived at a temple by mouse, mouse against pad (OGRE-171, docs/UI.md).
-Usage: run_temple_check.py <ogre-exe> <install-dir> [no]
+Usage: run_temple_check.py <ogre-exe> <install-dir> [no|poor|away]
 
 No state is needed: the script plays stage 0 from a cold boot with --click only (tools/stage_route.py) up to the
 Roshfallian Temple on the hill (liberated, Warren's pages closed) and clicks the unit there, which opens its unit window.
@@ -11,6 +11,10 @@ saved with the unit window open; from it one run uses the mouse and one the pad:
 Both runs give the same screenshot at every screen. At the end they have the same WRAM apart from the pad registers,
 stack and scratch bytes and the sound count. With YES the gold drops by the price and the character is alive (HP > 0,
 status bit 0 clear); with NO (argument no) the gold and the character are as before.
+Two refusals (OGRE-174): "poor" pokes the gold to 100 before the same flow, so after the price the game says "You don't have enough
+money to revive this character." (message 60), dismissed by a click; "away" saves the state at the start of the stage (frame
+12220, unit window open, the unit nowhere near a temple): there is no REVIVE icon, the third icon is EDIT. In both the gold
+and the dead character are unchanged at the end and mouse and pad agree.
 """
 import os
 import sys
@@ -25,6 +29,11 @@ MONEY, HP, STATUS = 0x1578, 0x099C, 0x08FB       # gold (24 bit), HP of characte
 PRICE = 780                                      # 3 times the character's deployment cost (message 59)
 SAVE = 28060     # the unit window is open: the route clicks the unit at frame 27880 and its icon at 27980
 POKES = ["27700:%04X=0" % HP, "27700:%04X=1" % STATUS]
+if variant == "poor":
+    POKES.append("27700:%04X=100" % MONEY)
+if variant == "away":
+    SAVE = 12220     # the route clicks the unit at frame 12180; the window is open
+    POKES = ["12100:%04X=0" % HP, "12100:%04X=1" % STATUS]
 
 
 def step(t, key, x, y, kind=""):
@@ -43,12 +52,20 @@ steps = [
     step(550, "A", 137, 67),
     step(900, "A", 128, 100),             # "It will cost 780 Goth to revive this character."
 ]
-if variant == "no":
+if variant == "away":
+    steps = [step(150, "RIGHT", 143, 118, "h"), step(200, "A", 143, 118)]     # the third icon, EDIT
+elif variant == "poor":
+    steps += [step(1300, "A", 128, 100)]       # message 60 follows the price: a click dismisses it
+elif variant == "no":
     steps += [step(1300, "RIGHT", 90, 192, "h"), step(1350, "A", 90, 192)]     # "Are you ready?" NO
 else:
     steps += [step(1300, "A", 62, 192)]                                         # YES
 SHOTS = [(90, "unit window"), (190, "REVIVE selected"), (490, "the characters"), (540, "dead one picked"),
          (880, "the price"), (1290, "are you ready"), (1340, "answer chosen"), (1900, "after")]
+if variant == "away":
+    SHOTS = [(90, "unit window"), (190, "third icon selected"), (490, "after")]
+if variant == "poor":
+    SHOTS = SHOTS[:5] + [(1290, "not enough money"), (1700, "after")]
 END = SHOTS[-1][0]
 
 with tempfile.TemporaryDirectory() as out:
@@ -77,10 +94,10 @@ with tempfile.TemporaryDirectory() as out:
         check("end: same WRAM%s" % (" (%s)" % " ".join(diff[:8]) if diff else ""), not diff)
         check("end: same gold and character state", (money(m), m[HP:HP + 2], m[STATUS]) ==
               (money(p), p[HP:HP + 2], p[STATUS]))
-        if variant == "no":
-            check("NO: gold unchanged (%d)" % money(m), money(m) == money(w0))
-            check("NO: the character is still dead", m[HP] | m[HP + 1] << 8 == 0 and m[STATUS] == 1)
-        else:
+        if variant in ("no", "poor", "away"):
+            check("%s: gold unchanged (%d)" % (variant, money(m)), money(m) == money(w0))
+            check("%s: the character is still dead" % variant, m[HP] | m[HP + 1] << 8 == 0 and m[STATUS] == 1)
+        if variant == "yes":
             check("YES: gold dropped by %d (%d -> %d)" % (PRICE, money(w0), money(m)), money(w0) - money(m) == PRICE)
             check("YES: the character is alive (HP %d, status %d)" % (m[HP] | m[HP + 1] << 8, m[STATUS]),
                   m[HP] | m[HP + 1] << 8 > 0 and m[STATUS] & 1 == 0)

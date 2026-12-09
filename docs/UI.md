@@ -463,8 +463,13 @@ YES the gold `$1578` (24 bit) drops 30000 -> 29220 and the character is alive (H
 and the character stays dead. No new hook was needed: the icon, the character list, the message and the YES / NO list are the game's
 own widgets and already take clicks.
 
-Not covered: other temples (stages with temples after stage 0), other characters or several dead ones, "You don't have enough
-money to revive this character." (message 60), a unit that is not on a temple (no icon), a right click at each step, the temple's
+Refusals (OGRE-174, CTests `temple_revive_poor_mouse` and `temple_revive_away_mouse`, arguments `poor` and `away`): `poor` pokes the
+gold to 100 with the same flow up to the price; the game then says "You don't have enough money to revive this character." (message 60,
+no monk question), and a click dismisses it. `away` saves the state at frame 12220 (unit window open at the
+start of the stage, the unit not on a temple, character dead): the window has no REVIVE icon, the third icon is EDIT (mouse `143,118`,
+pad RIGHT, A). In both, mouse and pad give the same screenshots and WRAM, the gold is unchanged (100, 30000) and the character is still dead. No hook was needed.
+
+Not covered: other temples (stages with temples after stage 0), other characters or several dead ones, a right click at each step, the temple's
 other services, and the unit click and choice box against the pad (both runs start with the window open).
 
 ## Saving and loading by mouse

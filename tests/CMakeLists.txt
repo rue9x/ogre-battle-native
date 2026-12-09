@@ -145,6 +145,13 @@ if(OGRE_TEST_INSTALL)
   add_test(NAME temple_revive_no_mouse
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_temple_check.py
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} no)
+  # The two refusals: not enough gold, and a unit that is not on a temple (OGRE-174).
+  add_test(NAME temple_revive_poor_mouse
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_temple_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} poor)
+  add_test(NAME temple_revive_away_mouse
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_temple_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} away)
 endif()
 
 # Event screens stage 0 does not use, by mouse only from a cold boot (OGRE-74; tests/event_screens_mod): needs an install.
