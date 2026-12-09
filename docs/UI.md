@@ -147,7 +147,7 @@ What made stage 3 winnable:
 - The unit window on the stage map also has TACTICS (see "The unit window of the stage map"). The route sets the tactic in the fights instead.
 
 A stage-3 town and a tarot card (OGRE-164). The clear route visits no town, so CTest `stage3_town_mouse`
-(`tests/run_stage3_town_check.py`, fixture `stage3_map`) branches off it: TINKER's unit is deployed as in `ROUTE3`, the
+(`tests/run_town_check.py ... stage3`, fixture `stage3_map`) branches off it: TINKER's unit is deployed as in `ROUTE3`, the
 map is scrolled south and the click goes to the Trade City LOLAIMA (town 3) instead. A state saved when the march starts
 is then played once by mouse and once by pad. Only existing hooks were needed.
 
@@ -194,8 +194,27 @@ The clicks were found with a script that played the route in pieces from save st
 (a temporary print in `hook_find`, not in the tree) and added a click for each message window that stayed open. The
 frames depend on the pokes and on every earlier click.
 
-Not covered: stage 5 and later. On stage 4: the boss with the army of the earlier routes, liberating towns, tarot cards,
-tactics and more than one marching unit.
+A stage-4 town and a tarot card (OGRE-168). CTest `stage4_town_mouse` (`tests/run_town_check.py ... stage4`, fixture
+`stage4_map`) branches off `ROUTE4`: LANS's unit is deployed with the same pokes (`STAGE4_POKES`, own units only), the
+map is scrolled east and a little north, and the click goes to the Free City ANTALYA (town 5). The march and its fights
+are played by clicks. A state saved at frame 13700, after the last of those fights, is then played once by mouse and once
+by pad. Only existing hooks were needed.
+
+| Screen, in order | Mouse input |
+|---|---|
+| "You liberated the Free City ANTALYA!" | click |
+| "Do you wish to pull a card?", the card (DEATH) and its effect, "Do you wish to keep this card?" | YES `64,175`, clicks on the pages, YES |
+| Seven pages of Sirius, "LANS's Unit has finished moving", "LANS's unit has met with the enemy!" | clicks |
+| Fight of LANS's unit at the town: command bar, TAROT CARD | `200,200,r`, `104,118` |
+| Card list: second line (the pulled card), the picked card, use | hover and click `80,48`, click |
+
+The comparisons are those of the stage-3 town. The town's flag goes from 1 to 0 and the card stock gains DEATH and loses
+it again. The pad moves down the card list three frames before the click's hover (one frame elsewhere); with one, the
+screens are the same but the frame counts `$0A`, `$14E9` and `$165F` end apart on the map after the fight.
+
+Not covered: stage 5 and later. On stage 4: the boss with the army of the earlier routes, tactics, more than one marching
+unit, the march and its destination click against the pad (both runs start from the same state), other towns, shops and
+temples, NO to either card question, other cards, and the stage clear after this branch.
 
 ### The unit window of the stage map
 
