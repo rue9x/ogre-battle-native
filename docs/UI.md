@@ -173,8 +173,20 @@ screen is the same in both runs, and WRAM is the same apart from pad registers, 
 count. The town's flag goes from 1 to 0 and the card stock `$0DBE` is unchanged in both branches (the pulled card is
 not kept). Only existing hooks were needed.
 
-Not covered on stage 3: the destination click on the town against the pad (both runs start from the
-same march), other towns, shops and temples, other cards, and the stage clear after this branch. Stage 4 has no NO branch.
+The destination click on LOLAIMA against the pad (OGRE-181). CTest `stage3_town_dest_mouse`
+(`tests/run_town_check.py ... stage3 dest`, same state as above) saves a state 365 frames before the march, with TINKER's unit
+deployed, the map scrolled south and the destination still to choose. The mouse clicks `149,121` (frame 25); the pad holds
+RIGHT then DOWN from frame 4 (12 and 6 frames, ending on the cursor position the click gives, 722,366 in `$14E2/$14E4`)
+ and presses A (frames 24 to 26). The menu row is then closed: right click at the cursor (frame 265) against B (frames 265
+to 266). Both runs then play the flow above, the liberation, both card questions and the used card; every screen and the
+WRAM at "destination set" and after the card is used are the same apart from the usual ignored bytes. Differences left
+between the destination and the next fight, so ignored there: the widget focus `$0474`, `$0476`, `$04F0` and its table
+`$0500..$0507` (the right click leaves another focus than B) and the frame counts `$0A` and `$14E9`, one apart on the liberation
+page. No start frame or hold length of the pad found in a search of about 150 variants made the counts equal. The pad's start
+frame (4) and B frames matter: other values gave other screens ("A's unit has met with the enemy!") or more WRAM. A right
+click elsewhere (200,200) moves the map cursor, so it is done at the cursor. Only existing hooks were needed.
+
+Not covered on stage 3: other towns, shops and temples, other cards, and the stage clear after this branch. Stage 4 has no NO branch.
 
 Stage 4 (Lake Jannenia) to its clear (OGRE-159), `ROUTE4` of `tools/stage_route.py`. Its frames count from the world map
 after stage 3; the clear is at `05:A4D5`, frame 29880. CTest `stage4_clear_mouse` (`tests/run_stage4_clear_check.py`)
