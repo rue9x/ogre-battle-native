@@ -265,6 +265,20 @@ the runs agree to frame 1000 and then part, and one frame off gave other WRAM an
 also depends on the frame it is taken at: at most frames a few scratch bytes (`$11A`, `$11B`, `$11E`, `$11F`, `$165F`)
 differ between the runs, so the test dumps at 300, 2000 and 3000.
 
+Two units on the stage-5 map (OGRE-186). CTest `stage5_second_unit_mouse` (`tests/run_stage5_two_units_check.py`, fixture
+`stage5_map`) is the stage-4 test on stage 5. It deploys LANS's unit (`ROUTE5` clicks, `STAGE4_POKES`, own units only),
+clicks TALKA (`10,152`, close the menu row at frame 4000), saves a state at frame 4200 while it marches, and plays a
+second deployment from it once by mouse and once by pad. Steps and click coordinates are those of the stage-4 table
+above (`200,200,r`, `86,118`, `110,28`, `128,100`, `64,175`, destination `155,154`, `200,200,r`); the pad cursor again
+lands on `155,154` after UP and LEFT are held for 20 frames. Ten screenshots are equal in both runs. WRAM at frames 1250,
+2200 and 3000 is equal apart from the pad, stack, scratch and sound bytes and `$151B`, `$18B3`, `$18DD` (swing with the
+march; one or two apart). The unit region `$0100-$03FF` changes at the deployment (96 bytes) and while the units march
+(201 bytes): the second unit is out and both units move. Only existing hooks were needed. Timing: the pad's menu-row X
+is held at frames 103 to 105 (at 99 to 101 the marching unit's sprite ends in another animation frame than the click's),
+the destination A at 1104 to 1106 and the closing B at 1299.
+Limits: the units stop at the liberation page of TALKA before frame 3000, so the 3000 dump is compared but shows no further
+movement; the second unit's destination is only a spot at `155,154` (no town), and its fights, a third unit and the boss are not covered.
+
 Not covered on stage 4: the boss with the army of the earlier routes, tactics, fights of the two
 marching units (the test stops before they meet an enemy), other towns, shops and
 temples, NO to either card question, other cards, and the stage clear after this branch.
@@ -348,7 +362,7 @@ Limits: the test stops at DATA SAVE (the slot click is in `stage5_clear_mouse`);
 slots at frame 1500, since the last page click leaves it over slot 2 and the cursor would follow it; the stats from
 `STAGE4_POKES` stay; the bonus money after YES is not compared with NO.
 
-Not covered: stage 6 and later. On stage 5: the boss with the army of the earlier routes, towns other than TALKA, tactics and more than one marching unit.
+Not covered: stage 6 and later. On stage 5: the boss with the army of the earlier routes, towns other than TALKA, tactics, a third marching unit and fights of two marching units.
 
 ### The unit window of the stage map
 

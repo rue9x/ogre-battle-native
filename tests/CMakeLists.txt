@@ -162,6 +162,11 @@ if(OGRE_TEST_INSTALL)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_two_units_check.py
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE4_STATE})
   set_tests_properties(stage4_two_units_mouse PROPERTIES FIXTURES_REQUIRED stage4_map)
+  # A second unit deployed and marched on stage 5, mouse against pad (OGRE-186).
+  add_test(NAME stage5_second_unit_mouse
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_stage5_two_units_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE5_STATE})
+  set_tests_properties(stage5_second_unit_mouse PROPERTIES FIXTURES_REQUIRED stage5_map)
   # The first unit's destination click on stage 4, mouse against pad (OGRE-182).
   add_test(NAME stage4_first_dest_mouse
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_first_dest_check.py
