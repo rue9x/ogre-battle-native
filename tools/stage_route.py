@@ -580,6 +580,130 @@ ROUTE5 = """
 38923:128,100,r            # world map: right click closes the menu row
 """
 
+# Stage 6 (OGRE-172), frames from the stage-6 world map. LANS's unit is made a flyer for its MOVE orders (the game refuses every
+# destination inside the walled city to walkers, docs/UI.md): STAGE6_HOLDS hold the movement type of the unit ($19A7, the high byte
+# is the route length and is rewritten by the game) at 0 while each order is made. Nothing else is written; all input is clicks.
+STAGE6_HOLDS = ["3400-3690", "76802-77042", "78048-78288", "81049-81289", "121621-121861", "152113-152353"]
+ROUTE6 = """
+# DEPLOY: LANS's unit, as ROUTE5; the unit is made a flyer by STAGE6_HOLDS during the "Move?" answer
+20:131,138,h
+100:131,138
+2503:128,100,r
+2879:86,118,h
+2909:86,118
+3079:110,28
+3279:128,100
+3479:64,175
+# --- order 1: scroll NW, click the castle; fights on the way, messages ---
+3720:128,2,h
+3840:128,112,h
+3960:2,100,h
+4120:122,124
+4320:200,200,r
+5200-31700/300:90,175
+# --- fights go on until the enemy units are gone: messages only ---
+31701-76701/300:90,175
+# --- order 2: select the unit, MOVE, page, scroll, castle click; the unit stops short; scroll to find it ---
+76712:130,110,h
+76742:130,110
+76802:111,119,h
+76832:111,119
+77002:105,60,h
+77032:105,60
+77102:2,100,h
+77172:128,112,h
+77202:128,2,h
+77262:128,112,h
+77302:2,100,h
+77342:128,112,h
+77402:152,80,h
+77432:152,80
+77502:200,200,r
+77702:250,200,h
+77762:128,112,h
+# --- scroll further to the unit ---
+77803:250,200,h
+77858:128,222,h
+77908:128,112,h
+# --- order 3: a hop NW, no fight ---
+77958:70,120,h
+77988:70,120
+78048:111,119,h
+78078:111,119
+78248:105,60,h
+78278:105,60
+78348:20,30,h
+78378:20,30
+78448:200,200,r
+79648-80948/300:90,175
+# --- order 4: scroll NW to the city, click the castle; a fight with the boss's escort ---
+80959:22,28,h
+80989:22,28
+81049:111,119,h
+81079:111,119
+81249:105,60,h
+81279:105,60
+81349:2,100,h
+81429:128,2,h
+81479:128,112,h
+# --- order 4b: the castle click and the messages ---
+81535:12,86,h
+81565:12,86
+81625:200,200,r
+82325-121525/300:90,175
+# --- order 5 ---
+121531:128,108,h
+121561:128,108
+121621:111,119,h
+121651:111,119
+121821:105,60,h
+121851:105,60
+121921:2,100,h
+121971:128,112,h
+# --- order 5b ---
+122027:118,80,h
+122057:118,80
+122117:200,200,r
+122817-152017/300:90,175
+# --- order 6: the castle; the boss asks to surrender ---
+152023:225,95,h
+152053:225,95
+152113:111,119,h
+152143:111,119
+152313:105,60,h
+152343:105,60
+152413:118,80,h
+152443:118,80
+152513:200,200,r
+152813-182013/300:90,175
+# --- the boss: Surrender? NO; the fight; stage clear ---
+182019:91,191,h
+182049:91,191
+182609:91,191
+183509:91,191
+184409:91,191
+185309:91,191
+186209:91,191
+187109:91,191
+188009:91,191
+188909:91,191
+189809:91,191
+190709:91,191
+191609:91,191
+192509:91,191
+193409:91,191
+194309:91,191
+195209:91,191
+196109:91,191
+197009:91,191
+197909:91,191
+198809:91,191
+199709:91,191
+200609:91,191
+201509:91,191
+182309-202009/300:90,175
+"""
+
 def expand(text=ROUTE, offset=0):
     out = []
     for line in text.splitlines():
@@ -616,6 +740,8 @@ CLEAR4_FRAME = 29880            # stage 4 (ROUTE4 frames): `05:A4D5` fires here
 LAST4_FRAME = 35900             # stage 4: the world map after DATA SAVE
 CLEAR5_FRAME = 33995            # stage 5 (ROUTE5 frames): `05:A4D5` fires here
 LAST5_FRAME = 39500             # stage 5: the world map after DATA SAVE
+CLEAR6_FRAME = 185958           # stage 6 (ROUTE6 frames): `05:A4D5` fires here
+LAST6_FRAME = 187500            # stage 6: the world map after the clear screen
 
 
 def cold_boot():

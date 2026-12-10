@@ -383,7 +383,7 @@ Limits: the test stops at DATA SAVE (the slot click is in `stage5_clear_mouse`);
 slots at frame 1500, since the last page click leaves it over slot 2 and the cursor would follow it; the stats from
 `STAGE4_POKES` stay; the bonus money after YES is not compared with NO.
 
-Not covered: stage 6 and later. On stage 5: the boss with the army of the earlier routes, towns other than TALKA, tactics, a third marching unit and fights of two marching units.
+Not covered: stage 7 and later (stage 6 is in the next section). On stage 5: the boss with the army of the earlier routes, towns other than TALKA, tactics, a third marching unit and fights of two marching units.
 
 ### The unit window of the stage map
 
@@ -485,7 +485,55 @@ CTest `stage6_city_mouse` (`tests/run_stage6_city_check.py`, needs the fixture `
 
 The walker's flood fill reaches the open land (over 1500 cells) and not the castle cell. After the accepted order a right click at 200,200 closes the menu row and the flyer marches NW, from cursor position 620,559 towards the city. So the mouse has no bug here: the same click is refused for a walker and accepted for a flyer, as with the pad; flyers are not blocked by the wall (cost 7 on terrain 18).
 
-Not covered: the flyer does not reach the castle in the test. After about 1000 frames it meets an enemy unit at cursor position 494,487 (cell 30,30), the fight runs, and the same enemy units keep forcing the fight ("has met with the enemy!" page after page, the unit stays at 494,487 and its destination is cleared to `$7FFF`), so the march needs the fights won first (OGRE-172). Mouse and pad are compared by the order they give, not by screens (the pointer shows in the mouse screens only); how a flyer class gets into the army by clicks is open (the type is poked); other cells inside the walls were not tried for a flyer.
+Not covered: the flyer does not reach the castle in the test. After about 1000 frames it meets an enemy unit at cursor position 494,487 (cell 30,30), the fight runs, and the same enemy units keep forcing the fight ("has met with the enemy!" page after page, the unit stays at 494,487 and its destination is cleared to `$7FFF`), so the march needs the fights won first (done by `stage6_clear_mouse`, below). Mouse and pad are compared by the order they give, not by screens (the pointer shows in the mouse screens only); how a flyer class gets into the army by clicks is open (the type is poked); other cells inside the walls were not tried for a flyer.
+
+### Stage 6 to its clear (OGRE-172)
+
+Stage 6 (the walled city, SCENE 7) to its clear, `ROUTE6` of `tools/stage_route.py`. Its frames count from the world map
+after stage 5; the clear is at `05:A4D5`, frame 185958 (the Congratulations screen is checked at +700). CTest
+`stage6_clear_mouse` (`tests/run_stage6_clear_check.py`) starts from the save state that `stage5_clear_mouse` writes (fixture
+`stage6_map`; `ctest -R stage5_clear` runs the chain, `ctest -R stage6` then plays stage 6). About 4 minutes interpreted.
+No new hook was needed: every step is an existing mouse hook.
+
+**Test-only writes (owner rule for routes).** The unit must be a flyer, because the game refuses every MOVE destination inside
+the walls to a walker (previous section). `STAGE6_HOLDS` hold `$19A7` (the movement type of LANS's unit) at 0 for 290 frames
+around each MOVE order (the "Move?" answer at the start, and the MOVE click of orders 2 to 6); the game builds the order
+(and, for walkers, the flood fill) when MOVE is clicked, and puts the type back afterwards. Pokes still held from stage 4
+(`STAGE4_POKES`) keep the unit strong. Nothing else is written: not the clock, not the enemies, not the clear flags. The test
+checks that the command line has `--hold16` only for `19A7=0`, and no `--script`, `--auto-dismiss` or `--poke16`.
+
+**The route.** DEPLOY is as `ROUTE5` (stage click `131,138`). Then six orders for LANS's unit, each a hover-then-click chain:
+click the unit (an own unit on the map opens its window), MOVE `111,119`, the page click `105,60`, scroll by border hover,
+click the destination, right click `200,200` closes the menu row.
+
+| Order | Destination | What happens |
+|---|---|---|
+| 1 | castle (screen `122,124` after scrolling NW) | the flyer marches, meets the enemy near cell 30,30 and fights; "has met with the enemy!" pages (`90,175` every 300 frames) go on for about 70000 frames until the enemy units are beaten, then it stands there, its destination cleared |
+| 2 | castle | stops short (cursor 484,463) after a short march |
+| 3 | a spot NW (`20,30`) | arrives, no fight |
+| 4 | castle (`12,86` after scrolling NW) | one fight with the boss's escort, the boss-meeting script `05:B881` runs, march ends early |
+| 5 | castle (`118,80`) | arrives near cell 18,17, no fight |
+| 6 | castle (`118,80`) | the boss asks "Don't be fools! Surrender to me now!" with YES / NO: NO at `91,191` (as Deneb's question on stage 5); the boss fight runs, `05:A4D5` fires, Congratulations |
+
+A flyer's order ends when its route ends or a fight clears its destination, and a flyer unit stops after about one leg, so
+the route repeats the order until it arrives (the exact stopping rule of the flyer path `00:BD0F` was not traced). The
+mouse-to-cursor mapping used to find the castle on screen is measured: hover a point, read the cursor `$14E2` / `$14E4`
+(in map pixels; one screen pixel is about 0.78 map pixels in x and 1.43 in y after the map is scrolled). After "finished
+moving" the camera stays where it was, so the unit is found by scrolling (it is dark at night; the dialog box colour
+(41,66,165) is a usable detector).
+
+| Screen, in order | Mouse status | Verified by |
+|---|---|---|
+| DEPLOY UNIT, "Move?" yes | mouse, existing hooks | run |
+| Unit window, MOVE, page, destination by border hover | mouse (`world_map.c`, unit window) | run, `$1905` order set, `$19A8` route |
+| Message pages of the fights | mouse (`prompts.c`) | run |
+| The boss's surrender question | mouse: NO (box low, as Deneb's) | run, screenshot |
+| Congratulations | no input | run, orange text pixels, `$15FC` = 6, `$1728` = 1 |
+
+Not covered: DATA SAVE and the world map after the clear (the run ends at the Congratulations screen; the map then shows the
+menu row), YES to the boss's question, an army without a flyer (the class is poked, how a flyer class gets into the army by
+clicks is open), tactics, other towns and enemy units of the city, walkers (they never enter), a shorter route (the hops and
+the waits were found by search; the wait of order 1 is for the fights to end), and stage 7 and later.
 
 ## Army management by mouse only
 
