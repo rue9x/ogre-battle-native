@@ -279,8 +279,29 @@ the destination A at 1104 to 1106 and the closing B at 1299.
 Limits: the units stop at the liberation page of TALKA before frame 3000, so the 3000 dump is compared but shows no further
 movement; the second unit's destination is only a spot at `155,154` (no town), and its fights, a third unit and the boss are not covered.
 
-Not covered on stage 4: the boss with the army of the earlier routes, tactics, fights of the two
-marching units (the test stops before they meet an enemy), other towns, shops and
+A marching unit's first fight on stage 4 (OGRE-187). CTest `stage4_fight_mouse` (`tests/run_stage4_fight_check.py`,
+fixture `stage4_map`) repeats the two-unit deployment of OGRE-169 by mouse and saves a state at frame 1400 of that run
+(both units march; LANS's unit meets an enemy about 1000 frames later). From it the mouse and the pad play the fight.
+Only existing hooks (`prompts.c`, `battle_menu.c`) were needed.
+
+| Screen, in order (frames from the branch state) | Mouse input | Pad |
+|---|---|---|
+| "LANS's unit has met with the enemy!" | click `128,100` (frame 1100) | A |
+| Command bar | right click `200,200,r` (1500) | A |
+| TACTICS, the plan list (opens on LEADER) | hover `120,118`, click (1800) | RIGHT, A |
+| STRONG | hover `48,48`, click (2100) | UP, A |
+| Bar closed, the fight runs to WINNERS | right click `200,200,r` (2300) | B |
+| Result page "You found a "AGI." in the enemy Unit!" | click `128,100` (4200) | A |
+
+Eleven screenshots (frames 1090 to 4600) are equal in both runs. WRAM is equal, with only the pad, stack, scratch and
+sound bytes ignored as in the other tests, at the fight start (1390), with the plan set (2200), at WINNERS (3500), at the
+result page (4100) and on the map after it (4600). The plan byte `$F902` (`$7E:F901` + unit id 1) goes from 2 (LEADER)
+to 1 (STRONG). The pad's A opens the bar only once the fight waits for it: A at frames 1250 and 1300 did nothing, from
+1450 on it opened the bar, so the bar opens at 1500 in both runs (the mouse works earlier). No pokes beyond
+`STAGE4_POKES` (own units only) in the first part of the run.
+
+Not covered on stage 4: the boss with the army of the earlier routes, tactics other than STRONG, the other fight
+commands (TAROT CARD, RETREAT, ANIMATION), a lost fight, fights of the second marching unit, other towns, shops and
 temples, NO to either card question, other cards, and the stage clear after this branch.
 
 A stage-5 town and a tarot card (OGRE-183). CTest `stage5_town_mouse` (`tests/run_town_check.py ... stage5`, fixture

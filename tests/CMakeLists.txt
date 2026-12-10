@@ -172,6 +172,11 @@ if(OGRE_TEST_INSTALL)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_first_dest_check.py
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE4_STATE})
   set_tests_properties(stage4_first_dest_mouse PROPERTIES FIXTURES_REQUIRED stage4_map)
+  # A marching unit's first fight on stage 4, the tactic set from the command bar, mouse against pad (OGRE-187).
+  add_test(NAME stage4_fight_mouse
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_stage4_fight_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE4_STATE})
+  set_tests_properties(stage4_fight_mouse PROPERTIES FIXTURES_REQUIRED stage4_map)
   # A dead character revived at the stage-0 temple, YES and NO at "Are you ready?", mouse against pad (OGRE-171).
   add_test(NAME temple_revive_mouse
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_temple_check.py
