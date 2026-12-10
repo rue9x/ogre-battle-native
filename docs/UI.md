@@ -302,6 +302,26 @@ to 1 (STRONG). The pad's A opens the bar only once the fight waits for it: A at 
 
 Not covered on stage 4: the boss with the army of the earlier routes, tactics other than STRONG, the other fight
 commands (TAROT CARD, RETREAT, ANIMATION), a lost fight, fights of the second marching unit, other towns, shops and
+
+A fight of the marching unit on stage 5 (OGRE-188). CTest `stage5_fight_mouse` (`tests/run_stage5_fight_check.py`, fixture
+`stage5_map`) deploys LANS's unit and marches it with the `ROUTE5` clicks (`STAGE4_POKES`, own units only) to its first
+fight (round start at ROUTE5 frame 6515, after the page "FIGHT IT OUT!" closed at 6015), saves a state at frame 6400
+and plays the fight once by mouse and once by pad. Frames count from that state. Mouse: right click `200,200,r` at 200
+(the fight keeps the request and opens the command bar at its next wait, about frame 330), hover and click TACTICS
+`120,118` (380, 400), hover and click the line WEAK `48,72` (480, 500), right click `200,200,r` at 600 (the bar closes);
+the fight then runs to its end by itself. Pad: A at 199 to 201, RIGHT at 375 to 377, A at 399 to 401, DOWN at 450 to 452,
+A at 499 to 501, B at 599 to 601. The plan list starts on LEADER, the plan the fight already has, so the test picks the
+line below it: the plan byte `$7E:F902` (`$F901` + unit id 1) goes from 2 to 3 in both runs. Six screenshots (fight, bar,
+plan list, bar after the pick, fight after, frame 1500) are equal in both runs. WRAM is equal at frames 150 (fight
+start), 370 (bar open), 560 (plan picked) and 3500 (fight over, `$F92A` = 1), apart from the pad registers, `$AB`,
+the sound count, stack and the scratch bytes of `STAGE_BUSY`. At frame 380 `$57`, `$58`, `$5A` still differ one frame,
+so the bar point is 370. A pad A at 316 also opens the bar like the mouse; at 320 to 340 the bar opens at another
+wait and the runs part. Only existing hooks were needed.
+Limits: a request made after the fight's wait (click at 325) opens the bar later and the clicks then go astray; only the first fight is played, the
+other enemies, other commands (TAROT CARD, RETREAT), the boss and neutral fights are not covered on stage 5.
+
+Not covered on stage 4: the boss with the army of the earlier routes, tactics, fights of the two
+marching units (the test stops before they meet an enemy), other towns, shops and
 temples, NO to either card question, other cards, and the stage clear after this branch.
 
 A stage-5 town and a tarot card (OGRE-183). CTest `stage5_town_mouse` (`tests/run_town_check.py ... stage5`, fixture
@@ -383,7 +403,7 @@ Limits: the test stops at DATA SAVE (the slot click is in `stage5_clear_mouse`);
 slots at frame 1500, since the last page click leaves it over slot 2 and the cursor would follow it; the stats from
 `STAGE4_POKES` stay; the bonus money after YES is not compared with NO.
 
-Not covered: stage 7 and later (stage 6 is in the next section). On stage 5: the boss with the army of the earlier routes, towns other than TALKA, tactics, a third marching unit and fights of two marching units.
+Not covered: stage 7 and later (stage 6 is in the next section). On stage 5: the boss with the army of the earlier routes, towns other than TALKA, a third marching unit and fights of two marching units (the first unit's first fight and its tactics are covered by `stage5_fight_mouse`).
 
 ### The unit window of the stage map
 
