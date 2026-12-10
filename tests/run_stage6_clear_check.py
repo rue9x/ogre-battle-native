@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Stage 6 cleared with mouse input only (OGRE-172). Usage: run_stage6_clear_check.py <ogre-exe> <install-dir> <stage6-state>
+"""Stage 6 cleared with mouse input only (OGRE-172). Usage: run_stage6_clear_check.py <ogre-exe> <install-dir> <stage6-state> [<stage7-state>]
 
 The state is the world map after stage 5, written by run_stage5_clear_mouse (CTest fixture stage6_map). Plays
 tools/stage_route.py ROUTE6 from it. All input is --click. The one test-only write is --hold16 of the movement type of
 LANS's unit ($19A7) at 0 around each MOVE order (the unit is a flyer; walkers are refused inside the walls, docs/UI.md). The run
 must reach the stage clear routine 05:A4D5, show the Congratulations screen and leave $15FC = 6, $1728 = 1.
+Then clicks DATA SAVE slot 1 and the world map's menu row; the state of that world map is written for stage7_clear_mouse.
 """
 import os
 import subprocess
@@ -12,6 +13,7 @@ import sys
 import tempfile
 
 exe, inst, state = sys.argv[1:4]
+stage7 = os.path.abspath(sys.argv[4]) if len(sys.argv) > 4 else None
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 import stage_route
 from png_rows import png_pixels
@@ -35,6 +37,8 @@ if os.path.exists(state):
         extra = ["--load-state", state, "--dump-wram", dump]
         for h in stage_route.STAGE6_HOLDS:
             extra += ["--hold16", "%s:19A7=0" % h]
+        if stage7:
+            extra += ["--save-state", "%d:%s" % (stage_route.LAST6_FRAME - 1, stage7)]
         shots = [(stage_route.CLEAR6_FRAME + 700, "clear.png")]
         cmd = stage_route.command(exe, inst, out, shots, stage_route.LAST6_FRAME, extra,
                                   stage_route.expand(stage_route.ROUTE6))

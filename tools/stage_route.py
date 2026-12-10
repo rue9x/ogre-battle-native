@@ -683,26 +683,39 @@ ROUTE6 = """
 183509:91,191
 184409:91,191
 185309:91,191
-186209:91,191
-187109:91,191
-188009:91,191
-188909:91,191
-189809:91,191
-190709:91,191
-191609:91,191
-192509:91,191
-193409:91,191
-194309:91,191
-195209:91,191
-196109:91,191
-197009:91,191
-197909:91,191
-198809:91,191
-199709:91,191
-200609:91,191
-201509:91,191
-182309-202009/300:90,175
+182309-185959/300:90,175
+# --- stage 6 clear: Congratulations (no input), DATA SAVE (slot 1), the world map ---
+188100:128,130
+188700:128,100,r           # world map: right click closes the menu row
 """
+
+# Stage 7 (OGRE-189), frames from the stage-7 world map (the save state of ROUTE6 frame LAST6_FRAME - 1). Stage 7 is the island
+# Avalon (scene 8, "The Black Knight"), selected at the flag `140,105`. DEPLOY is as ROUTE5. The first order is a march to the
+# castle in the north: scroll east (hover `254,112`, 92 frames), then north (hover `128,2`, 120 frames), click the castle. The
+# march, the boss escorts and the boss run by themselves; only message pages need a click. No writes, no pokes.
+ROUTE7 = """
+20:140,105,h               # world map: hover, click on stage 7 (Island Avalon); "SCENE 8 The Black Knight" runs by itself
+100:140,105
+2503:128,100,r             # map menu row
+2879:86,118,h              # DEPLOY: LANS's unit, "Move?", yes
+2909:86,118
+3079:110,28
+3279:128,100
+3479:64,175
+3700:254,112,h             # scroll east, then north, to the castle
+3792:128,112,h
+3800:128,2,h
+3920:128,112,h
+4010:165,35,h
+4040:165,35                # destination: the castle
+4300:200,200,r             # close the menu row; the march, fights and the boss run by themselves
+# --- messages of the march, the fights and the boss ---
+5000-47300/300:90,175
+# --- stage 7 clear: Congratulations (no input), DATA SAVE (slot 1), the world map ---
+49467:128,130
+50067:128,100,r            # world map: right click closes the menu row
+"""
+
 
 def expand(text=ROUTE, offset=0):
     out = []
@@ -741,7 +754,9 @@ LAST4_FRAME = 35900             # stage 4: the world map after DATA SAVE
 CLEAR5_FRAME = 33995            # stage 5 (ROUTE5 frames): `05:A4D5` fires here
 LAST5_FRAME = 39500             # stage 5: the world map after DATA SAVE
 CLEAR6_FRAME = 185958           # stage 6 (ROUTE6 frames): `05:A4D5` fires here
-LAST6_FRAME = 187500            # stage 6: the world map after the clear screen
+LAST6_FRAME = 188900            # stage 6: the world map after DATA SAVE
+CLEAR7_FRAME = 47325            # stage 7 (ROUTE7 frames): `05:A4D5` fires here
+LAST7_FRAME = 50300             # stage 7: the world map after DATA SAVE
 
 
 def cold_boot():

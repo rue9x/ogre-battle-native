@@ -422,7 +422,7 @@ Limits: the test stops at DATA SAVE (the slot click is in `stage5_clear_mouse`);
 slots at frame 1500, since the last page click leaves it over slot 2 and the cursor would follow it; the stats from
 `STAGE4_POKES` stay; the bonus money after YES is not compared with NO.
 
-Not covered: stage 7 and later (stage 6 is in the next section). On stage 5: the boss with the army of the earlier routes, towns other than TALKA, a third marching unit and fights of two marching units (the first unit's first fight and its tactics are covered by `stage5_fight_mouse`).
+Not covered: stage 8 and later (stages 6 and 7 are in the next sections). On stage 5: the boss with the army of the earlier routes, towns other than TALKA, a third marching unit and fights of two marching units (the first unit's first fight and its tactics are covered by `stage5_fight_mouse`).
 
 ### The unit window of the stage map
 
@@ -569,10 +569,45 @@ moving" the camera stays where it was, so the unit is found by scrolling (it is 
 | The boss's surrender question | mouse: NO (box low, as Deneb's) | run, screenshot |
 | Congratulations | no input | run, orange text pixels, `$15FC` = 6, `$1728` = 1 |
 
-Not covered: DATA SAVE and the world map after the clear (the run ends at the Congratulations screen; the map then shows the
-menu row), YES to the boss's question, an army without a flyer (the class is poked, how a flyer class gets into the army by
+DATA SAVE (slot 1 at `128,130`, frame 188100) and the world map (right click `128,100` closes the menu row, frame 188700) follow
+the clear as in `ROUTE5`; the run now ends there (`LAST6_FRAME`) and writes the state that `stage7_clear_mouse` plays on from.
+
+Not covered: YES to the boss's question, an army without a flyer (the class is poked, how a flyer class gets into the army by
 clicks is open), tactics, other towns and enemy units of the city, walkers (they never enter), a shorter route (the hops and
 the waits were found by search; the wait of order 1 is for the fights to end), and stage 7 and later.
+
+### Stage 7 to its clear (OGRE-189)
+
+Stage 7 (the island Avalon, SCENE 8 "The Black Knight") to its clear, `ROUTE7` of `tools/stage_route.py`. Frames count from the
+world map after stage 6 and its DATA SAVE. The clear is at `05:A4D5`, frame 47325 (Congratulations is checked at +700). CTest
+`stage7_clear_mouse` (`tests/run_stage7_clear_check.py`) starts from the state that `stage6_clear_mouse` writes (fixture
+`stage7_map`; `ctest -R stage6_clear` runs the chain, `ctest -R stage7` then plays stage 7). About 80 seconds on its own. No new
+hook, no write of any kind (no `--poke16`, no `--hold16`): the test checks that the command line has only `--click` inputs. The
+army is the one of the earlier stages (`STAGE4_POKES` values still in the state).
+
+**The route.** On the world map, hover and click the flag of the island Avalon at `140,105` (a hover over a flag shows its name in
+the bottom plaque: this one reads ISLAND AVALON; `131,138` reads SLUMS OF ZENOBIA, the stage 6 flag). DEPLOY is as `ROUTE5`. The
+destination of the deployed unit is the castle in the north: the game shows the map at the unit, so scroll east (hover `254,112`,
+92 frames), then north (hover `128,2`, 120 frames), park the cursor in the middle (`128,112`) and click the castle at `165,35`.
+The menu row opens after the destination click; a right click closes it and the unit marches by itself.
+
+| Screen, in order | Mouse status | Verified by |
+|---|---|---|
+| World map after stage 6: select the island Avalon | mouse (`world_map.c`, flag hover and click) | run, `$1729` = 1, `$172A` = 0 at start |
+| SCENE 8 title, the stage map | no input | run |
+| DEPLOY UNIT, unit list, "Move?" / "deploy this Unit?" yes | mouse, existing hooks | run |
+| Destination: scroll east and north by border hover, click the castle | mouse (`world_map.c`) | hovers `254,112`, `128,2`, `128,112`, click `165,35` |
+| Message pages of the march, the boss escorts' fights and the boss | mouse (`prompts.c`) | `90,175` every 300 frames |
+| Congratulations | no input | run, orange text pixels, `$15FC` = 7, `$172A` = 1 |
+| DATA SAVE, world map | mouse: slot 1, right click on the menu row | `128,130`, `128,100` |
+
+The march meets the escorts and the boss in a row: `05:B881` (boss meeting) fires 14 times and `05:B8A6` after each fight. The
+whole run needs no question to be answered (the message click only goes forward). The camera hops after the scroll
+(`$007C` / `$007E` hold the camera, `$14E2` / `$14E4` the cursor in map pixels; the map is about 640 by 700 pixels).
+
+Not covered: the pad reference run (the route is mouse only; the screens were compared to the earlier stages' by eye on
+screenshots), what the other cities of the island give (towns on the way, shops), tactics, a second unit, a shorter route (the
+waits were found by search), the army of the earlier routes without `STAGE4_POKES`, and stage 8 and later.
 
 ## Army management by mouse only
 

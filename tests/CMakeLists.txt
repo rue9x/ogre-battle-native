@@ -73,13 +73,15 @@ endif()
 # Stage 0 cleared by mouse only, from a cold boot (OGRE-66; tools/stage_route.py): needs an install, no save state.
 # stage_clear_mouse also saves the stage-2 map to the build directory; stage2_clear_mouse (OGRE-152) plays on from it,
 # stage3_clear_mouse (OGRE-153) from the world map that one saves, stage4_clear_mouse (OGRE-159) from the next one and
-# stage5_clear_mouse (OGRE-167) from the one after, stage6_city_mouse (OGRE-175) and stage6_clear_mouse (OGRE-172) from the next.
+# stage5_clear_mouse (OGRE-167) from the one after, stage6_city_mouse (OGRE-175) and stage6_clear_mouse (OGRE-172) from the next;
+# stage6_clear_mouse saves the world map after DATA SAVE, stage7_clear_mouse (OGRE-189) plays on from it.
 if(OGRE_TEST_INSTALL)
   set(STAGE2_STATE ${CMAKE_CURRENT_BINARY_DIR}/stage2_map.state)
   set(STAGE3_STATE ${CMAKE_CURRENT_BINARY_DIR}/stage3_map.state)
   set(STAGE4_STATE ${CMAKE_CURRENT_BINARY_DIR}/stage4_map.state)
   set(STAGE5_STATE ${CMAKE_CURRENT_BINARY_DIR}/stage5_map.state)
   set(STAGE6_STATE ${CMAKE_CURRENT_BINARY_DIR}/stage6_map.state)
+  set(STAGE7_STATE ${CMAKE_CURRENT_BINARY_DIR}/stage7_map.state)
   add_test(NAME stage_clear_mouse
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_stage_clear_check.py
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE2_STATE})
@@ -101,8 +103,12 @@ if(OGRE_TEST_INSTALL)
   set_tests_properties(stage6_city_mouse PROPERTIES FIXTURES_REQUIRED stage6_map)
   add_test(NAME stage6_clear_mouse
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_stage6_clear_check.py
-                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE6_STATE})
-  set_tests_properties(stage6_clear_mouse PROPERTIES FIXTURES_REQUIRED stage6_map)
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE6_STATE} ${STAGE7_STATE})
+  set_tests_properties(stage6_clear_mouse PROPERTIES FIXTURES_REQUIRED stage6_map FIXTURES_SETUP stage7_map)
+  add_test(NAME stage7_clear_mouse
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_stage7_clear_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE7_STATE})
+  set_tests_properties(stage7_clear_mouse PROPERTIES FIXTURES_REQUIRED stage7_map)
   set_tests_properties(stage_clear_mouse PROPERTIES FIXTURES_SETUP stage2_map)
   # TACTICS and RETREAT in the second fight state 03:8828, in a stage-2 fight (OGRE-156).
   add_test(NAME battle_menu_step_mouse
