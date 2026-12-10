@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A town liberated and a tarot card used there, mouse against pad (OGRE-164, OGRE-168, docs/UI.md).
-Usage: run_town_check.py <ogre-exe> <install-dir> <world-map-state> <stage3|stage4> [nopull|nokeep|dest]
+Usage: run_town_check.py <ogre-exe> <install-dir> <world-map-state> <stage3|stage4|stage5> [nopull|nokeep|dest]
 
 The state is the world map before the stage (CTest fixtures stage3_map, stage4_map). With --click only, the script starts
 the stage, sends one unit to a town as tools/stage_route.py deploys it and saves a state shortly before the town screens.
@@ -10,6 +10,9 @@ From that state one run uses the mouse and one the pad:
   stage4: LANS's unit and the Free City ANTALYA (town 5), after the fights of the march. "You liberated", the card, the
           talk with Sirius, then the pulled card is used in the next fight of that unit at the town. The unit is
           strengthened first (stage_route.STAGE4_POKES), as in the stage-4 clear.
+  stage5: LANS's unit and the Self-Ruled City TALKA (town 2), clicked in the view the deployment leaves (no scroll). The
+          steps are those of stage 4 (card DEVIL, rumour pages, "finished moving"); an enemy unit then comes to the town by
+          itself, and the second card of the list is used in that fight. STAGE4_POKES strengthen the unit, as in the clear.
 At every screen both runs give the same screenshot. After the liberation, with the card kept, and after the card is used
 they have the same WRAM apart from the pad registers, stack and scratch bytes and the sound count, the town's flag
 $1C4D + 2 * town is clear (1 before) and the card stock $0DBE (15 ids, $FF = empty) is the same: one card more after the
@@ -160,7 +163,38 @@ def stage4():
                 shots=shots, points=points, used=1)
 
 
-s = stage3_no(variant) if variant not in ("", "dest") else stage3(variant == "dest") if stage == "stage3" else stage4()
+def stage5():
+    # LANS's unit as in ROUTE5 (with STAGE4_POKES, own units only), then: the destination click on TALKA (town 2) in the
+    # view the deployment leaves, no scroll; close the menu row; the march meets no enemy before the town.
+    clicks = deploy(stage_route.ROUTE5, 3600) + ["3700:10,152", "4000:200,200,r"]
+    steps = [
+        step(300, "A", 128, 100),     # 0 "You liberated the Self-Ruled City TALKA"
+        step(800, "A", 64, 175),      # 1 "Do you wish to pull a card?" Yes
+        step(1200, "A", 128, 100),    # 2 the card (DEVIL)
+        step(1500, "A", 128, 100),    # 3 what it does to the reputation
+        step(2000, "A", 64, 175),     # 4 "Do you wish to keep this card?" Yes
+    ] + [step(t, "A", 128, 100) for t in range(2300, 3201, 300)] + [    # 5-8 the rumour, "finished moving"
+        step(6000, "A", 90, 175),     # 9 "A's unit has met with the enemy!" (it comes to the town by itself)
+        step(6400, "A", 200, 200, "r"),    # 10 the command bar
+        step(6600, "A", 104, 118),    # 11 TAROT CARD
+        step(6800, "DOWN", 80, 48, "h"),   # 12 the second card
+        step(6900, "A", 80, 48),      # 13 pick it
+        step(7100, "A", 80, 48),      # 14 use it
+    ]
+    script = pad(steps)
+    # The page before "finished moving" (step 7) is closed by the pad two frames before the click, not one: with one, the
+    # enemy unit that comes to the town ends a few pixels apart ($18C7.., $18F1..), with the same screens.
+    script[7] = "%d %d A" % (steps[7][0] - 2, steps[7][0])
+    shots = [(250, "liberated"), (750, "pull a card?"), (1100, "the card"), (1450, "its effect"), (2000, "keep it?"),
+             (2250, "the rumour"), (3150, "finished moving"), (5900, "met the enemy"),
+             (6350, "command bar"), (6550, "card list"), (6750, "card list, 2nd"), (6850, "second card selected"),
+             (7050, "the card picked"), (7200, "the card in use"), (7800, "after the card")]
+    points = [("liberated page", 250), ("card kept", 5900), ("card used", 7800)]
+    return dict(clicks=clicks, pokes=stage_route.STAGE4_POKES, save=4660, town=2, steps=steps, script=script,
+                shots=shots, points=points, used=1)
+
+
+s = stage3_no(variant) if variant not in ("", "dest") else stage3(variant == "dest") if stage == "stage3" else stage4() if stage == "stage4" else stage5()
 flag = 0x1C4D + 2 * s["town"]     # 1 until the town is liberated
 SHOTS, POINTS = s["shots"], s["points"]
 
@@ -204,7 +238,7 @@ with tempfile.TemporaryDirectory() as out:
         i = s["used"]
         check("the card picked from the list is used up (stock %s -> %s)" % (cards[1], cards[2]),
               cards[2] == cards[1][:i] + cards[1][i + 1:])
-        if stage == "stage4":
+        if stage != "stage3":
             check("the used card is the one pulled at the town", list(Counter(cards[1]) - Counter(cards[0]))
                   == [cards[1][i]])
 sys.exit(status())

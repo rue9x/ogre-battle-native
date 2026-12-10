@@ -133,8 +133,8 @@ if(OGRE_TEST_INSTALL)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_stage5_deneb_check.py
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE5_STATE})
   set_tests_properties(stage5_deneb_yes_mouse PROPERTIES FIXTURES_REQUIRED stage5_map)
-  # A town liberated and a tarot card used there, mouse against pad: stage 3 (OGRE-164) and stage 4 (OGRE-168).
-  foreach(n 3 4)
+  # A town liberated and a tarot card used there, mouse against pad: stage 3 (OGRE-164), stage 4 (OGRE-168) and stage 5 (OGRE-183).
+  foreach(n 3 4 5)
     add_test(NAME stage${n}_town_mouse
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_town_check.py
                      $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE${n}_STATE} stage${n})

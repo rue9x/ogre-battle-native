@@ -269,6 +269,30 @@ Not covered on stage 4: the boss with the army of the earlier routes, tactics, f
 marching units (the test stops before they meet an enemy), other towns, shops and
 temples, NO to either card question, other cards, and the stage clear after this branch.
 
+A stage-5 town and a tarot card (OGRE-183). CTest `stage5_town_mouse` (`tests/run_town_check.py ... stage5`, fixture
+`stage5_map`) branches off `ROUTE5`: LANS's unit is deployed as in `ROUTE5` (`86,118` ... `64,175`) with `STAGE4_POKES`
+(own units only), and the destination click `10,152` goes to the Self-Ruled City TALKA (town 2) in the view the deployment
+leaves: no scroll, the town's pink roof stands at the left edge. The march meets no enemy before the town; the menu row is
+closed by `200,200,r` at frame 4000. A state saved at frame 4660, before "You liberated", is played once by mouse and once
+by pad. Only existing hooks were needed.
+
+| Screen, in order | Mouse input |
+|---|---|
+| "You liberated the Self-Ruled City TALKA!" | click `128,100` |
+| "Do you wish to pull a card?", the card (DEVIL) and its effect (reputation down), "Do you wish to keep this card?" | YES `64,175`, clicks on the pages, YES |
+| Two pages of the rumour about Deneb, "How does the saying go?", "LANS's Unit has finished moving" | clicks |
+| An enemy unit comes to the town by itself: "A's unit has met with the enemy!" | click `90,175` |
+| Fight at the town: command bar, TAROT CARD | `200,200,r`, `104,118` |
+| Card list: second line (the pulled card), the picked card, use | hover and click `80,48`, click |
+
+The comparisons are those of the stage-4 town: screens at 15 steps, WRAM at the liberation page, after the card is kept and
+after it is used (apart from the pad registers, stack and scratch bytes and the sound count), and the town's flag (`$1C4D`
++ 2 * 2, 1 to 0) and card stock (`$0DBE`, DEVIL gained then lost). The pad closes the page before "finished moving" two
+frames before the click's frame, not one: with one, the enemy unit's position bytes (`$18C7`.., `$18F1`..) end a few
+pixels apart with the same screens. Limits: the unit and town were found by trying clicks on the first view (the other
+towns of stage 5 were not tried); a right click on the map after the town opens the map menu row, and a click on the unit
+there gives the unit window whose bar has no TAROT CARD, so the card is used in the fight the enemy brings.
+
 Stage 5 (Deneb's Garden) to its clear (OGRE-167), `ROUTE5` of `tools/stage_route.py`. Its frames count from the world
 map after stage 4; the clear is at `05:A4D5`, frame 33995. CTest `stage5_clear_mouse` (`tests/run_stage5_clear_check.py`)
 starts from the save state of that map that `stage4_clear_mouse` writes (fixture `stage5_map`; `ctest -R stage5_clear`
@@ -296,7 +320,7 @@ Limits: the test stops at DATA SAVE (the slot click is in `stage5_clear_mouse`);
 slots at frame 1500, since the last page click leaves it over slot 2 and the cursor would follow it; the stats from
 `STAGE4_POKES` stay; the bonus money after YES is not compared with NO.
 
-Not covered: stage 6 and later. On stage 5: the boss with the army of the earlier routes, liberating towns, tarot cards, tactics and more than one marching unit.
+Not covered: stage 6 and later. On stage 5: the boss with the army of the earlier routes, towns other than TALKA, tactics and more than one marching unit.
 
 ### The unit window of the stage map
 
