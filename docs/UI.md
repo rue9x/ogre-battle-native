@@ -605,9 +605,34 @@ The march meets the escorts and the boss in a row: `05:B881` (boss meeting) fire
 whole run needs no question to be answered (the message click only goes forward). The camera hops after the scroll
 (`$007C` / `$007E` hold the camera, `$14E2` / `$14E4` the cursor in map pixels; the map is about 640 by 700 pixels).
 
-Not covered: the pad reference run (the route is mouse only; the screens were compared to the earlier stages' by eye on
-screenshots), what the other cities of the island give (towns on the way, shops), tactics, a second unit, a shorter route (the
+Not covered: the pad reference run of the fights, the boss and the clear (the deploy and the destination are checked against
+the pad in OGRE-193 below; the rest was compared to the earlier stages' by eye on screenshots), what the other cities of the island give (towns on the way, shops), tactics, a second unit, a shorter route (the
 waits were found by search), the army of the earlier routes without `STAGE4_POKES`, and stage 8 and later.
+
+### Stage 7 deploy and destination against the pad (OGRE-193)
+
+CTest `stage7_deploy_mouse` (`tests/run_stage7_deploy_check.py`, fixture `stage7_map`). Two states are cut from the `ROUTE7`
+clicks (`--click` only, no pokes): frame 2400 (stage-7 map, menu row not opened) and frame 4000 (unit deployed, MOVE open, map
+scrolled to the castle, cursor at `128,112`). From each, one run uses the mouse and one the pad. No new hook.
+
+| Step (frames from the branch) | Mouse | Pad |
+|---|---|---|
+| Map menu row (100) | right click `200,200,r` | X (held 99 to 101) |
+| DEPLOY UNIT (250) | hover `86,118` (220), click (250) | A |
+| First unit of the list (450) | click `110,28` | A |
+| Cost page (650) | click `128,100` | A |
+| YES (850) | click `64,175` | A |
+| Destination, from the state at 4000 (100) | hover `170,33` (60), click (100) | RIGHT 10 to 29, UP 10 to 40 (cursor ends at `170,33`), A held 99 to 101 |
+| Close the menu row (333) | right click `170,33,r` | B held 333 to 334 |
+
+Six screenshots of the deployment (frames 90 to 1000) and six of the destination (5 to 1200) are equal in both runs. WRAM is
+equal at 1050 and 1300 (deploy) and at 280 and 600 (destination), with only the pad, stack, scratch and sound bytes ignored as in
+the other tests, plus `$0A`, `$14E9`, `$53`, `$22E` after the destination (frame counts and scratch one or a few apart). Unit
+tables `$0100-$03FF` change at the deployment (160 bytes) and when the destination is set (87 bytes). A WRAM dump depends on the
+frame it is taken at: at other frames (for example 950, 1200, 1500 for the deployment) the runs differ in `$00-$0F` and similar
+scratch while the screens stay equal.
+
+Limits: the march after frame 600 is compared by screenshot only (1200); fights, the boss, other units and the clear are not covered.
 
 ### YES to the boss's surrender question (OGRE-191)
 
