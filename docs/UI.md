@@ -252,8 +252,21 @@ WRAM at frames 1250, 2200 and 3000 is equal apart from the pad, stack, scratch a
 last two inputs: the pad's destination A is held at frames 1104 to 1106 and its B on the menu row at 1299 only (found by
 trying every frame; one frame off gave other WRAM and, later, other screens).
 
+The first unit's destination on stage 4 (OGRE-182). CTest `stage4_first_dest_mouse` (`tests/run_first_dest_check.py`,
+fixture `stage4_map`) starts the stage and deploys LANS's unit by `--click` only (`STAGE4_POKES`, own units only), picks
+MOVE and scrolls to the enemy headquarters, and saves a state at frame 3880 just before the destination is chosen. From
+it the mouse hovers and clicks `152,85` and right clicks there at frame 333 (the menu row); the pad holds RIGHT for 14
+frames and UP for 15 (the cursor goes from `128,112` to `152,85`, `$14DE`, `$14E0`), then A and B. Only existing hooks were
+needed. Eight screenshots (frames 5 to 2990) are equal in both runs. WRAM is equal at frame 300 and, but for the frame
+counts `$0A` and `$14E9` that end one or two apart, at 2000 and 3000; the pad, stack, scratch and sound bytes are
+ignored as in the other tests. The march is sensitive to the frames of the last two inputs: the pad's A is held at frames
+99 to 101 and its B at 333 to 334, the mouse's right click is at 333 (found by trying every frame; with the click at 334
+the runs agree to frame 1000 and then part, and one frame off gave other WRAM and, later, other screens). A WRAM dump
+also depends on the frame it is taken at: at most frames a few scratch bytes (`$11A`, `$11B`, `$11E`, `$11F`, `$165F`)
+differ between the runs, so the test dumps at 300, 2000 and 3000.
+
 Not covered on stage 4: the boss with the army of the earlier routes, tactics, fights of the two
-marching units (the test stops before they meet an enemy), the first unit's march and destination click against the pad (both runs start from the same state), other towns, shops and
+marching units (the test stops before they meet an enemy), other towns, shops and
 temples, NO to either card question, other cards, and the stage clear after this branch.
 
 Stage 5 (Deneb's Garden) to its clear (OGRE-167), `ROUTE5` of `tools/stage_route.py`. Its frames count from the world
