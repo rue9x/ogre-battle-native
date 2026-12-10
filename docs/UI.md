@@ -293,6 +293,34 @@ pixels apart with the same screens. Limits: the unit and town were found by tryi
 towns of stage 5 were not tried); a right click on the map after the town opens the map menu row, and a click on the unit
 there gives the unit window whose bar has no TAROT CARD, so the card is used in the fight the enemy brings.
 
+An item bought at a stage-5 shop (OGRE-185). CTest `stage5_shop_buy_mouse` (`tests/run_shop_check.py`, fixture `stage5_map`). Of
+the nine towns of stage 5 only town 3, the Trade City ROSEANHELS, has a shop (`$1C25 + 2 * 3` = 5: CURE 400, HEAL 700, BELL
+2000, REVIVE 2000, SUNSHINE 4000). It lies far west of the headquarters. By `--click` only the script deploys LANS's unit as in
+`ROUTE5` (with `STAGE4_POKES`, own units only), scrolls west (pointer at the left edge `2,112,h` for 100 frames, then
+`128,112,h`), clicks the town `85,198` and plays the liberation as in the stage-5 town test (card YES, keep YES, rumour pages,
+the fight the enemy brings to the headquarters, which the game plays by itself). Then it scrolls west again and clicks the unit
+on the town `75,197`: the "unit / town" choice box. That state (frame 11950) is played once by mouse and once by pad.
+
+| Screen, in order | Mouse input | Pad |
+|---|---|---|
+| Choice box: the unit icon | `118,121` | A |
+| Unit window, a character (LANS), its info page, the page closes | `103,75` three times | UP, A, A |
+| Icon bar, BUY ITEM (the fourth of five icons) | hover, then click `143,118` | DOWN, DOWN, RIGHT x3, A |
+| Shop list: CURE | `128,40` | A |
+| Amount 01, "That comes to a total of 400 Goth, OK?" Yes, "You got a CURE!" | `66,176`, `64,190`, `128,100` | A, A, A |
+| Shop list, unit window closed | right click | B, B |
+
+Checks: the 12 screens are equal in both runs; WRAM at the shop list, after the purchase and on the map is equal apart from
+the pad registers, stack and scratch bytes, the sound count and the direct-page scratch `$00..$1F`, `$6F`, `$73`, `$165F` (the
+map loop is live, a frame ends at another instruction); the Goth (`$1578`, 24 bit) drops by 400 and the item list (`$157E`)
+gains one CURE (165), in both runs, and the purchase stays after the shop closes. No new hook was needed. The pad starts in the
+unit window on the icon bar, so it needs UP before a character, and its characters differ from the mouse's: the mouse clicks
+the first character (`103,75`) to get the same info page as the pad's.
+
+Not covered: selling, equipping, other items or amounts, other shops and stages, the shop of a town that is not liberated,
+the per-frame hashes outside the inputs (not compared here, like the other town tests), and the fight at the headquarters
+(played by the game).
+
 Stage 5 (Deneb's Garden) to its clear (OGRE-167), `ROUTE5` of `tools/stage_route.py`. Its frames count from the world
 map after stage 4; the clear is at `05:A4D5`, frame 33995. CTest `stage5_clear_mouse` (`tests/run_stage5_clear_check.py`)
 starts from the save state of that map that `stage4_clear_mouse` writes (fixture `stage5_map`; `ctest -R stage5_clear`
