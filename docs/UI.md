@@ -301,7 +301,26 @@ to 1 (STRONG). The pad's A opens the bar only once the fight waits for it: A at 
 `STAGE4_POKES` (own units only) in the first part of the run.
 
 Not covered on stage 4: the boss with the army of the earlier routes, tactics other than STRONG, the other fight
-commands (TAROT CARD, RETREAT, ANIMATION), a lost fight, fights of the second marching unit, other towns, shops and
+commands (TAROT CARD, RETREAT, ANIMATION), fights of the second marching unit, other towns, shops and
+
+A lost fight on stage 4 (OGRE-190). CTest `lost_fight_mouse` (`tests/run_lost_fight_check.py`, fixture `stage4_map`) plays the
+branch of `stage4_fight_mouse` (frame 1400 of the two-unit run, same clicks) with no write to memory at all: the army of stage 3
+is not strengthened, so LANS's unit (roster ids 5-9, leader id 5) loses to the first enemy unit. Frames count from that state.
+Mouse and pad do the same steps as in `stage4_fight_mouse` up to the plan STRONG (bar closed at 2300), then only the pages that
+wait for a button: "has met with the enemy!" at 5700, 9700 and 13450 (click `128,100`, pad A). The fight itself needs no input.
+
+The unit has several fights in a row. Its leader (HP at `$09A4`, status byte `$08FF`: 128 alive, 129 dead) falls in the first
+one, at about frame 12850; the fight ends at about 13200, a page of the map follows and map control is back at about 13550.
+The unit goes on without its leader and meets the next enemy at about 13900. The test checks that the leader is alive at the
+fight start and with the plan set, and dead (HP 0, status 129, `$F92A` = 1) at 13000 and 13599 in both runs. Twelve screenshots
+and WRAM at 1390, 2200, 13000 and 13599 are equal in both runs apart from the pad registers, `$AB`, the stack, the scratch
+bytes of the stage map, the sound count and a few scratch bytes of the fight (`SCRATCH` in the script: `$F0CE-$F0D2`, `$903C`,
+`$B03C`, `$92B0`, `$B2B0`), which differ while the screens are the same.
+
+A button in the fight is not a no-op for the pad: A opens the command bar, and a further A picks its first command (a TAROT CARD
+was shown at frame 5000). So the pad run presses only at the pages. Limits: only the first fight is played to the end of the
+leader's fall; the later fights, the unit's retreat or end, the Lord's death and Game Over, other commands and other stages are
+not covered.
 
 A fight of the marching unit on stage 5 (OGRE-188). CTest `stage5_fight_mouse` (`tests/run_stage5_fight_check.py`, fixture
 `stage5_map`) deploys LANS's unit and marches it with the `ROUTE5` clicks (`STAGE4_POKES`, own units only) to its first
