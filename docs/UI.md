@@ -566,13 +566,13 @@ moving" the camera stays where it was, so the unit is found by scrolling (it is 
 | DEPLOY UNIT, "Move?" yes | mouse, existing hooks | run |
 | Unit window, MOVE, page, destination by border hover | mouse (`world_map.c`, unit window) | run, `$1905` order set, `$19A8` route |
 | Message pages of the fights | mouse (`prompts.c`) | run |
-| The boss's surrender question | mouse: NO (box low, as Deneb's) | run, screenshot |
+| The boss's surrender question | mouse: NO (box low, as Deneb's) or YES (see below) | run, screenshot |
 | Congratulations | no input | run, orange text pixels, `$15FC` = 6, `$1728` = 1 |
 
 DATA SAVE (slot 1 at `128,130`, frame 188100) and the world map (right click `128,100` closes the menu row, frame 188700) follow
 the clear as in `ROUTE5`; the run now ends there (`LAST6_FRAME`) and writes the state that `stage7_clear_mouse` plays on from.
 
-Not covered: YES to the boss's question, an army without a flyer (the class is poked, how a flyer class gets into the army by
+Not covered: an army without a flyer (the class is poked, how a flyer class gets into the army by
 clicks is open), tactics, other towns and enemy units of the city, walkers (they never enter), a shorter route (the hops and
 the waits were found by search; the wait of order 1 is for the fights to end), and stage 7 and later.
 
@@ -608,6 +608,25 @@ whole run needs no question to be answered (the message click only goes forward)
 Not covered: the pad reference run (the route is mouse only; the screens were compared to the earlier stages' by eye on
 screenshots), what the other cities of the island give (towns on the way, shops), tactics, a second unit, a shorter route (the
 waits were found by search), the army of the earlier routes without `STAGE4_POKES`, and stage 8 and later.
+
+### YES to the boss's surrender question (OGRE-191)
+
+CTest `stage6_boss_yes_mouse` (`tests/run_stage6_boss_yes_check.py`, fixture `stage6_map`). `ROUTE6` is played from the stage-6
+state up to the question (frame 182018, `--click` and the `$19A7` holds only) and a state is saved there. From it one run
+answers YES by mouse and one by the pad (A); a third run answers NO as `ROUTE6` does. About 4 minutes interpreted.
+
+YES is the left entry of the list: hover and click `64,191` (NO is `91,191`, same row). No hook was needed. The game then shows:
+"Excellent. As you see, the Empire can be quite merciful." (click), "LANS's Unit has surrendered to the Empire" (click), and
+three page clicks `90,175` (frames 200, 500, 800 after the answer) end the messages. The screen then goes to the stage-6 map
+by day with no unit and waits for input: no boss fight, no `05:A4D5`, no Congratulations; `$1728` = 1 and `$15FC` = 6 are as
+before the question. Mouse and pad give the same screenshots at the question, the answer, the surrender message, the dark map
+(frame 1500) and the map by day (4500). WRAM is the same at 100, 300 and 4500 apart from the pad registers, stack, `$AB`,
+the sound count, `STAGE_BUSY` and the frame-dependent scratch `$11A`, `$11B`, `$11E`, `$11F`, `$165F`. After the last page the
+mouse pointer rests where it clicked, and the pad cursor at `128,112`: the test hovers `128,112` (frame 1000) so that the map
+cursor bytes (`$14DE` to `$14E9`) and the sword sprite match.
+
+Limits: what the map by day leads to afterwards (a further order, the stage's end) was not played; only frames up to 12000 after the
+answer were looked at, with no change after 5000. YES and NO leave 6015 WRAM bytes different at 4500 (not itemised).
 
 ## Army management by mouse only
 

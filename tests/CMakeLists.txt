@@ -109,6 +109,11 @@ if(OGRE_TEST_INSTALL)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_stage7_clear_check.py
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE7_STATE})
   set_tests_properties(stage7_clear_mouse PROPERTIES FIXTURES_REQUIRED stage7_map)
+  # YES to the boss's surrender question on stage 6, mouse against pad (OGRE-191).
+  add_test(NAME stage6_boss_yes_mouse
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_stage6_boss_yes_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE6_STATE})
+  set_tests_properties(stage6_boss_yes_mouse PROPERTIES FIXTURES_REQUIRED stage6_map)
   set_tests_properties(stage_clear_mouse PROPERTIES FIXTURES_SETUP stage2_map)
   # TACTICS and RETREAT in the second fight state 03:8828, in a stage-2 fight (OGRE-156).
   add_test(NAME battle_menu_step_mouse
