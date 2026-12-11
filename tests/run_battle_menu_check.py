@@ -62,6 +62,10 @@ pad, frame by frame (--hash), leaving out the frames in which the input itself i
      of $7E:F931 is clear. F93E is poked to $23 before the bar opens; the icons then start 8 pixels further left. Hover
      selects it, a click equals A (screenshots and WRAM), and so does the pointer alone. Right click equals B with
      BEFRIEND selected and on the result message. With F931 bit 1 set, or without the poke, there is no fifth icon
+  9. TAROT CARD, the first icon (OGRE-197; the stage-0 state holds cards, no poke): the first and the third card of the
+     list are picked and used by click, like A (pad one frame early); right click on the card page equals B and keeps the card
+ 10. ANIMATION OFF (OGRE-197): set as in 4, the bar closed by B and the fight played on to frame 2000: click, and hover and
+     click, give the pad's screenshots and WRAM, and the fight looks other than with ANIMATION ON
 """
 import hashlib
 import os
@@ -456,6 +460,40 @@ def befriend(tmp):
     same("BEFRIEND: right click on the result message equals B", r, b, LIST_STACK)
 
 
+def cards(tmp):
+    """TAROT CARD, the first icon, in the stage-0 fight (the card stock $0DBE holds cards in this state, no poke).
+    List lines are 12 pixels apart from y 36. Mouse (right click, click, click on a line, click) against pad (A, A, DOWN x n, A, A)."""
+    for name, down, line in (("first card", 0, "80,36"), ("third card", 2, "80,60")):
+        nav = [(850, "A"), (1000, "A")] + [(1100 + 20 * i, "DOWN") for i in range(down)]
+        t = 1100 + 20 * down
+        kw = {"at": (1090, t + 90), "frames": t + 300}
+        a = run(tmp, "tp", script=nav + [(t - 1, "A"), (t + 99, "A")], **kw)
+        hover = [(1100 + 20 * i, "80,%d,h" % (48 + 12 * i)) for i in range(down)]
+        m = run(tmp, "tm", clicks=[(850, "128,100,r"), (1000, "105,119")] + hover + [(t, line), (t + 100, line)], **kw)
+        same("TAROT CARD, %s: click, click equals A, A" % name, m, a, SOUND + STACK)
+        check("TAROT CARD, %s: card stock equals the pad's" % name, m[2][0xDBE:0xDCE] == a[2][0xDBE:0xDCE])
+        b = run(tmp, "tbp", script=nav + [(t - 1, "A"), (t + 99, "B")], **kw)
+        r = run(tmp, "tbm", clicks=[(850, "128,100,r"), (1000, "105,119")] + hover + [(t, line), (t + 100, "20,20,r")], **kw)
+        check("TAROT CARD, %s: A uses the card, B keeps it" % name, a[2][0xDBE:0xDCE] != b[2][0xDBE:0xDCE])
+        same("TAROT CARD, %s: right click on the card page equals B" % name, r, b, SOUND + STACK)
+
+
+def animation_off(tmp):
+    """The fight goes on with ANIMATION OFF (F93E poked to 0 for setup only): mouse against pad, screenshots to the end."""
+    nav = [(850, "A"), (980, "RIGHT"), (1000, "RIGHT"), (1020, "RIGHT")]
+    hover = [(850, "128,100,r"), (980, "120,119,h"), (1000, "136,119,h"), (1020, "152,119,h")]
+    kw = {"pokes": ["1055:f93e=0"], "frames": 2000, "at": (1300, 1500)}
+    close = [(1200, "B")]    # the bar closes and the fight plays on
+    a = run(tmp, "op", script=nav + [(1059, "A")] + close, **kw)
+    m = run(tmp, "om", script=nav + close, clicks=[(1060, "152,119")], **kw)
+    h = run(tmp, "oh", script=close, clicks=hover + [(1060, "152,119")], **kw)
+    on = run(tmp, "on", script=nav + close, **{**kw, "pokes": []})
+    check("ANIMATION OFF: the pad sets it", setting(a) == (1, 1))
+    check("ANIMATION OFF: the fight looks other than with ANIMATION ON", any(a[0][f] != on[0][f] for f in kw["at"] + (1999,)))
+    same("ANIMATION OFF, whole fight: click equals A", m, a, STACK)
+    same("ANIMATION OFF, whole fight: pointer alone equals the pad", h, a, SOUND + STACK)
+
+
 with tempfile.TemporaryDirectory() as tmp:
     if STEP:
         state = stage2_fight(tmp)
@@ -466,6 +504,8 @@ with tempfile.TemporaryDirectory() as tmp:
     else:
         animation(tmp)
         befriend(tmp)
+        cards(tmp)
+        animation_off(tmp)
     if not (NEUTRAL or FULL) and os.path.exists(state):
         tactics(tmp)
         retreat(tmp)

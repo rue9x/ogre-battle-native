@@ -101,7 +101,7 @@ map rules (flyer-only or walled areas, stage 6) were done in stages 6-8; stages 
 |---|---|
 | Stage 3 and 4: other towns, shops, temples, other cards, NO to a card | same hooks as the covered ones (generic text list, town plaque, shop and temple screens); not a mouse gap. Shops and temples have follow-up items OGRE-198 and OGRE-199 |
 | Boss with the army of the earlier routes, a third unit, fights of two units, neutral fights, units of two members, other large monsters | the fight screens are the generic fight / battle command bar hooks; the unit window of a unit of 2 or 5 members is covered by `five7_window_mouse`, `three7_window_mouse`; not a mouse gap |
-| Tactics other than STRONG, TAROT CARD, RETREAT, ANIMATION commands, ANIMATION OFF look | follow-up OGRE-197 (below) |
+| Tactics other than STRONG, TAROT CARD, RETREAT, ANIMATION commands, ANIMATION OFF look | covered by `battle_menu_mouse` (OGRE-197, "Opening the battle command bar by mouse" below) |
 | Shops: selling, equipping, other items, other shops, unliberated town | follow-up OGRE-198 (below) |
 | Temples after stage 0, other temple services | follow-up OGRE-199 (below) |
 | A flyer class entering the army by clicks (the class is poked) | class change by mouse is covered (`army_mouse`, `class_change` rows); which class a recruit has is data, not a mouse input. Reason, not a gap |
@@ -997,8 +997,16 @@ test compares both runs the same way (setting, screenshots of the "OFF" and "ON"
 two inputs and banners), and hover with two clicks against the pad. The first banner must be over before the second
 click: the test clicks 80 frames after the first one, and a click during the banner was not tried.
 
-Not covered: a fight where `$7E:F93E` is not `$19` without the poke, what `$7E:F93E` holds, and
-how the fight looks with ANIMATION OFF.
+ANIMATION OFF look (OGRE-197): `battle_menu_mouse` turns it OFF (`$7E:F93E` poked to 0, setup only), closes the bar by B at frame
+1200 and lets the fight play on to frame 2000. A click, and hover and click, give the same screenshots (1300, 1500, 1999) and
+WRAM as the pad, and the fight looks other than with ANIMATION ON.
+
+TAROT CARD use (OGRE-197): in the stage-0 fight the card stock `$0DBE` holds cards without a poke. `battle_menu_mouse`
+opens the bar, the card list, takes the first line (`80,36`) and then the third (`80,60`), and uses the card. Mouse and pad
+(A, DOWN x n, A, A; the pad presses one frame before the click) give the same screenshots and WRAM, apart from the sound
+count and stack bytes, and the same card stock afterwards. A right click on the card page equals B: the card stays in stock.
+
+Not covered: a fight where `$7E:F93E` is not `$19` without the poke, and what `$7E:F93E` holds.
 
 TACTICS (second icon, centre `120,119`; OGRE-155) needed no fix. The list has four lines, 12 pixels apart: BEST
 `48,36`, STRONG `48,48`, LEADER `48,60`, WEAK `48,72`. A pick stores 0 to 3 in `$7E:F901` (unit id 0 here) and returns to the bar.
