@@ -104,7 +104,7 @@ map rules (flyer-only or walled areas, stage 6) were done in stages 6-8; stages 
 | Tactics other than STRONG, TAROT CARD, RETREAT, ANIMATION commands, ANIMATION OFF look | covered by `battle_menu_mouse` (OGRE-197, "Opening the battle command bar by mouse" below) |
 | Shops: selling, equipping, other items and amounts, other shops | covered, see "Shop and item flows by mouse" (OGRE-198) below |
 | Shop of a town that is not liberated | reason, not a gap (OGRE-202): the game never offers it. The unit window's icon builder asks `05:D092` (through `02:FD30`) for the town under the unit; it answers 1 (city, BUY ITEM / SELL ITEM) or 2 (temple) only when the owner flag `$1C4D + 2 * town` (`$1C75 + 2 * town` for a temple) equals the unit's side (0 = player), else 0. Arrival liberates first (flag 1 -> 0, `town_*` CTests). CTest `shop_unliberated_refused`; see "Shop and item flows by mouse" |
-| Temples after stage 0, other temple services | follow-up OGRE-199 (below) |
+| Temples after stage 0, other temple services | reason, not a gap (OGRE-199): a temple is map tile 25, `05:D092` returns 2 for it, and the only temple service in the unit window is REVIVE CHARACTER, covered by OGRE-171 and follow-ups ("Reviving a dead character at a temple by mouse" below); a temple on a later stage runs the same code |
 | A flyer class entering the army by clicks (the class is poked) | class change by mouse is covered (`army_mouse`, `class_change` rows); which class a recruit has is data, not a mouse input. Reason, not a gap |
 | Stage 6 flyer not reaching the castle; shorter routes; pad reference runs of stages 6-8 fights | route search and timing only, not screens; the comparison with the pad of the screens is in OGRE-177 / 193 / 191 |
 | Stage 9 and later | this section |
@@ -944,7 +944,7 @@ then follow the pointer and differ from the pad's, so the test clicks where the 
 (pad) at the price message: the game goes back to the character list, the same for both (same screenshots and WRAM), the gold stays 30000 and the
 character stays dead. No hook was needed.
 
-Not covered: other temples (stages with temples after stage 0) and the temple's other services.
+Other temples (OGRE-199, code read, no new route): a temple is map tile 25 and `05:D092` returns 2 for it on every stage. The unit window offers only REVIVE at a temple, so there is no other temple service to click. The flow above does not depend on the stage. Reason, not a gap.
 
 ## The Recruit command of the unit window by mouse (OGRE-195)
 
