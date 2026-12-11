@@ -821,6 +821,11 @@ Findings that a route of your own needs:
 - One right click leaves the character list after REMOVE CHARACTER, two leave it after VIEW STATUS; one more would leave the army screen.
 - Unequip: the game offers no click that only removes an item; EQUIP on a character that already has one swaps ("A SONIC was removed,
   and a DURANDAL equipped") and the old item goes back to the item list.
+  CTest `equip_swap_mouse` (`tests/run_equip_swap_check.py`) plays EQUIP SONIC, then EQUIP DURANDAL on the same character, by mouse and
+  by pad: same screenshots and WRAM, DURANDAL equipped, SONIC back in the item list. The old item returns only after the info
+  page that follows the swap is closed (one more click). The divergence seen in OGRE-198 was a test artifact, not a hook bug: the
+  game redraws the item list with the hand on its first row, and a pointer left on a row (the closing click) hovers the hand
+  there, as a mouse should; the test clicks off the rows.
 
 Fixed on the way: the unit info page (`02:EC3E`, which waits for A or B) had no click handler, so any flow that shows it (the unit
 window's character, EQUIP ITEM) stopped there; the unit picker (`unit_picker.c`) treated only widgets of kind `$F0` as unit panels,

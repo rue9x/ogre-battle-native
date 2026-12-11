@@ -279,6 +279,10 @@ if(OGRE_TEST_INSTALL)
   add_test(NAME army_mouse
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_army_check.py
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL})
+  # Equip swap on a character that already holds an item, mouse against pad (OGRE-201).
+  add_test(NAME equip_swap_mouse
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_equip_swap_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL})
 endif()
 
 # Shop and item flows of the army, other items, amounts and shops, mouse against pad (OGRE-198): need an install, no save state.
