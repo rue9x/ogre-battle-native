@@ -102,7 +102,8 @@ map rules (flyer-only or walled areas, stage 6) were done in stages 6-8; stages 
 | Stage 3 and 4: other towns, shops, temples, other cards, NO to a card | same hooks as the covered ones (generic text list, town plaque, shop and temple screens); not a mouse gap. Shops and temples have follow-up items OGRE-198 and OGRE-199 |
 | Boss with the army of the earlier routes, a third unit, fights of two units, neutral fights, units of two members, other large monsters | the fight screens are the generic fight / battle command bar hooks; the unit window of a unit of 2 or 5 members is covered by `five7_window_mouse`, `three7_window_mouse`; not a mouse gap |
 | Tactics other than STRONG, TAROT CARD, RETREAT, ANIMATION commands, ANIMATION OFF look | covered by `battle_menu_mouse` (OGRE-197, "Opening the battle command bar by mouse" below) |
-| Shops: selling, equipping, other items, other shops, unliberated town | follow-up OGRE-198 (below) |
+| Shops: selling, equipping, other items and amounts, other shops | covered, see "Shop and item flows by mouse" (OGRE-198) below |
+| Shop of a town that is not liberated | not covered (OGRE-198): the only unit of the shop test stands on the headquarters, and an enemy owner there ends the stage (below) |
 | Temples after stage 0, other temple services | follow-up OGRE-199 (below) |
 | A flyer class entering the army by clicks (the class is poked) | class change by mouse is covered (`army_mouse`, `class_change` rows); which class a recruit has is data, not a mouse input. Reason, not a gap |
 | Stage 6 flyer not reaching the castle; shorter routes; pad reference runs of stages 6-8 fights | route search and timing only, not screens; the comparison with the pad of the screens is in OGRE-177 / 193 / 191 |
@@ -457,7 +458,7 @@ gains one CURE (165), in both runs, and the purchase stays after the shop closes
 unit window on the icon bar, so it needs UP before a character, and its characters differ from the mouse's: the mouse clicks
 the first character (`103,75`) to get the same info page as the pad's.
 
-Not covered: selling, equipping, other items or amounts, other shops and stages, the shop of a town that is not liberated,
+Not covered here: selling, equipping, other items or amounts and other shops (see "Shop and item flows by mouse", OGRE-198), the shop of a town that is not liberated,
 the per-frame hashes outside the inputs (not compared here, like the other town tests), and the fight at the headquarters
 (played by the game).
 
@@ -763,6 +764,34 @@ cursor bytes (`$14DE` to `$14E9`) and the sword sprite match.
 
 Limits: what the map by day leads to afterwards (a further order, the stage's end) was not played; only frames up to 12000 after the
 answer were looked at, with no change after 5000. YES and NO leave 6015 WRAM bytes different at 4500 (not itemised).
+
+## Shop and item flows by mouse
+
+CTests `shop_items_<variant>_mouse` (`tests/run_shop_items_check.py`, OGRE-198; needs `OGRE_TEST_INSTALL`, no save state). The start
+state is the one of `tools/army_route.py` (cold boot with `--click` only, stage 29, 300000 Goth, a shop on each of its five
+towns): the unit of the Lord stands on town 0. Item variants start from the item icon row of the map's X menu with the item list
+set by a poke (`build_item_state`, test-only setup: SONIC x2, DURANDAL x2, CURE x3). Each variant is played once by mouse (`--click`
+only) and once by pad (`--script`). Both runs give the same screenshot before every step and the same WRAM at the end apart from the
+pad registers, stack and scratch bytes and the sound count, and the game's own state moves as expected (Goth, item list, equipment).
+
+| Variant | Flow | Check |
+|---|---|---|
+| `buy_heal3` | unit, its icon, BUY ITEM (third icon), the second list row HEAL, amount 3 (wheel up twice / DOWN twice), "OK?" Yes | Goth -2100, 3 HEAL |
+| `buy_shop7`, `buy_shop28` | the shop word of the five towns is set to 7 / 28 (`$1C25 + 2 * town`, poke at frame 5, setup only): other stock, its fifth item | Goth -82000 and item 136 / Goth -36000 and item 182 |
+| `sell_cure2` | SELL ITEM, third row CURE, amount 2, the price message, "Are you sure?" Yes | Goth +400, CURE 3 -> 1 |
+| `sell_sonic` | SELL ITEM, first row SONIC (equipment), amount 1 | Goth +66000, SONIC 2 -> 1 |
+| `equip_sonic`, `equip_durandal` | EQUIP ITEM, row, "Please choose a unit.", the unit, a first click that shows the hand and a second that picks the leader (right column, where the pad's hand rests), the status page, "Are you sure?" Yes | the item is the first of the equipment list `$F5BC`, one less in `$157E` |
+
+Findings: a list takes a click only after a hover; the pad walks to a list row with DOWN while the pointer hovers it; the unit
+window's hand appears with its first click; the mouse clicks the map unit at `128,112` (where the pad's cursor rests), another place
+shifts the window; amounts: wheel up = pad DOWN. Equip with a second item on the same character (the swap) was not compared: in the
+second flow the item list kept the first flow's hand, and the pad and mouse runs diverged in the test; the click route of the swap
+is in `army_mouse`.
+
+Not covered: the shop of a town that is not liberated. The unit of the start state stands on the headquarters; with that town's owner
+set to the enemy (`$1C4D`) the stage ends within 240 frames, and a click on the unit opens nothing; the other four towns have no unit
+on them and moving a unit there is a march of its own. Stage 5's shop test (OGRE-185) reaches a shop town only after its liberation.
+Other shops: only shops 7 and 28 (the stock of each shop is the game's own table `07:CACA`); the code does not depend on the id.
 
 ## Army management by mouse only
 

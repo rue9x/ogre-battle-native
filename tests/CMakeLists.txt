@@ -281,6 +281,15 @@ if(OGRE_TEST_INSTALL)
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL})
 endif()
 
+# Shop and item flows of the army, other items, amounts and shops, mouse against pad (OGRE-198): need an install, no save state.
+if(OGRE_TEST_INSTALL)
+  foreach(v buy_heal3 buy_shop7 buy_shop28 sell_cure2 sell_sonic equip_sonic equip_durandal)
+    add_test(NAME shop_items_${v}_mouse
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_shop_items_check.py
+                     $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${v})
+  endforeach()
+endif()
+
 # Save and load by mouse only (OGRE-146): needs an install, no save state.
 if(OGRE_TEST_INSTALL)
   add_test(NAME save_mouse
