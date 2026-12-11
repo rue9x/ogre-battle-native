@@ -88,6 +88,11 @@ The only feature work left is mouse control of the whole game: every screen, men
 campaign playable start to finish with only a mouse (section 2). Every other item above counts as met.
 After that, only bug fixes. Do not plan new mod, decoding or other feature items.
 
+Campaign coverage (owner decision, 2026-12-10): mouse-only routes through stages 0-8 cover every common
+screen. Do not plan more full per-stage routes. What remains is the Recruit command, one audit of stages
+9-29 for screens that stages 0-8 never showed (checked from save states, not full routes), and the
+remaining "Not covered" lines in docs/UI.md. When those are done, the game is feature complete.
+
 ## Priorities
 
 Mouse-only play of the whole game first, then bug fixes. Within those: original game accuracy, native PC usability, and readable code.
