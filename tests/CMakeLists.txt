@@ -245,6 +245,12 @@ if(OGRE_TEST_INSTALL)
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_temple_check.py
                      $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${v})
   endforeach()
+  # The Recruit command of the unit window at the stage-1 headquarters: success, the two refusals, right click at each screen (OGRE-195).
+  foreach(v yes full poor back_list back_cost back_sure back_place)
+    add_test(NAME recruit_${v}_mouse
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_recruit_ui_check.py
+                     $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${v})
+  endforeach()
 endif()
 
 # Event screens stage 0 does not use, by mouse only from a cold boot (OGRE-74; tests/event_screens_mod): needs an install.

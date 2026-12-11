@@ -41,6 +41,7 @@ input, **gap** = still keyboard / pad only.
 | Question (`ask`, `ask_retry`, 05:C005; 113 + 5 uses, the string is the question, YES / NO list) | stages 0-29 | mouse: the list takes hover and click (`text_engine.c`); `ask_retry` repeats until the answer is not negative, so a click on YES or NO ends it | `stage_clear_mouse` (`ask 0C`); `event_screens_mouse`: `ask_retry 0C` answered YES (branch of `if_choice_zero`) and `ask 0C` answered NO (`if_choice_nonzero`) from a cold boot |
 | Item window ("You got a ..."; `give_item`, `give_item_99`, `find_random_item` on success; 05:BAAC, 117 + 1 + 68 uses) | stages 1-29 (stage 0 has one `find_random_item`, no `give_item`) | mouse: the message-window wait `00:DE13` (`prompts.c`), a left or right click closes it. It needed no new hook | `event_screens_mouse`: `give_item 6A` window closed by a click, the next line follows, `$157E` = `6A 01`. The `find_random_item` roll fails with the seed of the run, so only its window code (the same as `give_item`) is covered, not its text |
 | Recruit (`recruit`, 05:BF84, 21 uses) | stages 0-29 | no screen of its own: a sound, then dialogue pages (`say`) and the question rows above | `stage_clear_mouse` (`recruit 01`, Lans) |
+| Recruit command (third icon of the unit window of a unit on a city, id `0C` built at `02:80E9`; class list `02:880D`, list builder `02:894E`; OGRE-195) | stages 1-29 (never the first unit, never stage 0) | mouse: the game's own widgets (icon bar, class list, message, YES / NO, unit panel place); refusals "No more characters" (full unit) and "not enough money" | CTests `recruit_yes_mouse`, `recruit_full_mouse`, `recruit_poor_mouse`, `recruit_back_*_mouse` (section "The Recruit command of the unit window by mouse") |
 | Scene, battle, ending (`begin_battle`, `scene_begin`, `credits`, `scene_end`, `special` scripts) | stage fights and the 13 endings | no input: timer driven or the automatic battle (see the ending, credits and last-screen rows above) | `late_states`, `stage_clear_mouse` |
 
 ## Stages 9-29 audit (OGRE-196)
@@ -907,6 +908,51 @@ then follow the pointer and differ from the pad's, so the test clicks where the 
 character stays dead. No hook was needed.
 
 Not covered: other temples (stages with temples after stage 0) and the temple's other services.
+
+## The Recruit command of the unit window by mouse (OGRE-195)
+
+CTests `recruit_yes_mouse`, `recruit_full_mouse`, `recruit_poor_mouse`, `recruit_back_list_mouse`, `recruit_back_cost_mouse`,
+`recruit_back_sure_mouse` and `recruit_back_place_mouse` (`tests/run_recruit_ui_check.py <variant>`, needs `OGRE_TEST_INSTALL`, no
+state; about 1.5 minutes each interpreted). The script plays stage 0 from a cold boot with `--click` only (`tools/stage_route.py`) to the
+stage-1 map (frame 82900: the Lord's unit and Lans's unit stand on the headquarters, a city), clicks Lans's unit (`128,106`, the
+second icon of the choice box `127,121`) and saves a state with its unit window open. From it one run uses the mouse and one the pad.
+
+Where the command is. RECRUIT CHARACTER is the third icon of the unit window (icon id `0C`, centre `132,118`; MOVE, TACTICS, RECRUIT
+CHARACTER, EDIT). The icon list builder (`02:80AE`..`02:813D`) adds it when the unit is not squad 0 (`$04EE`, the Lord's unit
+never has it), the town under the unit is a city (type 1 from `05:D092`; a temple gets REVIVE, id `0D`) and the stage number
+`$15FC` or the stage-0 clear flag `$1723` is non-zero. So stage 0 never offers it (checked at the stage-0 Trade City with the Lord's
+unit: three icons), and it needs a second unit on a city; the choice box lists the units first, the town icon last.
+Help text (dialogue 152, lines 34 and 35): "Adds a Character to the Unit. Can only be used in cities", "Classes which can be recruited
+depend on the Unit Leader."
+
+Flow (mouse position, pad):
+
+| Step | Mouse | Pad |
+|---|---|---|
+| RECRUIT CHARACTER (the hand rests on MOVE) | hover `120,118` on the way, hover and click `132,118` | RIGHT, RIGHT, A |
+| class list (`02:880D`, built by `02:894E` from `recruit.tsv`; Lans's leader offers FIGHTER) | hover, click `104,28` | A |
+| "It will cost 120 Goth to add this character." | click anywhere | A |
+| "Are you sure?" YES / NO | YES: hover, click `64,175` | A (the hand rests on YES) |
+| the free place of the unit panel (widget `8`, `128,76`, the hand rests on it) | hover, click `132,82` | A |
+
+No new hook was needed: the icon bar, the class list, the message, the YES / NO list and the unit panel's places are the game's own
+widgets and already take clicks (`widget_menu.c`, `prompts.c`). Both runs give the same screenshot at all 7 checked screens and the same
+WRAM apart from pad registers, the stack, scratch bytes (`$00`..`$1F`, `$6F`, `$73`, `$11A`.. in the test) and the sound count.
+
+- `yes`: the one preparation is a poke on the roster: `$0E8A` = `$FF` (the last member of Lans's unit leaves, `$0E8B` stays), so the
+  unit has a free place. After the place is clicked the gold `$1578` drops 38134 -> 38014 (120) and `$0E8A` holds a new character
+  (`$33`, class 1 at level 2, the leader's level 4 minus 2).
+- `full` (no poke, five members): the whole flow up to YES, then "Sorry! No more characters may be added to this unit."; a click
+  closes it and the window is back. Gold and roster are unchanged. The game does not look at the free places before the
+  class and the question.
+- `poor` (as `yes` with the gold `$1578` poked to 100): right after the class the game says "Sorry! You don't have enough money to
+  add this character." (no cost message, no question); a click closes it, the window is back, gold and roster are unchanged.
+- Right click against B (mouse `20,20`, pad B), the same screenshots and WRAM, gold and roster unchanged: at the class list,
+  at the cost message, at "Are you sure?" and at the free place (`recruit_back_list_mouse`, `recruit_back_cost_mouse`,
+  `recruit_back_sure_mouse`, `recruit_back_place_mouse`).
+
+Not covered: classes with more than one offered entry (a unit leader with a longer `recruit.tsv` row), a big character that needs two
+places, and the recruit in a later stage than stage 1.
 
 ## Saving and loading by mouse
 
