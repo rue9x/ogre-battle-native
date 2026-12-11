@@ -246,7 +246,7 @@ if(OGRE_TEST_INSTALL)
                      $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${v})
   endforeach()
   # The Recruit command of the unit window at the stage-1 headquarters: success, the two refusals, right click at each screen (OGRE-195).
-  foreach(v yes full poor back_list back_cost back_sure back_place)
+  foreach(v yes full poor back_list back_cost back_sure back_place multi big big_right big_one)
     add_test(NAME recruit_${v}_mouse
              COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_recruit_ui_check.py
                      $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${v})

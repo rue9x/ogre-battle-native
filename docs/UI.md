@@ -41,7 +41,7 @@ input, **gap** = still keyboard / pad only.
 | Question (`ask`, `ask_retry`, 05:C005; 113 + 5 uses, the string is the question, YES / NO list) | stages 0-29 | mouse: the list takes hover and click (`text_engine.c`); `ask_retry` repeats until the answer is not negative, so a click on YES or NO ends it | `stage_clear_mouse` (`ask 0C`); `event_screens_mouse`: `ask_retry 0C` answered YES (branch of `if_choice_zero`) and `ask 0C` answered NO (`if_choice_nonzero`) from a cold boot |
 | Item window ("You got a ..."; `give_item`, `give_item_99`, `find_random_item` on success; 05:BAAC, 117 + 1 + 68 uses) | stages 1-29 (stage 0 has one `find_random_item`, no `give_item`) | mouse: the message-window wait `00:DE13` (`prompts.c`), a left or right click closes it. It needed no new hook | `event_screens_mouse`: `give_item 6A` window closed by a click, the next line follows, `$157E` = `6A 01`. The `find_random_item` roll fails with the seed of the run, so only its window code (the same as `give_item`) is covered, not its text |
 | Recruit (`recruit`, 05:BF84, 21 uses) | stages 0-29 | no screen of its own: a sound, then dialogue pages (`say`) and the question rows above | `stage_clear_mouse` (`recruit 01`, Lans) |
-| Recruit command (third icon of the unit window of a unit on a city, id `0C` built at `02:80E9`; class list `02:880D`, list builder `02:894E`; OGRE-195) | stages 1-29 (never the first unit, never stage 0) | mouse: the game's own widgets (icon bar, class list, message, YES / NO, unit panel place); refusals "No more characters" (full unit) and "not enough money" | CTests `recruit_yes_mouse`, `recruit_full_mouse`, `recruit_poor_mouse`, `recruit_back_*_mouse` (section "The Recruit command of the unit window by mouse") |
+| Recruit command (third icon of the unit window of a unit on a city, id `0C` built at `02:80E9`; class list `02:880D`, list builder `02:894E`; OGRE-195) | stages 1-29 (never the first unit, never stage 0) | mouse: the game's own widgets (icon bar, class list, message, YES / NO, unit panel place); refusals "No more characters" (full unit) and "not enough money" | CTests `recruit_yes_mouse`, `recruit_full_mouse`, `recruit_poor_mouse`, `recruit_back_*_mouse`, `recruit_multi_mouse`, `recruit_big_mouse`, `recruit_big_right_mouse`, `recruit_big_one_mouse` (section "The Recruit command of the unit window by mouse") |
 | Scene, battle, ending (`begin_battle`, `scene_begin`, `credits`, `scene_end`, `special` scripts) | stage fights and the 13 endings | no input: timer driven or the automatic battle (see the ending, credits and last-screen rows above) | `late_states`, `stage_clear_mouse` |
 
 ## Stages 9-29 audit (OGRE-196)
@@ -951,8 +951,23 @@ WRAM apart from pad registers, the stack, scratch bytes (`$00`..`$1F`, `$6F`, `$
   at the cost message, at "Are you sure?" and at the free place (`recruit_back_list_mouse`, `recruit_back_cost_mouse`,
   `recruit_back_sure_mouse`, `recruit_back_place_mouse`).
 
-Not covered: classes with more than one offered entry (a unit leader with a longer `recruit.tsv` row), a big character that needs two
-places, and the recruit in a later stage than stage 1.
+Longer class list and large characters (OGRE-200; CTests `recruit_multi_mouse`, `recruit_big_mouse`, `recruit_big_right_mouse`,
+`recruit_big_one_mouse`, same script, same `$0E8A` poke). Setup pokes only: the leader's class `$07BF` (Lans, roster id 5) is set to
+99 or 101 so the recruit row is longer; inputs stay mouse-only.
+- `multi`: class 99 offers KNIGHT, SAMURAI, MAGE, SHAMAN, MERMAID (class list rows 16 pixels apart from `104,28`). The mouse hovers down
+  the list to the fourth entry and clicks it; the pad presses DOWN three times and A. Same screens, same WRAM, gold 38134 -> 37584 (not
+  the FIGHTER's 120), the new character has class 25 (SHAMAN).
+- `big`: class 101 offers RED DRAGON, GOLD DRAGON, TIAMAT, WYVERN; the first (class 52) is a large character. With three free
+  places (`$0E87`..`$0E8A`) it is added (gold 38134 -> 36584), same screens and WRAM for mouse and pad. With one free place
+  (`big_one`) the game says "Sorry! You cannot add a large character to this unit." after YES (gold and roster unchanged, a click
+  closes it), the same for both.
+- Place choice: the unit panel's free places are widgets (`$0426`/`$0446` x, y: `96,52` is the hand's first rest, then `128,52`..`128,84`
+  eight pixels apart). The pad's hand rests on the first free place; `big` clicks it (`104,62`) and `big_right` hovers and clicks the
+  one RIGHT reaches (widget 5, `136,55`, the top right place) against pad RIGHT then A. Same screens and WRAM; a click lower in the
+  right column (`132,68`, widget 7) is a different place and shows a different panel, so the click must be on the pad's place.
+No hook was needed.
+
+Not covered: the recruit in a later stage than stage 1 (the same routine and widgets; stages 9-29 audit above).
 
 ## Saving and loading by mouse
 
