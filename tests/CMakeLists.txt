@@ -294,6 +294,13 @@ if(OGRE_TEST_INSTALL)
   endforeach()
 endif()
 
+# Shop of a town that is not liberated is never offered (OGRE-202): needs an install, no save state.
+if(OGRE_TEST_INSTALL)
+  add_test(NAME shop_unliberated_refused
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_shop_unliberated_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL})
+endif()
+
 # Save and load by mouse only (OGRE-146): needs an install, no save state.
 if(OGRE_TEST_INSTALL)
   add_test(NAME save_mouse

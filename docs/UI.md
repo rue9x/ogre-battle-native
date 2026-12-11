@@ -103,7 +103,7 @@ map rules (flyer-only or walled areas, stage 6) were done in stages 6-8; stages 
 | Boss with the army of the earlier routes, a third unit, fights of two units, neutral fights, units of two members, other large monsters | the fight screens are the generic fight / battle command bar hooks; the unit window of a unit of 2 or 5 members is covered by `five7_window_mouse`, `three7_window_mouse`; not a mouse gap |
 | Tactics other than STRONG, TAROT CARD, RETREAT, ANIMATION commands, ANIMATION OFF look | covered by `battle_menu_mouse` (OGRE-197, "Opening the battle command bar by mouse" below) |
 | Shops: selling, equipping, other items and amounts, other shops | covered, see "Shop and item flows by mouse" (OGRE-198) below |
-| Shop of a town that is not liberated | not covered (OGRE-198): the only unit of the shop test stands on the headquarters, and an enemy owner there ends the stage (below) |
+| Shop of a town that is not liberated | reason, not a gap (OGRE-202): the game never offers it. The unit window's icon builder asks `05:D092` (through `02:FD30`) for the town under the unit; it answers 1 (city, BUY ITEM / SELL ITEM) or 2 (temple) only when the owner flag `$1C4D + 2 * town` (`$1C75 + 2 * town` for a temple) equals the unit's side (0 = player), else 0. Arrival liberates first (flag 1 -> 0, `town_*` CTests). CTest `shop_unliberated_refused`; see "Shop and item flows by mouse" |
 | Temples after stage 0, other temple services | follow-up OGRE-199 (below) |
 | A flyer class entering the army by clicks (the class is poked) | class change by mouse is covered (`army_mouse`, `class_change` rows); which class a recruit has is data, not a mouse input. Reason, not a gap |
 | Stage 6 flyer not reaching the castle; shorter routes; pad reference runs of stages 6-8 fights | route search and timing only, not screens; the comparison with the pad of the screens is in OGRE-177 / 193 / 191 |
@@ -458,7 +458,7 @@ gains one CURE (165), in both runs, and the purchase stays after the shop closes
 unit window on the icon bar, so it needs UP before a character, and its characters differ from the mouse's: the mouse clicks
 the first character (`103,75`) to get the same info page as the pad's.
 
-Not covered here: selling, equipping, other items or amounts and other shops (see "Shop and item flows by mouse", OGRE-198), the shop of a town that is not liberated,
+Not covered here: selling, equipping, other items or amounts and other shops (see "Shop and item flows by mouse", OGRE-198),
 the per-frame hashes outside the inputs (not compared here, like the other town tests), and the fight at the headquarters
 (played by the game).
 
@@ -788,9 +788,12 @@ shifts the window; amounts: wheel up = pad DOWN. Equip with a second item on the
 second flow the item list kept the first flow's hand, and the pad and mouse runs diverged in the test; the click route of the swap
 is in `army_mouse`.
 
-Not covered: the shop of a town that is not liberated. The unit of the start state stands on the headquarters; with that town's owner
-set to the enemy (`$1C4D`) the stage ends within 240 frames, and a click on the unit opens nothing; the other four towns have no unit
-on them and moving a unit there is a march of its own. Stage 5's shop test (OGRE-185) reaches a shop town only after its liberation.
+Shop of a town that is not liberated (OGRE-202): not reachable, so not a gap. `05:D092` (called through `02:FD30`; A = the unit's
+slot, dp `$08` = 0 for a player slot, 1 for an enemy slot) returns A = 1 (city) only when `$1C4D + 2 * town` equals dp `$08`, and
+the icon builder adds BUY ITEM / SELL ITEM from that answer. A unit enters a town that is not liberated (flag 1) and liberates it on
+arrival, which clears the flag; before that the answer is 0 and no shop icon exists. CTest `shop_unliberated_refused` calls `02:FD30`
+for the unit on town 0 of the shop-test start state: owner 0 gives A = 1, owner poked to 1 gives A = 0. A click flow cannot start
+from an enemy-held headquarters: the stage ends within 240 frames and a click on the unit opens nothing.
 Other shops: only shops 7 and 28 (the stock of each shop is the game's own table `07:CACA`); the code does not depend on the id.
 
 ## Army management by mouse only
