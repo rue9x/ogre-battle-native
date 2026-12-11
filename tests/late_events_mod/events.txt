@@ -1,0 +1,18 @@
+; Replaces the second-visit script of the first temple of stage 0 (list2 0 0) with the shape of the stage-24
+; boss script (SB102 of the listing): pages, begin_battle, set_unit_sprite, a branch on the Lord's sprite, pages.
+; Each marker line (`say N`) shows how far the mouse got.
+script late A
+    say 1
+    begin_battle
+    set_unit_sprite 03
+    if_lord_sprite_zero a
+    say 2
+    jump b
+a:
+    say 3
+b:
+    say 4
+    end
+
+tables
+list2 0 0 late

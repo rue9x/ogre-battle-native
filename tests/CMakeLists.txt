@@ -560,3 +560,10 @@ if(OGRE_TEST_INSTALL)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_place34_check.py
                    ${CMAKE_SOURCE_DIR} $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} "${OGRE_TEST_RECOMP}")
 endif()
+
+# Stages 9-29 audit of the event scripts and the one late flow with begin_battle, mouse against pad (OGRE-196): needs an install.
+if(OGRE_TEST_INSTALL)
+  add_test(NAME late_events_mouse
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_late_events_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL})
+endif()

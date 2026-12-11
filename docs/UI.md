@@ -43,6 +43,71 @@ input, **gap** = still keyboard / pad only.
 | Recruit (`recruit`, 05:BF84, 21 uses) | stages 0-29 | no screen of its own: a sound, then dialogue pages (`say`) and the question rows above | `stage_clear_mouse` (`recruit 01`, Lans) |
 | Scene, battle, ending (`begin_battle`, `scene_begin`, `credits`, `scene_end`, `special` scripts) | stage fights and the 13 endings | no input: timer driven or the automatic battle (see the ending, credits and last-screen rows above) | `late_states`, `stage_clear_mouse` |
 
+## Stages 9-29 audit (OGRE-196)
+
+Owner decision 2026-12-10: no full per-stage mouse routes after stage 8. This section lists what stages 9-29 can show that
+needs input, and which test covers it. Method: every script that a stage 9-29 entry (`stage_start`, `stage_script2`, `town`,
+`list2`) can reach in the exported listing (`events.txt`, `docs/EVENTS.md`) was walked, and the towns of the stage come from
+`data/base/tables/cities.tsv`. CTest `late_events_mouse` (`tests/run_late_events_check.py`) repeats the opcode part from
+the install: the only opcodes that wait for input in these scripts are `say`, `ask` / `ask_retry` and `give_item` /
+`give_item_99` / `find_random_item`, and `scene_begin` / `credits` / `scene_end` are reached only from `special` (the
+endings, no input). Every `ask` has the same YES / NO list (`05:C005`, `00:DC79`; code read), only the question string differs.
+
+| Input screen found | Where | Coverage |
+|---|---|---|
+| Dialogue page (`say`) | every stage | `stage_clear_mouse`, `event_screens_mouse` |
+| Question, YES / NO (`ask`, `ask_retry`): 68 + 5 uses in stages 9-29 (stage 22 and 29 have none) | towns, boss meetings (`stage_script2` of stage 9 asks twice) | `event_screens_mouse` (both opcodes, YES and NO), `stage6_boss_yes_mouse` (boss question) |
+| Item window (`give_item`, `give_item_99`, `find_random_item`) | every stage | `event_screens_mouse` |
+| Recruit (`recruit`, 12 uses) | stages 9, 11, 12, 13, 15, 16, 25-28 | no screen of its own (sound, then pages and questions above); the Recruit command is a separate item |
+| `begin_battle` + `set_unit_sprite` + branch on the Lord's sprite (one use, stage 24 boss script after the first round) | stage 24 | `late_events_mouse`: the same script shape at a stage-0 temple, pages closed by clicks equal the pad (pages 1, 3, 4, the branch picked by the Lord's sprite) |
+| Scenes without input: wide pictures, `end_remove_unit`, fades, the endings (13), credits, last screen | stages 21 and 24, 29 and `special` | no input; `ending`, `credits`, `final` rows above, `final_screen` |
+| Stage map screens (unit window, march, fights, battle command bar, tarot cards at towns, shops, temples, army screens, save) | all stages | the tests of stages 0-8 above; the code does not depend on the stage |
+| World-map stage select, secret stages 25-28 (conditional links) | after stage 24 / Chaos Gate | `scroll_map.c` selects by object, not by stage; link rules in `docs/CAMPAIGN.md` section 3 |
+
+Per stage (script-level counts from the walk; a script reached from two entries counts twice). Towns = rows of `cities.tsv`
+with a town type (every stage has one shop, ids 1-28, five items each, the same screen as in stages 0-8).
+
+| Stage | Towns | Questions | Item windows | Recruits | Other flows |
+|---|---|---|---|---|---|
+| 9 | 11 | 10 | 9 | 2 | - |
+| 10 | 9 | 5 | 6 | 0 | - |
+| 11 | 10 | 3 | 5 | 1 | - |
+| 12 | 7 | 5 | 7 | 1 | - |
+| 13 | 11 | 8 | 12 | 2 | - |
+| 14 | 14 | 1 | 8 | 0 | - |
+| 15 | 13 | 5 | 2 | 1 | - |
+| 16 | 8 | 1 | 4 | 1 | - |
+| 17 | 8 | 8 | 20 | 0 | - |
+| 18 | 15 | 2 | 3 | 0 | - |
+| 19 | 8 | 2 | 9 | 0 | - |
+| 20 | 12 | 1 | 7 | 0 | - |
+| 21 | 9 | 3 | 7 | 0 | - |
+| 22 | 9 | 0 | 3 | 0 | - |
+| 23 | 15 | 2 | 5 | 0 | - |
+| 24 | 16 | 1 | 9 | 0 | begin_battle, set_unit_sprite, wide picture |
+| 25 | 15 | 3 | 8 | 1 | - |
+| 26 | 6 | 4 | 4 | 1 | - |
+| 27 | 9 | 5 | 10 | 1 | - |
+| 28 | 9 | 2 | 10 | 1 | - |
+| 29 | 9 | 0 | 2 | 0 | - |
+
+Town types 0-7 all occur in stages 0-8 as well (`cities.tsv`); nothing in stages 9-29 is a new kind of place. Stage-specific
+map rules (flyer-only or walled areas, stage 6) were done in stages 6-8; stages 9-29 add none that change the screens.
+
+### Not covered: where each line stands
+
+| Line (topic) | State |
+|---|---|
+| Stage 3 and 4: other towns, shops, temples, other cards, NO to a card | same hooks as the covered ones (generic text list, town plaque, shop and temple screens); not a mouse gap. Shops and temples have follow-up items OGRE-198 and OGRE-199 |
+| Boss with the army of the earlier routes, a third unit, fights of two units, neutral fights, units of two members, other large monsters | the fight screens are the generic fight / battle command bar hooks; the unit window of a unit of 2 or 5 members is covered by `five7_window_mouse`, `three7_window_mouse`; not a mouse gap |
+| Tactics other than STRONG, TAROT CARD, RETREAT, ANIMATION commands, ANIMATION OFF look | follow-up OGRE-197 (below) |
+| Shops: selling, equipping, other items, other shops, unliberated town | follow-up OGRE-198 (below) |
+| Temples after stage 0, other temple services | follow-up OGRE-199 (below) |
+| A flyer class entering the army by clicks (the class is poked) | class change by mouse is covered (`army_mouse`, `class_change` rows); which class a recruit has is data, not a mouse input. Reason, not a gap |
+| Stage 6 flyer not reaching the castle; shorter routes; pad reference runs of stages 6-8 fights | route search and timing only, not screens; the comparison with the pad of the screens is in OGRE-177 / 193 / 191 |
+| Stage 9 and later | this section |
+| `$7E:F93E` fight setup, how a plan changes targets | the battle is the game's own automatic code; no input after the command bar |
+
 ## Reaching late-game screens without save states
 
 `tools/late_states.py <ogre> <install-dir> <out-dir> [music|ending|final|all]` plays from a cold boot (it needs only the
