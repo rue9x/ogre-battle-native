@@ -716,6 +716,101 @@ ROUTE7 = """
 50067:128,100,r            # world map: right click closes the menu row
 """
 
+# Stage 8 (OGRE-192), frames from the stage-8 world map (the save state of ROUTE7 frame LAST7_FRAME - 1). Stage 8 is the Kastolatian
+# Sea (scene 9, "Legend"). The start island is cut off from the rest of the map and the army is all walkers, so first the third unit
+# is rebuilt as a flying squad by mouse (EDIT UNITS: REMOVE CHARACTER twice, ADD CHARACTER twice; 05:CF72 gives a unit the movement
+# of its heaviest member): WARREN (roster id 10) and the two GRYPHONs of the stock (ids 47, 48). Then the flag `188,58` (plaque
+# KASTOLATIAN SEA), DEPLOY, and the castle JABB `123,62` as the first destination. The unit flies on by itself (STAGE8_POKES).
+ROUTE8 = """
+20:128,100,r                # world map: menu row
+80:109,105,h                # EDIT UNITS (army screen)
+110:109,105
+200:103,117,h               # REMOVE CHARACTER, unit 3, a character, "Are you sure?" Yes; twice
+230:103,117
+300:30,185,h
+330:30,185
+400:24,58,h
+430:24,58
+500:24,71,h
+530:24,71
+600:64,176,h
+630:64,176
+700:103,117,h
+730:103,117
+800:30,185,h
+830:30,185
+900:24,58,h
+930:24,58
+1000:24,71,h
+1030:24,71
+1100:64,176,h
+1130:64,176
+1300:128,100,r
+1330:87,117,h               # ADD CHARACTER, unit 3, the message, a GRYPHON, the free slot
+1360:87,117
+1430:30,185,h
+1460:30,185
+1560:128,100
+1700:24,128,h
+1730:24,128
+1800:104,58,h
+1830:104,58
+2150:128,100,r              # the list stays open for a second add; leaving it shows the question
+2400:64,176,h
+2430:64,176
+2700:87,117,h               # ADD CHARACTER again: the second GRYPHON in the lower left slot; the unit is full, the question follows
+2730:87,117
+2800:30,185,h
+2830:30,185
+2930:128,100
+3070:24,128,h
+3100:24,128
+3170:104,80,h
+3200:104,80
+3370:64,176,h
+3400:64,176
+3750:128,100,r              # leave the army screen
+3900:128,100,r             # right click closes the menu row
+4020:188,58,h               # world map: hover, click on stage 8 (Kastolatian Sea); "SCENE 9 Legend" runs by itself
+4100:188,58
+6503:128,100,r             # map menu row
+6879:86,118,h              # DEPLOY: LANS's unit, "Move?", yes
+6909:86,118
+7079:110,44                # the unit window of the flying squad (HIGH SKY)
+7279:128,100
+7479:64,175
+7700:123,62,h
+7730:123,62                # destination: the castle north of the start
+8300:200,200,r             # close the menu row; the march and the fights run by themselves
+# --- messages of the march and the fights ---
+9000-13000/300:90,175
+# --- second order: the unit has landed at the castle JABB; across the sea to the enemy headquarters (the white castle, north-east) ---
+13300:127,99,h             # the unit: its window
+13340:127,99
+13470:103,118,h            # MOVE, the plaque
+13500:103,118
+13650:128,100
+13700:254,3,h              # scroll up, then right, to the headquarters
+13800:254,100,h
+13860:128,100,h
+13900:178,62,h
+13930:178,62               # destination: the enemy headquarters
+# --- messages of the march and the fights ---
+14100-51800/300:90,175
+# --- stage 8 clear: Congratulations (no input), DATA SAVE (slot 1), the world map ---
+54024:128,130
+54624:128,100,r            # world map: right click closes the menu row
+"""
+
+# Test-only pokes of ROUTE8 (owner rule, OGRE-192): the flying squad's own units are strengthened once, at frame 1: WARREN (roster
+# id 10) and the two GRYPHONs of the stock (ids 47, 48). HP and maximum HP 999 (`$099A`, `$0ADA`, u16 per character) and strength,
+# agility and intelligence 250 (`$F24C`, `$F2EC`, `$F38C`, u8 per character). The clock, the enemies, the boss and the clear
+# flags are not written.
+STAGE8_POKES = (["1:%X=999" % (base + 2 * i) for base in (0x099A, 0x0ADA) for i in (10, 47, 48)]
+                # pokes are 16-bit: id 11's own byte (60, 70, 43 in the stage-8 state) is written back unchanged in the high byte
+                + ["1:%X=%d" % (base + 10, 250 | keep << 8) for base, keep in ((0xF24C, 60), (0xF2EC, 70), (0xF38C, 43))]
+                + ["1:%X=%d" % (base + 47, 250 * 0x101) for base in (0xF24C, 0xF2EC, 0xF38C)])
+
 
 def expand(text=ROUTE, offset=0):
     out = []
@@ -756,7 +851,9 @@ LAST5_FRAME = 39500             # stage 5: the world map after DATA SAVE
 CLEAR6_FRAME = 185958           # stage 6 (ROUTE6 frames): `05:A4D5` fires here
 LAST6_FRAME = 188900            # stage 6: the world map after DATA SAVE
 CLEAR7_FRAME = 47325            # stage 7 (ROUTE7 frames): `05:A4D5` fires here
+CLEAR8_FRAME = 51882            # stage 8 (ROUTE8 frames): `05:A4D5` fires here
 LAST7_FRAME = 50300             # stage 7: the world map after DATA SAVE
+LAST8_FRAME = 55000            # stage 8 (ROUTE8 frames): the world map after DATA SAVE
 
 
 def cold_boot():

@@ -82,6 +82,7 @@ if(OGRE_TEST_INSTALL)
   set(STAGE5_STATE ${CMAKE_CURRENT_BINARY_DIR}/stage5_map.state)
   set(STAGE6_STATE ${CMAKE_CURRENT_BINARY_DIR}/stage6_map.state)
   set(STAGE7_STATE ${CMAKE_CURRENT_BINARY_DIR}/stage7_map.state)
+  set(STAGE8_STATE ${CMAKE_CURRENT_BINARY_DIR}/stage8_map.state)
   add_test(NAME stage_clear_mouse
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_stage_clear_check.py
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE2_STATE})
@@ -107,8 +108,8 @@ if(OGRE_TEST_INSTALL)
   set_tests_properties(stage6_clear_mouse PROPERTIES FIXTURES_REQUIRED stage6_map FIXTURES_SETUP stage7_map)
   add_test(NAME stage7_clear_mouse
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_stage7_clear_check.py
-                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE7_STATE})
-  set_tests_properties(stage7_clear_mouse PROPERTIES FIXTURES_REQUIRED stage7_map)
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE7_STATE} ${STAGE8_STATE})
+  set_tests_properties(stage7_clear_mouse PROPERTIES FIXTURES_REQUIRED stage7_map FIXTURES_SETUP stage8_map)
   # Deploy the first unit and click its destination on stage 7, mouse against pad (OGRE-193).
   add_test(NAME stage7_deploy_mouse
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_stage7_deploy_check.py
@@ -126,6 +127,10 @@ if(OGRE_TEST_INSTALL)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_stage6_boss_yes_check.py
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE6_STATE})
   set_tests_properties(stage6_boss_yes_mouse PROPERTIES FIXTURES_REQUIRED stage6_map)
+  add_test(NAME stage8_clear_mouse
+           COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_stage8_clear_check.py
+                   $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE8_STATE})
+  set_tests_properties(stage8_clear_mouse PROPERTIES FIXTURES_REQUIRED stage8_map)
   set_tests_properties(stage_clear_mouse PROPERTIES FIXTURES_SETUP stage2_map)
   # TACTICS and RETREAT in the second fight state 03:8828, in a stage-2 fight (OGRE-156).
   add_test(NAME battle_menu_step_mouse

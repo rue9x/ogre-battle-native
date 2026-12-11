@@ -422,7 +422,7 @@ Limits: the test stops at DATA SAVE (the slot click is in `stage5_clear_mouse`);
 slots at frame 1500, since the last page click leaves it over slot 2 and the cursor would follow it; the stats from
 `STAGE4_POKES` stay; the bonus money after YES is not compared with NO.
 
-Not covered: stage 8 and later (stages 6 and 7 are in the next sections). On stage 5: the boss with the army of the earlier routes, towns other than TALKA, a third marching unit and fights of two marching units (the first unit's first fight and its tactics are covered by `stage5_fight_mouse`).
+Not covered: stage 9 and later (stages 6, 7 and 8 are in the next sections). On stage 5: the boss with the army of the earlier routes, towns other than TALKA, a third marching unit and fights of two marching units (the first unit's first fight and its tactics are covered by `stage5_fight_mouse`).
 
 ### The unit window of the stage map
 
@@ -615,7 +615,7 @@ whole run needs no question to be answered (the message click only goes forward)
 
 Not covered: the pad reference run of the fights, the boss and the clear (the deploy and the destination are checked against
 the pad in OGRE-193 below; the rest was compared to the earlier stages' by eye on screenshots), what the other cities of the island give (towns on the way, shops), tactics, a second unit, a shorter route (the
-waits were found by search), the army of the earlier routes without `STAGE4_POKES`, and stage 8 and later.
+waits were found by search), the army of the earlier routes without `STAGE4_POKES`, and stage 9 and later (stage 8 is the next section).
 
 ### Stage 7 deploy and destination against the pad (OGRE-193)
 
@@ -641,6 +641,43 @@ frame it is taken at: at other frames (for example 950, 1200, 1500 for the deplo
 scratch while the screens stay equal.
 
 Limits: the march after frame 600 is compared by screenshot only (1200); fights, the boss, other units and the clear are not covered.
+
+### Stage 8 to its clear (OGRE-192)
+
+Stage 8 (the Kastolatian Sea, SCENE 9 "Legend"), `ROUTE8` of `tools/stage_route.py`. Frames count from the world map after stage 7 and
+its DATA SAVE. CTest `stage8_clear_mouse` (`tests/run_stage8_clear_check.py`) starts from the state that `stage7_clear_mouse` writes
+(fixture `stage8_map`). `05:A4D5` fires by itself at frame 51882; the route goes on through DATA SAVE (slot 1, frame 54024) to the world
+map (frame 54624). About 2 minutes. Input is `--click` only; the only writes are the frame-1 pokes below.
+
+**Not a fair fight: the flying squad is strengthened by a test-only write** (owner rule of OGRE-159, `STAGE8_POKES`). At frame 1 the test
+pokes HP and maximum HP to 999 (`$099A`, `$0ADA`) and strength, agility and intelligence to 250 (`$F24C`, `$F2EC`, `$F38C`) of three
+characters only: WARREN (roster id 10) and the two GRYPHONs of the stock (ids 47, 48). The clock, the enemies, the boss and the clear flags
+are not written. Without them the squad (leader plus two level-2 GRYPHONs, HP about 90) was wiped out by the enemy flyers on the way in
+every try.
+
+Why a flying squad: the start island is cut off from the rest of the map (`stage_08.png` in the pack: the nearest land across the water is
+4 to 5 tiles away) and the army is all walkers. `05:CF72` gives a unit the movement type of its **heaviest** member (a tie takes the lower
+type), so a flying unit needs a flyer as its heaviest member. The stock (`$0F35`) holds two GRYPHONs (movement 0, weight 5, cannot lead).
+
+The route, all by mouse:
+
+1. World map, right click (menu row), EDIT UNITS `109,105`. REMOVE CHARACTER (`103,117`), unit 3 `30,185`, a character `24,58`, then
+   `24,71`, Yes `64,176`; twice. WARREN stays alone in unit 3 (the two HELLHOUNDs go to the stock).
+2. ADD CHARACTER (`87,117`), unit 3, the message (click), a GRYPHON `24,128`, a free place `104,58`; the list stays open; one right
+   click shows "This unit will be registered. OK?", Yes. Again: the second GRYPHON, place `104,80`; the unit is full and the question
+   follows at once, Yes. The unit window reads HIGH SKY. Two right clicks leave the army screen and close the menu row.
+3. The flag of the Kastolatian Sea `188,58` (hover reads KASTOLATIAN SEA; `$15FC` = 8). DEPLOY as `ROUTE5`, the unit at `110,44`.
+   First destination: the castle JABB `123,62` (no scroll). The unit flies there and fights flyers on the way.
+4. Second order, with the unit at JABB (frame 13300): click the unit (`127,99`), MOVE `103,118`, one click for the plaque, scroll up and
+   right (hover `254,3` for 100 frames, `254,100` for 60, then `128,100`) and click the enemy headquarters, the white castle in the
+   north-east, at `178,62`. The unit crosses the sea; about 38000 frames of messages and fights follow (the message click only goes forward).
+5. The clear, Congratulations (no input), DATA SAVE slot 1 `128,130`, a right click closes the menu row on the world map.
+
+A destination click right after the MOVE plaque closes counts as the order. Do not click the castle's own window: the click at the
+castle position opens its menu, the unit's sprite sits a few pixels above it.
+
+Not covered: the pad reference run, the boss fight's tactics (the squad wins by stats), the towns of the island, a stage-8 run without
+`STAGE8_POKES`, and stage 9 and later.
 
 ### YES to the boss's surrender question (OGRE-191)
 
