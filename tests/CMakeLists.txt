@@ -114,6 +114,13 @@ if(OGRE_TEST_INSTALL)
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_stage7_deploy_check.py
                    $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${STAGE7_STATE})
   set_tests_properties(stage7_deploy_mouse PROPERTIES FIXTURES_REQUIRED stage7_map)
+  # Windows of a five- and a three-member enemy unit on the stage 7 map, mouse against pad (OGRE-179).
+  foreach(kind five7 three7)
+    add_test(NAME ${kind}_window_mouse
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_unit_window_check.py
+                     $<TARGET_FILE:ogre> ${OGRE_TEST_INSTALL} ${kind} ${STAGE7_STATE})
+    set_tests_properties(${kind}_window_mouse PROPERTIES FIXTURES_REQUIRED stage7_map)
+  endforeach()
   # YES to the boss's surrender question on stage 6, mouse against pad (OGRE-191).
   add_test(NAME stage6_boss_yes_mouse
            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_stage6_boss_yes_check.py

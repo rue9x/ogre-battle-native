@@ -147,6 +147,10 @@ FLOWS = {"TACTICS": PLANS, "status card": CARDS, "header": HEADERS,
 # A place is a HP gauge with the member's picture right of it: `enemy` clicks the gauges, `large` and `boss` the pictures
 FOUR = [(None, (104, 68)), ("RIGHT", (136, 60)), ("DOWN", (136, 84)), ("LEFT", (104, 92))]
 PICTURES = [(key, (x + 16, y)) for key, (x, y) in FOUR]
+def STAGE7():
+    return stage_route.expand(stage_route.ROUTE7)
+
+
 KINDS = {
     # stage 29: units march in from the north
     "enemy": (army_route.start_clicks, army_route.START_FRAME + 3000, (122, 32), 15, None, FOUR),
@@ -154,7 +158,13 @@ KINDS = {
     "large": (army_route.start_clicks, army_route.START_FRAME + 3370, (123, 21), 18, 75, PICTURES),
     # stage 0, the Lord marching north: the boss, roster id 100, alone in its unit
     "boss": (stage_route.expand, 13200, (60, 30), 10, None, [(None, (120, 76))]),
+    # stage 7 (OGRE-179), from the world map after stage 6 with the clicks of ROUTE7: the window of a five-member unit
+    # (the focus starts on the right column, lower place) and of a three-member unit (focus on the left place)
+    "five7": (STAGE7, 28000, (131, 52), 14, None,
+              [(None, (137, 80)), ("UP", (137, 64)), ("LEFT", (104, 56)), ("DOWN", (104, 72)), ("DOWN", (104, 88))]),
+    "three7": (STAGE7, 34000, (88, 32), 12, None, [(None, (104, 72)), ("RIGHT", (137, 88)), ("UP", (137, 56))]),
 }
+WORLD_KINDS = ("five7", "three7")    # kinds that start from the saved world map of stage 7 (fourth argument)
 
 
 def enemy_flow(unit, members):
@@ -170,12 +180,12 @@ def enemy_flow(unit, members):
     return flow + [BACK], cards                    # the right click that closes the window
 
 
-def enemy_state(out, kind):
-    """The stage map with the cursor on the enemy unit of `kind`, from a cold boot with clicks."""
+def enemy_state(out, kind, world=None):
+    """The stage map with the cursor on the enemy unit of `kind`, from a cold boot (or the saved world map) with clicks."""
     boot, frame, at = KINDS[kind][:3]
     state = os.path.join(out, "enemy.state")
     clicks = [c for c in boot() if int(c.split(":")[0].split("-")[0]) < frame - 10]
-    run(out, frame + 5, clicks=clicks + ["%d:%d,%d,h" % ((frame - 10,) + at)], extra=["--save-state", "%d:%s" % (frame, state)])
+    run(out, frame + 5, state=world, clicks=clicks + ["%d:%d,%d,h" % ((frame - 10,) + at)], extra=["--save-state", "%d:%s" % (frame, state)])
     check("%s-unit state was built" % kind, os.path.exists(state))
     return state
 
@@ -237,7 +247,8 @@ def main():
     enemy = kind is not None
     flows, cards = FLOWS, []
     with tempfile.TemporaryDirectory() as out, ThreadPoolExecutor(os.cpu_count()) as pool:
-        state = enemy_state(out, kind) if enemy else window_state(out)
+        world = sys.argv[4] if kind in WORLD_KINDS else None
+        state = enemy_state(out, kind, world) if enemy else window_state(out)
         start = run(out, 5, state=state)
         if enemy:
             check_unit(kind, start[0])

@@ -482,8 +482,16 @@ game's own A (`02:EC80`) or B (`02:EC7A`) exit.
 - The test compares 40 frames after each step. Later, after the window has closed, the two runs have marching enemy units
   one movement step apart (`$18C5`, `$18EF`), because of where a frame ends.
 - On the map a right click opens the map menu and B does nothing, so the right click is compared with B only in the window.
-- Not covered: enemy units of other stages (one on stage 1 was opened by hand), units of two, three or five members, other
-  large monsters and other bosses, and fighting the unit.
+- Units of five and of three members on stage 7 (OGRE-179). CTests `five7_window_mouse` and `three7_window_mouse` (kinds
+  `five7`, `three7` of `tests/run_unit_window_check.py`, fixture `stage7_map`) cut the stage-7 map from the world map after
+  stage 6 with the clicks of ROUTE7 (no pokes) at frame 28000 (unit 14, five members, cursor 131,52) and 34000 (unit 12, three
+  members, cursor 88,32), and run the same flow as `enemy_window_mouse`: open by click or A, a status card of every member
+  by click or A and back, the right click against B. The focus starts on the right column's lower place of the five-member
+  window and on the left place of the three-member one; the d-pad paths are in `KINDS`. Mouse and pad agree at every step.
+  No window step failed by mouse, so no hook changed.
+- Not covered: units of two members (the only one on a stage-7 map, unit 10 after it lost members, is the boss's, and the
+  stage ends in dialogue before the cursor is free; no other stage state was scanned past stage 7), other large monsters
+  and other bosses, and fighting the unit. The squad sizes seen on the stage-7 map are 3, 4 and 5.
 
 Tips for writing a route of your own:
 
