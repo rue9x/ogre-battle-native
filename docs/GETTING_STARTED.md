@@ -1,4 +1,4 @@
-# Getting started (Linux)
+# Getting started (Linux and Windows)
 
 The game does not contain any Ogre Battle data. You bring your own ROM, and `ogre-install`
 converts it into game data on your disk. The game then runs from that data and never reads the ROM.
@@ -24,8 +24,8 @@ start `ogre-install` the same way.
 **Command line.**
 
 ```sh
-tar xzf ogre-0.1.0-linux-x86_64.tar.gz
-cd ogre-0.1.0-linux-x86_64          # keep ogre, ogre-install and data/ together
+tar xzf ogre-1.0.0-linux-x86_64.tar.gz
+cd ogre-1.0.0-linux-x86_64          # keep ogre, ogre-install and data/ together
 ./ogre-install /path/to/ogre.sfc
 ```
 

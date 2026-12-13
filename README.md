@@ -8,6 +8,13 @@ No ROM data is in this repository or in the built programs. You install the game
 own ROM with `ogre-install`, and the game runs from that installed data. See
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design.
 
+**You must supply your own ROM.** This project does not include, distribute or link to the game.
+It is an unofficial fan project, not affiliated with or endorsed by the game's makers or
+publishers. Do not share your ROM or the installed `data/` folder.
+
+Releases (Linux tarball, Windows zip) are on the GitHub releases page. Install and play steps for
+both systems: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md).
+
 New to the game? See [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) (install, run, saves, mods, controls).
 Linux release tarball: `cmake --build build --target package`, checked by `tools/check_package.py`. Windows release zip: `tools/build_win_package.sh` (cross build from Linux, user-space toolchain).
 
@@ -287,3 +294,8 @@ Headless test tools:
 - `tools/fuzzscript.py` generates randomized input scripts; `tools/soak.py` runs them at scale (see above).
 - `tools/late_states.py` builds Music Mode, ending and credits states from a cold boot (docs/UI.md).
 - `tools/probe.py` explores from a save state and writes a screenshot montage.
+
+## License
+
+The code in this repository is GPL-3.0 ([LICENSE](LICENSE)). The license covers this program's
+code only and grants no rights to the game, its data or its ROM.
