@@ -30,7 +30,7 @@ log=$logs/pr-$pr.log
 fail() { echo "PR #$pr: $2 (log: $log)"; exit "$1"; }
 
 [ -f "$rom" ] || fail 2 "ROM not found at $rom"
-branch=$(gh pr view "$pr" --repo rue9x/ogre --json headRefName,state -q 'select(.state=="OPEN") | .headRefName') ||
+branch=$(gh pr view "$pr" --repo rue9x/ogre-battle-native --json headRefName,state -q 'select(.state=="OPEN") | .headRefName') ||
     fail 2 "cannot read PR"
 [ -n "$branch" ] || fail 2 "PR is not open"
 
@@ -85,7 +85,7 @@ if [ "$merge" = "--merge" ]; then
         git push -q --force-with-lease="refs/heads/$branch:$orig" origin "HEAD:$branch" >>"$log" 2>&1 || fail 2 "push of rebased branch failed"
         sleep 5
     fi
-    gh pr merge "$pr" --repo rue9x/ogre --squash --delete-branch >>"$log" 2>&1 || fail 2 "gh pr merge failed"
+    gh pr merge "$pr" --repo rue9x/ogre-battle-native --squash --delete-branch >>"$log" 2>&1 || fail 2 "gh pr merge failed"
     git -C "$repo" pull -q --ff-only >>"$log" 2>&1
     echo "PR #$pr: $summary$note; merged as $(git -C "$repo" rev-parse --short HEAD)"
 else

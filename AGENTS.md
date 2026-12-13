@@ -42,7 +42,7 @@ Every tool result stays in context and is re-read on every later call. Keep it s
 
 # Repository
 
-GitHub: http://github.com/rue9x/ogre/ (set up; default branch `main`).
+GitHub: https://github.com/rue9x/ogre-battle-native/ (set up; default branch `main`).
 
 # Jira workflow
 
