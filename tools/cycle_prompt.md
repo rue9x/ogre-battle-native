@@ -2,7 +2,7 @@ You run one orchestration cycle for the OGRE project and then exit. You start wi
 
 Atlassian cloudId: @JIRA_CLOUD_ID@. Jira transitions (names differ from statuses): `Backlog to Workload` (to Selected for Development), `Starting Work` (to In Progress), `Work Finished Need Review` (to Code Review), `Revise Work` (Code Review back to In Progress), `Reviewed-To-Complete` (to Complete). Never use the global `Complete` transition; it is for discarding items.
 
-1. State. Run `tools/worker.sh status`, `git worktree list`, and `gh pr list --repo rue9x/ogre --state open --json number,title,headRefName`. Search Jira: `project = OGRE AND status in ("In Progress", "Code Review", "Blocked", "Selected for Development") ORDER BY key`.
+1. State. Run `tools/worker.sh status`, `git worktree list`, and `gh pr list --repo rue9x/ogre-battle-native --state open --json number,title,headRefName`. Search Jira: `project = OGRE AND status in ("In Progress", "Code Review", "Blocked", "Selected for Development") ORDER BY key`.
 
 2. Review. For each open PR whose title starts with an OGRE key:
    - Start one Sonnet subagent (model sonnet, foreground) to review it: it runs `gh pr diff <n>` itself and returns only blocking findings (correctness, a no-mod hash change, committed ROM data or game art, hooks that emulate button presses), at most 10 lines.
