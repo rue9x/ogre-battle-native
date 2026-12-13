@@ -9,6 +9,10 @@
 # Each worker runs as its own transient systemd user unit (ogre-worker-OGRE-NN), so it outlives the caller:
 # a process started from ogre-cycle.service would be killed with that service's cgroup when the cycle exits.
 # Inspect one with: systemctl --user status ogre-worker-OGRE-NN
+# The Jira site id stays out of the repository: set OGRE_JIRA_CLOUD_ID in the environment or in
+# ${XDG_CONFIG_HOME:-~/.config}/ogre-cycle/env (a shell file, for example OGRE_JIRA_CLOUD_ID=...).
+cfg=${XDG_CONFIG_HOME:-$HOME/.config}/ogre-cycle/env
+[ -f "$cfg" ] && . "$cfg"
 set -uo pipefail
 
 # The main checkout (holds ogre.sfc and ogre.state), also when run from a worktree.
@@ -50,7 +54,7 @@ start)
         fi || { echo "$key: worktree add failed"; exit 2; }
     fi
     echo "$branch" >"$state/$key.branch"
-    prompt="You are the Sonnet worker for Jira item $key (Atlassian cloudId @JIRA_CLOUD_ID@).
+    prompt="You are the Sonnet worker for Jira item $key (Atlassian cloudId ${OGRE_JIRA_CLOUD_ID:?set OGRE_JIRA_CLOUD_ID (see tools/cycle.sh)}).
 Read the item with getJiraIssue (view evidence); it is the spec. Follow AGENTS.md, including its token-budget rules.
 You are in worktree $wt on branch $branch. If the branch already has commits, a previous worker stopped (often on a rate limit): review its commits and continue from there.
 Commit work in progress often. Configure tests with -DOGRE_TEST_INSTALL=$HOME/.local/share/ogre-test/inst -DOGRE_TEST_STATE=$repo/ogre.state -DOGRE_TEST_ROM=$repo/ogre.sfc.
