@@ -1,4 +1,4 @@
-# Ogre Battle: The March of the Black Queen — native static recompilation
+# Goblin Tussle: Jog of the YASSQUEEN (or, Ogre Battle: The March of the Black Queen — native static recompilation, totally AI-slop coded, if you prefer)
 
 A native Linux/Windows build of the SNES game, produced by **statically recompiling** the
 65816 machine code in your own ROM (`ogre.sfc`, *Ogre Battle USA*, LoROM, 12 Mbit, 8 KB battery SRAM)
