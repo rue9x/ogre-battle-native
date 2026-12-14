@@ -15,6 +15,7 @@
 #include "res/credits.h"
 #include "res/image.h"
 #include "res/pack.h"
+#include "res/crc32.h"
 
 #define STEPS 14
 
@@ -107,4 +108,15 @@ fail_tmp:
 fail:
     free(rom);
     return -1;
+}
+
+int install_is_current(const char *dest) {
+    char base[1300], err[512];
+    uint8_t *img;
+    size_t n;
+    snprintf(base, sizeof base, "%s/data/base", dest);
+    if (image_build(base, &img, &n, err, sizeof err) != 0) return 0;
+    int ok = n == ROM_SIZE && crc32_buf(img, n) == ROM_CRC32;
+    free(img);
+    return ok;
 }

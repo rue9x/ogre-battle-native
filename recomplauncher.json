@@ -1,0 +1,70 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Ogre Battle Native",
+  "repo": "rue9x/ogre-battle-native",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Ogre Battle: The March of the Black Queen ROM (USA, .sfc or .smc), CRC32 ACFDB7B8.",
+      "help": "A 512-byte copier header is fine. Other regions and revisions are refused.",
+      "formats": [{ "type": "file", "extensions": ["sfc", "smc"] }],
+      "dumps": [{ "name": "USA", "size": 1572864, "crc32": "acfdb7b8" }]
+    }
+  ],
+  "prepare": {
+    "program": ["ogre-install.exe", "ogre-install"],
+    "args": ["--prepare", "--dest", "{data}", "{input:game}"],
+    "label": "Game data from your ROM",
+    "done": ["{data}/data/base/manifest.ini"],
+    "keeps_copy": true
+  },
+  "start": {
+    "program": ["ogre.exe", "ogre"],
+    "args": ["--data", "{data}"]
+  },
+  "saves": ["{data}/user"],
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [{ "path": "{data}/user/ogre.ini" }]
+    }
+  ],
+  "settings": [
+    {
+      "id": "hd_font",
+      "label": "Text",
+      "help": "The original text, or a sharper font drawn at the window's size.",
+      "choices": [
+        { "label": "Original", "set": { "hd_font": "0" } },
+        { "label": "HD font", "set": { "hd_font": "1" } }
+      ],
+      "defaults": { "hd_font": "0" }
+    },
+    {
+      "id": "scale",
+      "label": "Window size",
+      "in": "args",
+      "help": "How many times the console's 256x224 picture the window starts at. F11 switches to full screen.",
+      "choices": [
+        { "label": "Game's option (3x)", "args": [] },
+        { "label": "2x", "args": ["--scale", "2"] },
+        { "label": "4x", "args": ["--scale", "4"] },
+        { "label": "5x", "args": ["--scale", "5"] }
+      ]
+    }
+  ],
+  "folders": {
+    "game": [{ "path": "{data}/data" }],
+    "saves": [{ "path": "{data}/user" }],
+    "mods": [{ "path": "{data}/mods" }]
+  },
+  "actions": [
+    { "id": "mods", "label": "Open Mods Folder", "open": "mods" },
+    { "id": "saves", "label": "Open Saves Folder", "help": "Your save, save state, settings and screenshots.", "open": "saves" }
+  ],
+  "system": {
+    "linux": { "glibc": "2.34" }
+  }
+}

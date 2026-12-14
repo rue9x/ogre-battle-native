@@ -63,6 +63,10 @@ endif()
 add_test(NAME installer_gui
          COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_installer_gui.py
                  $<TARGET_FILE:ogre-install> "${OGRE_TEST_ROM}")
+# ogre-install --prepare (the RecompLauncher setup step); the valid-ROM part runs when a ROM is given
+add_test(NAME installer_prepare
+         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_installer_prepare.py
+                 $<TARGET_FILE:ogre-install> "${OGRE_TEST_ROM}")
 
 # Which ROM code can load the tilemap blocks no traced screen reached (static scan, OGRE-131); skips without a ROM
 if(OGRE_TEST_ROM)
