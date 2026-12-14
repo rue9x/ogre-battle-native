@@ -85,7 +85,10 @@ if [ "$merge" = "--merge" ]; then
         git push -q --force-with-lease="refs/heads/$branch:$orig" origin "HEAD:$branch" >>"$log" 2>&1 || fail 2 "push of rebased branch failed"
         sleep 5
     fi
-    gh pr merge "$pr" --repo rue9x/ogre-battle-native --squash --delete-branch >>"$log" 2>&1 || fail 2 "gh pr merge failed"
+    # The merge commit is made by GitHub: give it the repository's commit email, or GitHub uses the
+    # account's primary email (personal data in a public history).
+    gh pr merge "$pr" --repo rue9x/ogre-battle-native --squash --delete-branch \
+        --author-email "$(git -C "$repo" config user.email)" >>"$log" 2>&1 || fail 2 "gh pr merge failed"
     git -C "$repo" pull -q --ff-only >>"$log" 2>&1
     echo "PR #$pr: $summary$note; merged as $(git -C "$repo" rev-parse --short HEAD)"
 else
