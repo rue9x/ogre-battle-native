@@ -19,3 +19,7 @@ typedef void (*InstallEventFn)(void *ud, InstallEvent ev, const char *text, int 
 // validation result (ROM_OK when the failure came later). A rejected ROM changes nothing on disk.
 int install_run(const char *rom_path, const char *dest, InstallEventFn fn, void *ud,
                 char *err, size_t errlen, RomStatus *rom_status);
+
+// 1 when dest already holds a current pack: <dest>/data/base builds the Ogre Battle (USA) image exactly
+// (same check as the game's start plus the installer's verification). The ROM is not needed for this.
+int install_is_current(const char *dest);
