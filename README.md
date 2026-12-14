@@ -1,5 +1,7 @@
 # Goblin Tussle: Jog of the YASSQUEEN (or, Ogre Battle: The March of the Black Queen — native static recompilation, totally AI-slop coded, if you prefer)
 
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 A native Linux/Windows build of the SNES game, produced by **statically recompiling** the
 65816 machine code in your own ROM (`ogre.sfc`, *Ogre Battle USA*, LoROM, 12 Mbit, 8 KB battery SRAM)
 into C. A C runtime replaces the console hardware.
@@ -57,6 +59,10 @@ same directory as `data/` (or pass `--data DIR`). The game never reads the ROM i
 Editable game tables (classes, items) are in `data/base/tables/*.tsv`; mods go in `mods/`
 (see [docs/MODDING.md](docs/MODDING.md) and `examples/mods/`). When the data format
 changes, the game reports an unsupported pack format: run the installer again.
+
+With [RecompLauncher](https://recomplauncher.com), none of this is needed: pick your ROM on the
+setup screen, and the launcher runs `ogre-install --prepare` (a windowless setup step) and keeps the
+game data, saves and mods in the game's `recompdata` folder (see `recomplauncher.json`).
 
 Options for the game: `--data DIR` (install directory; default is the executable's directory) and
 `--user DIR` (where saves, save states and screenshots go; default `<install>/user`).
