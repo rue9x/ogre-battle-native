@@ -24,8 +24,8 @@ start `ogre-install` the same way.
 **Command line.**
 
 ```sh
-tar xzf ogre-1.0.0-linux-x86_64.tar.gz
-cd ogre-1.0.0-linux-x86_64          # keep ogre, ogre-install and data/ together
+tar xzf ogre-1.0.1-linux-x86_64.tar.gz
+cd ogre-1.0.1-linux-x86_64          # keep ogre, ogre-install and data/ together
 ./ogre-install /path/to/ogre.sfc
 ```
 
