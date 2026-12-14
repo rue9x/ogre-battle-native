@@ -14,6 +14,16 @@ __pycache__/
 .env.*
 *.key
 *.pem
-.claude/settings.local.json
 build-win.log
 Testing/
+# Local AI-agent files and automation (kept on disk, never in git)
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+GOAL.md
+C-MD-IGNORE.md
+tools/cycle.sh
+tools/cycle_prompt.md
+tools/worker.sh
+tools/merge_gate.sh
