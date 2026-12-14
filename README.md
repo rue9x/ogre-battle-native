@@ -18,6 +18,10 @@ both systems: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md).
 New to the game? See [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) (install, run, saves, mods, controls).
 Linux release tarball: `cmake --build build --target package`, checked by `tools/check_package.py`. Windows release zip: `tools/build_win_package.sh` (cross build from Linux, user-space toolchain).
 
+## Why!?
+
+I saw all of the recomp hype with AI and wanted to try my hand at it. Educational experience more than anything. Nice that something came out of it. 
+
 ## Building
 
 Requirements: CMake >= 3.16, Python 3, a C11 compiler, and SDL2 development files. No ROM is
