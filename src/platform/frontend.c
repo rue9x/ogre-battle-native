@@ -38,6 +38,8 @@ int frontend_run(const Options *o) {
     uint32_t last_sram = sram_sum();
     char state_path[1200];
     snprintf(state_path, sizeof state_path, "%s/ogre.state", paths_user());
+    // Keep reading gamepads while the window is unfocused (SDL drops their input otherwise).
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0) {
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return 1;
